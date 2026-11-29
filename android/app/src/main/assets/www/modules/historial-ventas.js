@@ -448,6 +448,9 @@ function renderizarHistorialVentasAdmin() {
                                         <i class="fas fa-clock"></i> Pendiente
                                     </span>
                                 `}
+                                <button type="button" class="btn btn-sm" onclick="abrirReciboVenta('${v.id}')" title="Ver o enviar recibo digital por WhatsApp" style="background:#ecfdf5; color:#047857; border:1px solid #a7f3d0; padding:4px 8px; border-radius:6px;">
+                                    <i class="fas fa-receipt"></i>
+                                </button>
                                 <button type="button" class="btn btn-sm btn-outline" onclick="abrirModalDetalleVenta('${v.id}')" title="Ver detalle de la venta">
                                     <i class="fas fa-eye"></i>
                                 </button>
@@ -527,6 +530,9 @@ function renderizarHistorialVentasAdmin() {
                                 `}
                             </div>
                             <div style="display:flex; gap:6px;">
+                                <button type="button" class="btn btn-sm" onclick="abrirReciboVenta('${v.id}')" style="background:#ecfdf5; color:#047857; border:1px solid #a7f3d0; font-weight:700; padding:4px 9px; border-radius:6px;">
+                                    <i class="fas fa-receipt"></i> Recibo
+                                </button>
                                 <button type="button" class="btn btn-sm btn-outline" onclick="abrirModalDetalleVenta('${v.id}')">
                                     <i class="fas fa-eye"></i> Ver Detalle
                                 </button>
@@ -680,6 +686,9 @@ function renderizarHistorialVentasAdmin() {
                                         <i class="fas fa-clock"></i> Pendiente
                                     </span>
                                 `}
+                                <button type="button" class="btn btn-sm" onclick="abrirReciboVenta('${v.id}')" title="Ver o enviar recibo digital por WhatsApp" style="background:#ecfdf5; color:#047857; border:1px solid #a7f3d0; padding:4px 8px; border-radius:6px;">
+                                    <i class="fas fa-receipt"></i>
+                                </button>
                                 <button type="button" class="btn btn-sm btn-outline" onclick="abrirModalDetalleVenta('${v.id}')" title="Ver detalle de la venta">
                                     <i class="fas fa-eye"></i>
                                 </button>
@@ -760,6 +769,9 @@ function renderizarHistorialVentasAdmin() {
                                     `}
                                 </div>
                                 <div style="display:flex; gap:6px;">
+                                    <button type="button" class="btn btn-sm" onclick="abrirReciboVenta('${v.id}')" style="background:#ecfdf5; color:#047857; border:1px solid #a7f3d0; font-weight:700; padding:4px 9px; border-radius:6px;">
+                                        <i class="fas fa-receipt"></i> Recibo
+                                    </button>
                                     <button type="button" class="btn btn-sm btn-outline" onclick="abrirModalDetalleVenta('${v.id}')">
                                         <i class="fas fa-eye"></i> Ver Detalle
                                     </button>
@@ -945,7 +957,12 @@ function abrirModalDetalleVenta(ventaId) {
                         <i class="fas fa-rotate-left"></i> Deshacer / Anular esta Compra
                     </button>
                 ` : '<div></div>'}
-                <button type="button" class="btn btn-outline" onclick="cerrarModalDetalleVenta()">Cerrar</button>
+                <div style="display:flex; align-items:center; gap:8px;">
+                    <button type="button" class="btn" onclick="abrirReciboVenta('${venta.id}')" style="background:#16a34a; color:#ffffff; font-weight:700; border:none; padding:8px 15px; border-radius:8px; display:inline-flex; align-items:center; gap:6px; cursor:pointer;">
+                        <i class="fas fa-receipt"></i> Recibo / WhatsApp
+                    </button>
+                    <button type="button" class="btn btn-outline" onclick="cerrarModalDetalleVenta()">Cerrar</button>
+                </div>
             </div>
         </div>
     `;

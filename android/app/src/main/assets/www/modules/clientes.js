@@ -2639,13 +2639,19 @@ function verDetalleCliente(id, abrirModal = true) {
 
             const esVentaDeshacible = t.esVenta && t.ventaId && !String(t.ventaId).startsWith('V_FIADO_');
             const esCargoManual = t.esCargoManual;
-            const accionTd = esVentaDeshacible ? `
-                <td style="padding:6px 10px; text-align:center; white-space:nowrap;">
-                    <button type="button" class="btn btn-sm" onclick="deshacerVentaCompra('${t.ventaId}', '${id}')" title="${esCargoManual ? 'Anular este préstamo o cargo manual' : 'Deshacer / Anular esta compra cargada por error'}" style="background:#fee2e2; color:#b91c1c; border:1px solid #fca5a5; border-radius:6px; padding:3px 8px; font-size:0.75rem; font-weight:700; cursor:pointer; display:inline-flex; align-items:center; gap:4px; transition:all 0.15s ease;">
-                        <i class="fas fa-rotate-left"></i> ${esCargoManual ? 'Anular cargo' : 'Deshacer'}
-                    </button>
-                </td>
-            ` : `<td style="padding:6px 10px; text-align:center; color:var(--text-muted); font-size:0.8rem;">—</td>`;
+            const puedeReciboVenta = Boolean(t.esVenta && t.ventaId);
+            const puedeReciboAbono = Boolean(t.tipoOperacion === 'abono' && t.id && !t.esAjusteAdministrativo);
+            const btnReciboHtml = puedeReciboVenta
+                ? `<button type="button" class="btn btn-sm" onclick="abrirReciboVenta('${t.ventaId}')" title="Ver o enviar recibo digital" style="background:#ecfdf5; color:#047857; border:1px solid #a7f3d0; border-radius:6px; padding:3px 8px; font-size:0.75rem; font-weight:700; cursor:pointer; display:inline-flex; align-items:center; gap:4px;"><i class="fas fa-receipt"></i> Recibo</button>`
+                : (puedeReciboAbono
+                    ? `<button type="button" class="btn btn-sm" onclick="abrirReciboAbono('${t.id}')" title="Ver o enviar comprobante de abono" style="background:#ecfdf5; color:#047857; border:1px solid #a7f3d0; border-radius:6px; padding:3px 8px; font-size:0.75rem; font-weight:700; cursor:pointer; display:inline-flex; align-items:center; gap:4px;"><i class="fas fa-receipt"></i> Recibo</button>`
+                    : '');
+            const btnDeshacerHtml = esVentaDeshacible
+                ? `<button type="button" class="btn btn-sm" onclick="deshacerVentaCompra('${t.ventaId}', '${id}')" title="${esCargoManual ? 'Anular este préstamo o cargo manual' : 'Deshacer / Anular esta compra cargada por error'}" style="background:#fee2e2; color:#b91c1c; border:1px solid #fca5a5; border-radius:6px; padding:3px 8px; font-size:0.75rem; font-weight:700; cursor:pointer; display:inline-flex; align-items:center; gap:4px; transition:all 0.15s ease;"><i class="fas fa-rotate-left"></i> ${esCargoManual ? 'Anular cargo' : 'Deshacer'}</button>`
+                : '';
+            const accionTd = (btnReciboHtml || btnDeshacerHtml)
+                ? `<td style="padding:6px 10px; text-align:center; white-space:nowrap;"><div style="display:inline-flex; align-items:center; gap:5px;">${btnReciboHtml}${btnDeshacerHtml}</div></td>`
+                : `<td style="padding:6px 10px; text-align:center; color:var(--text-muted); font-size:0.8rem;">—</td>`;
 
             // Fila Desktop
             rowsDesktop.push(`
@@ -2702,11 +2708,14 @@ function verDetalleCliente(id, abrirModal = true) {
                             ${tasa > 0 ? `<small style="color:#64748b; margin-left:4px;">(Bs. ${saldoVES.toLocaleString('es-VE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })})</small>` : ''}
                         </span>
                     </div>
-                    ${esVentaDeshacible ? `
-                        <div style="display:flex; justify-content:flex-end; margin-top:8px; padding-top:6px; border-top:1px dashed #e2e8f0;">
-                            <button type="button" class="btn btn-sm" onclick="deshacerVentaCompra('${t.ventaId}', '${id}')" style="background:#fee2e2; color:#b91c1c; border:1px solid #fca5a5; border-radius:6px; padding:4px 10px; font-size:0.75rem; font-weight:700; cursor:pointer; display:inline-flex; align-items:center; gap:5px;">
-                                <i class="fas fa-rotate-left"></i> ${esCargoManual ? 'Anular este cargo / préstamo' : 'Deshacer esta compra'}
-                            </button>
+                    ${(btnReciboHtml || esVentaDeshacible) ? `
+                        <div style="display:flex; justify-content:flex-end; gap:6px; flex-wrap:wrap; margin-top:8px; padding-top:6px; border-top:1px dashed #e2e8f0;">
+                            ${btnReciboHtml}
+                            ${esVentaDeshacible ? `
+                                <button type="button" class="btn btn-sm" onclick="deshacerVentaCompra('${t.ventaId}', '${id}')" style="background:#fee2e2; color:#b91c1c; border:1px solid #fca5a5; border-radius:6px; padding:4px 10px; font-size:0.75rem; font-weight:700; cursor:pointer; display:inline-flex; align-items:center; gap:5px;">
+                                    <i class="fas fa-rotate-left"></i> ${esCargoManual ? 'Anular este cargo / préstamo' : 'Deshacer esta compra'}
+                                </button>
+                            ` : ''}
                         </div>
                     ` : ''}
                 </div>

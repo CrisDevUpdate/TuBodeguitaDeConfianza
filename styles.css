@@ -202,6 +202,25 @@ header h1 {
     animation: fa-spin 0.8s linear infinite;
 }
 
+.modal-content .btn-icon-tasa,
+.modal-card .btn-icon-tasa {
+    background: #f1f5f9;
+    border: 1px solid #cbd5e1;
+    color: #334155;
+    border-radius: 50%;
+    width: 38px;
+    height: 38px;
+    min-width: 38px;
+    min-height: 38px;
+    flex-shrink: 0;
+}
+
+.modal-content .btn-icon-tasa:hover,
+.modal-card .btn-icon-tasa:hover {
+    background: #e2e8f0;
+    color: #0f172a;
+}
+
 .tasa-badge {
     font-size: 0.7rem;
     padding: 2px 7px;
@@ -872,14 +891,39 @@ th {
     border-radius: 999px;
 }
 
+#modal-cliente-reportar-pago {
+    z-index: 10060 !important;
+}
+
+#modal-cliente-reportar-pago .modal-content {
+    max-width: 540px !important;
+    width: 100% !important;
+    max-height: 90vh !important;
+    display: flex !important;
+    flex-direction: column !important;
+    padding: 0 !important;
+    overflow: hidden !important;
+    border-radius: 20px 20px 0 0 !important;
+}
+
+#modal-cliente-reportar-pago .modal-content::before {
+    margin: 8px auto 2px auto !important;
+    flex-shrink: 0;
+}
+
 @media (min-width: 641px) {
-    #modal-cliente-carrito {
+    #modal-cliente-carrito,
+    #modal-cliente-reportar-pago {
         align-items: center !important;
         padding: 20px !important;
     }
     #modal-cliente-carrito .modal-content {
         border-radius: 16px !important;
         max-height: 82vh !important;
+    }
+    #modal-cliente-reportar-pago .modal-content {
+        border-radius: 16px !important;
+        max-height: 88vh !important;
     }
 }
 
@@ -4071,6 +4115,13 @@ body.dark-theme .config-marketing-card {
     border-color: #334155 !important;
     color: #f8fafc !important;
     box-shadow: 0 4px 20px rgba(0, 0, 0, 0.5) !important;
+}
+
+body.dark-theme .modal-content .btn-icon-tasa,
+body.dark-theme .modal-card .btn-icon-tasa {
+    background: rgba(255, 255, 255, 0.14) !important;
+    border-color: rgba(255, 255, 255, 0.25) !important;
+    color: #f8fafc !important;
 }
 
 body.dark-theme header {

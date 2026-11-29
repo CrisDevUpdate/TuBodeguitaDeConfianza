@@ -1914,7 +1914,19 @@ async function ejecutarVentaCreditoDirecta(clienteIdParam) {
     if (typeof actualizarBadgesNotificaciones === 'function') actualizarBadgesNotificaciones();
 
     if (typeof showCustomToast === 'function') {
-        showCustomToast(`¡Venta a Crédito #${nuevaVenta.id} registrada en cuenta de ${clienteObj.nombre}! ($${total.toFixed(2)})`, 'success');
+        const ventaIdSegura = String(nuevaVenta.id).replace(/'/g, '');
+        showCustomToast(
+            `<div style="display:flex; flex-direction:column; gap:6px;">
+                <span>¡Venta a Crédito #${ventaIdSegura} registrada en cuenta de ${clienteObj.nombre}! ($${total.toFixed(2)})</span>
+                <div>
+                    <button type="button" onclick="abrirReciboVenta('${ventaIdSegura}')" style="background:#059669; color:#ffffff; border:none; border-radius:7px; padding:5px 11px; font-size:0.78rem; font-weight:800; cursor:pointer; display:inline-flex; align-items:center; gap:5px;">
+                        <i class="fas fa-receipt"></i> Ver / Enviar Recibo
+                    </button>
+                </div>
+            </div>`,
+            'success',
+            9000
+        );
     } else if (typeof showCustomAlert === 'function') {
         showCustomAlert('¡Crédito Registrado!', `La venta fue cargada a la cuenta de ${clienteObj.nombre} por $${total.toFixed(2)} USD.`, 'success');
     }
@@ -2255,7 +2267,19 @@ async function ejecutarFinalizacionCheckoutPOS() {
     if (typeof actualizarBadgesNotificaciones === 'function') actualizarBadgesNotificaciones();
 
     if (typeof showCustomToast === 'function') {
-        showCustomToast(`Venta #${nuevaVenta.id} completada exitosamente ($${total.toFixed(2)})`, 'success');
+        const ventaIdSegura = String(nuevaVenta.id).replace(/'/g, '');
+        showCustomToast(
+            `<div style="display:flex; flex-direction:column; gap:6px;">
+                <span>Venta #${ventaIdSegura} completada exitosamente ($${total.toFixed(2)})</span>
+                <div>
+                    <button type="button" onclick="abrirReciboVenta('${ventaIdSegura}')" style="background:#059669; color:#ffffff; border:none; border-radius:7px; padding:5px 11px; font-size:0.78rem; font-weight:800; cursor:pointer; display:inline-flex; align-items:center; gap:5px;">
+                        <i class="fas fa-receipt"></i> Ver / Enviar Recibo
+                    </button>
+                </div>
+            </div>`,
+            'success',
+            9000
+        );
     }
 
     if (puntosGanados > 0 && typeof showCustomAlert === 'function') {

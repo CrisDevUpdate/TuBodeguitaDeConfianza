@@ -439,10 +439,11 @@ textarea:focus {
     -webkit-overflow-scrolling: touch !important;
   }
 
-  /* Modal de Carrito de Compras: estructura compacta con pie fijo */
-  #modal-cliente-carrito .modal-content {
+  /* Modales con encabezado y pie fijos en móvil */
+  #modal-cliente-carrito .modal-content,
+  #modal-cliente-reportar-pago .modal-content {
     padding: 0 !important;
-    max-height: 85vh !important;
+    max-height: 88vh !important;
     overflow: hidden !important;
     display: flex !important;
     flex-direction: column !important;

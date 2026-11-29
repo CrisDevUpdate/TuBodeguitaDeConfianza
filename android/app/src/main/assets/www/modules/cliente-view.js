@@ -2532,110 +2532,117 @@ function abrirModalReportarPagoCliente(opciones = {}) {
         : (saldoVES > 0.009 ? saldoVES.toFixed(2) : '');
 
     modal.innerHTML = `
-        <div class="modal-content" style="max-width: 540px; padding: 22px; animation: modalPop 0.25s ease-out;">
-            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:14px; border-bottom:1px solid var(--border-light); padding-bottom:10px;">
-                <h3 style="margin:0; font-size:1.15rem; color:var(--text-main); display:flex; align-items:center; gap:8px;">
-                    <i class="fas fa-money-bill-transfer" style="color:var(--primary-accent);"></i> Reportar Abono a Cuenta
+        <div class="modal-content" style="max-width: 540px; width: 100%; max-height: 90vh; display: flex; flex-direction: column; padding: 0; overflow: hidden; animation: modalPop 0.25s ease-out;">
+            <!-- Encabezado Fijo Siempre Visible -->
+            <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; padding:14px 18px; border-bottom:1px solid var(--border-light, #e2e8f0); background:var(--bg-card, #ffffff); flex-shrink:0;">
+                <h3 style="margin:0; font-size:1.1rem; color:var(--text-main, #0f172a); display:flex; align-items:center; gap:8px;">
+                    <i class="fas fa-money-bill-transfer" style="color:var(--primary-accent, #2563eb);"></i> Reportar Abono a Cuenta
                 </h3>
-                <button type="button" class="btn-icon-tasa" onclick="cerrarModalReportarPagoCliente()"><i class="fas fa-times"></i></button>
+                <button type="button" onclick="cerrarModalReportarPagoCliente()" aria-label="Cerrar ventana" title="Cerrar" style="background:#f1f5f9; border:1px solid #cbd5e1; color:#334155; border-radius:50%; width:38px; height:38px; min-width:38px; display:inline-flex; align-items:center; justify-content:center; font-size:1.15rem; font-weight:700; cursor:pointer; flex-shrink:0; touch-action:manipulation;">
+                    <i class="fas fa-times"></i>
+                </button>
             </div>
 
-            <!-- Selector Dinámico de Banco o Método al que Transfirió/Pagó -->
-            <div style="background:#eff6ff; border:1px solid #bfdbfe; border-radius:12px; padding:12px 14px; margin-bottom:14px;">
-                <label for="abono-cli-banco-selector" style="display:block; font-size:0.82rem; font-weight:700; color:#1e40af; margin-bottom:6px;">
-                    <i class="fas fa-building-columns"></i> Selecciona la Cuenta o Destino del pago:
-                </label>
-                <select id="abono-cli-banco-selector" onchange="actualizarCoordenadasModalAbono(this.value)" style="width:100%; padding:9px 12px; border-radius:8px; border:1px solid #93c5fd; background:#ffffff; font-weight:700; color:#1e3a8a; cursor:pointer; font-size:0.88rem;">
-                    ${cuentas.map(c => {
-                        const banco = c.banco || c.bank || 'Banco';
-                        const tipo = c.tipo || c.type || 'Pago Móvil';
-                        return `<option value="${c.id}">${tipo}: ${banco}</option>`;
-                    }).join('')}
-                    <option value="efectivo_usd">💵 Efectivo Divisas ($ USD) en Tienda</option>
-                    <option value="efectivo_ves">🇻🇪 Efectivo Bolívares (Bs. VES) en Tienda</option>
-                </select>
-            </div>
+            <form id="form-cliente-reportar-pago" onsubmit="event.preventDefault(); procesarReportePagoCliente();" style="display:flex; flex-direction:column; flex:1; min-height:0; overflow:hidden; margin:0;">
+                <!-- Cuerpo Desplazable -->
+                <div style="flex:1 1 auto; overflow-y:auto; -webkit-overflow-scrolling:touch; padding:16px 18px;">
+                    <!-- Selector Dinámico de Banco o Método al que Transfirió/Pagó -->
+                    <div style="background:#eff6ff; border:1px solid #bfdbfe; border-radius:12px; padding:12px 14px; margin-bottom:14px;">
+                        <label for="abono-cli-banco-selector" style="display:block; font-size:0.82rem; font-weight:700; color:#1e40af; margin-bottom:6px;">
+                            <i class="fas fa-building-columns"></i> Selecciona la Cuenta o Destino del pago:
+                        </label>
+                        <select id="abono-cli-banco-selector" onchange="actualizarCoordenadasModalAbono(this.value)" style="width:100%; padding:9px 12px; border-radius:8px; border:1px solid #93c5fd; background:#ffffff; font-weight:700; color:#1e3a8a; cursor:pointer; font-size:0.88rem;">
+                            ${cuentas.map(c => {
+                                const banco = c.banco || c.bank || 'Banco';
+                                const tipo = c.tipo || c.type || 'Pago Móvil';
+                                return `<option value="${c.id}">${tipo}: ${banco}</option>`;
+                            }).join('')}
+                            <option value="efectivo_usd">💵 Efectivo Divisas ($ USD) en Tienda</option>
+                            <option value="efectivo_ves">🇻🇪 Efectivo Bolívares (Bs. VES) en Tienda</option>
+                        </select>
+                    </div>
 
-            <!-- Coordenadas Dinámicas del Banco o Método Seleccionado -->
-            <div id="abono-coordenadas-card-dinamica" style="background:var(--bg-card); border:1px solid var(--border-light); border-radius:10px; padding:12px; margin-bottom:14px;">
-                <!-- Rellenado dinámicamente por actualizarCoordenadasModalAbono() -->
-            </div>
+                    <!-- Coordenadas Dinámicas del Banco o Método Seleccionado -->
+                    <div id="abono-coordenadas-card-dinamica" style="background:var(--bg-card); border:1px solid var(--border-light); border-radius:10px; padding:12px; margin-bottom:14px;">
+                        <!-- Rellenado dinámicamente por actualizarCoordenadasModalAbono() -->
+                    </div>
 
-            <!-- 🏷️ TARJETA DESTACADA: MONTO QUE DEBEN (AUTO-CARGADO Y 100% EDITABLE) -->
-            ${tieneDeuda ? `
-                <div id="abono-modal-deuda-banner" style="background:#eff6ff; border:1.5px solid #93c5fd; border-radius:12px; padding:12px 14px; margin-bottom:14px; box-shadow:0 1px 3px rgba(37,99,235,0.08);">
-                    <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
-                        <div>
-                            <span style="font-size:0.75rem; text-transform:uppercase; font-weight:800; color:#1e40af; letter-spacing:0.5px; display:flex; align-items:center; gap:5px;">
-                                <i class="fas fa-file-invoice-dollar" style="color:#2563eb;"></i> Tu Deuda Pendiente Actual:
-                            </span>
-                            <div style="display:flex; align-items:baseline; gap:8px; margin-top:2px;">
-                                <strong id="abono-modal-deuda-principal" style="font-size:1.15rem; color:#1e3a8a; font-weight:800;">
-                                    Bs. ${formatVESNum(saldoVES)}
-                                </strong>
-                                <span id="abono-modal-deuda-secundario" style="font-size:0.85rem; color:#475569; font-weight:700;">
-                                    (≈ $${saldoUSD.toFixed(2)} USD)
-                                </span>
+                    <!-- 🏷️ TARJETA DESTACADA: MONTO QUE DEBEN (AUTO-CARGADO Y 100% EDITABLE) -->
+                    ${tieneDeuda ? `
+                        <div id="abono-modal-deuda-banner" style="background:#eff6ff; border:1.5px solid #93c5fd; border-radius:12px; padding:12px 14px; margin-bottom:14px; box-shadow:0 1px 3px rgba(37,99,235,0.08);">
+                            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
+                                <div>
+                                    <span style="font-size:0.75rem; text-transform:uppercase; font-weight:800; color:#1e40af; letter-spacing:0.5px; display:flex; align-items:center; gap:5px;">
+                                        <i class="fas fa-file-invoice-dollar" style="color:#2563eb;"></i> Tu Deuda Pendiente Actual:
+                                    </span>
+                                    <div style="display:flex; align-items:baseline; gap:8px; margin-top:2px;">
+                                        <strong id="abono-modal-deuda-principal" style="font-size:1.15rem; color:#1e3a8a; font-weight:800;">
+                                            Bs. ${formatVESNum(saldoVES)}
+                                        </strong>
+                                        <span id="abono-modal-deuda-secundario" style="font-size:0.85rem; color:#475569; font-weight:700;">
+                                            (≈ $${saldoUSD.toFixed(2)} USD)
+                                        </span>
+                                    </div>
+                                </div>
+                                <div style="display:flex; gap:6px;">
+                                    <button type="button" onclick="cargarMontoEnModalAbono(1.0)" style="background:#2563eb; color:#ffffff; border:none; border-radius:6px; padding:6px 12px; font-size:0.75rem; font-weight:800; cursor:pointer; display:flex; align-items:center; gap:4px; box-shadow:0 1px 2px rgba(0,0,0,0.1);" title="Cargar el 100% de la deuda">
+                                        <i class="fas fa-check-circle"></i> Pagar Total
+                                    </button>
+                                    <button type="button" onclick="cargarMontoEnModalAbono(0.5)" style="background:#e0e7ff; color:#3730a3; border:none; border-radius:6px; padding:6px 10px; font-size:0.75rem; font-weight:700; cursor:pointer;" title="Abonar el 50% de la deuda">
+                                        50%
+                                    </button>
+                                </div>
+                            </div>
+                            <div style="margin-top:8px; font-size:0.76rem; color:#1e40af; background:#dbeafe; padding:6px 10px; border-radius:6px; display:flex; align-items:center; gap:6px;">
+                                <i class="fas fa-pen-to-square" style="color:#2563eb;"></i>
+                                <span>El monto adeudado ya fue colocado en la casilla de abajo. <strong>Puedes editarlo libremente</strong> por si deseas abonar una cantidad menor.</span>
                             </div>
                         </div>
-                        <div style="display:flex; gap:6px;">
-                            <button type="button" onclick="cargarMontoEnModalAbono(1.0)" style="background:#2563eb; color:#ffffff; border:none; border-radius:6px; padding:6px 12px; font-size:0.75rem; font-weight:800; cursor:pointer; display:flex; align-items:center; gap:4px; box-shadow:0 1px 2px rgba(0,0,0,0.1);" title="Cargar el 100% de la deuda">
-                                <i class="fas fa-check-circle"></i> Pagar Total
-                            </button>
-                            <button type="button" onclick="cargarMontoEnModalAbono(0.5)" style="background:#e0e7ff; color:#3730a3; border:none; border-radius:6px; padding:6px 10px; font-size:0.75rem; font-weight:700; cursor:pointer;" title="Abonar el 50% de la deuda">
-                                50%
-                            </button>
+                    ` : `
+                        <div id="abono-modal-deuda-banner" style="background:#f0fdf4; border:1px solid #bbf7d0; border-radius:10px; padding:8px 12px; margin-bottom:12px; font-size:0.8rem; color:#15803d; display:flex; align-items:center; gap:6px;">
+                            <i class="fas fa-circle-check" style="color:#16a34a;"></i>
+                            <span>Actualmente estás <strong>Solvente / Al día ($0.00)</strong>. Ingresa el monto que desees abonar a favor.</span>
                         </div>
-                    </div>
-                    <div style="margin-top:8px; font-size:0.76rem; color:#1e40af; background:#dbeafe; padding:6px 10px; border-radius:6px; display:flex; align-items:center; gap:6px;">
-                        <i class="fas fa-pen-to-square" style="color:#2563eb;"></i>
-                        <span>El monto adeudado ya fue colocado en la casilla de abajo. <strong>Puedes editarlo libremente</strong> por si deseas abonar una cantidad menor.</span>
-                    </div>
-                </div>
-            ` : `
-                <div id="abono-modal-deuda-banner" style="background:#f0fdf4; border:1px solid #bbf7d0; border-radius:10px; padding:8px 12px; margin-bottom:12px; font-size:0.8rem; color:#15803d; display:flex; align-items:center; gap:6px;">
-                    <i class="fas fa-circle-check" style="color:#16a34a;"></i>
-                    <span>Actualmente estás <strong>Solvente / Al día ($0.00)</strong>. Ingresa el monto que desees abonar a favor.</span>
-                </div>
-            `}
+                    `}
 
-            <form id="form-cliente-reportar-pago" onsubmit="event.preventDefault(); procesarReportePagoCliente();">
-                <div class="form-group" style="margin-bottom:12px;">
-                    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
-                        <label id="abono-cli-monto-label" style="font-size:0.85rem; font-weight:700; color:var(--text-main); margin:0;">
-                            Monto a Abonar en Bolívares (Bs. VES) <span style="color:var(--danger);">*</span>
+                    <div class="form-group" style="margin-bottom:12px;">
+                        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
+                            <label id="abono-cli-monto-label" style="font-size:0.85rem; font-weight:700; color:var(--text-main); margin:0;">
+                                Monto a Abonar en Bolívares (Bs. VES) <span style="color:var(--danger);">*</span>
+                            </label>
+                            <div style="display:inline-flex; border:1px solid #cbd5e1; border-radius:6px; overflow:hidden; font-size:0.75rem; font-weight:700;">
+                                <button type="button" id="btn-abono-moneda-ves" onclick="seleccionarMonedaAbonoCliente('VES')" style="padding:3px 10px; border:none; background:#2563eb; color:#ffffff; cursor:pointer; transition:all 0.15s;">Bs. VES</button>
+                                <button type="button" id="btn-abono-moneda-usd" onclick="seleccionarMonedaAbonoCliente('USD')" style="padding:3px 10px; border:none; background:#f1f5f9; color:#475569; cursor:pointer; transition:all 0.15s;">$ USD</button>
+                            </div>
+                        </div>
+                        <input type="number" id="abono-cli-monto" step="0.01" min="0.01" class="form-control" placeholder="Ej: 1000.00" value="${montoInicial}" required oninput="calcularEquivalenteAbonoCliente(this.value)">
+                        <small id="abono-cli-conversion-text" style="color:var(--text-muted); font-size:0.8rem; display:block; margin-top:4px;">
+                            Equivalente en Divisas ($ USD): <strong id="abono-cli-conversion-preview" style="color:var(--primary-accent);">$0.00 USD</strong> (Tasa BCV: 1 USD = Bs. ${tasa > 0 ? tasa.toFixed(2) : '—'})
+                        </small>
+                        <div id="abono-cli-deuda-hint" style="display:none; margin-top:8px;"></div>
+                    </div>
+
+                    <div class="form-group" style="margin-bottom:12px;">
+                        <label id="abono-cli-referencia-label" style="font-size:0.85rem; font-weight:600;">
+                            Número de Referencia Bancaria / Pago Móvil <span id="abono-cli-referencia-req" style="color:var(--danger);">*</span>
                         </label>
-                        <div style="display:inline-flex; border:1px solid #cbd5e1; border-radius:6px; overflow:hidden; font-size:0.75rem; font-weight:700;">
-                            <button type="button" id="btn-abono-moneda-ves" onclick="seleccionarMonedaAbonoCliente('VES')" style="padding:3px 10px; border:none; background:#2563eb; color:#ffffff; cursor:pointer; transition:all 0.15s;">Bs. VES</button>
-                            <button type="button" id="btn-abono-moneda-usd" onclick="seleccionarMonedaAbonoCliente('USD')" style="padding:3px 10px; border:none; background:#f1f5f9; color:#475569; cursor:pointer; transition:all 0.15s;">$ USD</button>
-                        </div>
+                        <input type="text" id="abono-cli-referencia" class="form-control" placeholder="Últimos 6 u 8 dígitos del comprobante" required>
                     </div>
-                    <input type="number" id="abono-cli-monto" step="0.01" min="0.01" class="form-control" placeholder="Ej: 1000.00" value="${montoInicial}" required oninput="calcularEquivalenteAbonoCliente(this.value)">
-                    <small id="abono-cli-conversion-text" style="color:var(--text-muted); font-size:0.8rem; display:block; margin-top:4px;">
-                        Equivalente en Divisas ($ USD): <strong id="abono-cli-conversion-preview" style="color:var(--primary-accent);">$0.00 USD</strong> (Tasa BCV: 1 USD = Bs. ${tasa > 0 ? tasa.toFixed(2) : '—'})
-                    </small>
-                    <div id="abono-cli-deuda-hint" style="display:none; margin-top:8px;"></div>
+
+                    <div class="form-group" style="margin-bottom:14px;">
+                        <label style="font-size:0.85rem; font-weight:600;">Nota u Observación (Opcional)</label>
+                        <input type="text" id="abono-cli-nota" class="form-control" placeholder="Ej: Abono de cuenta semanal">
+                    </div>
+
+                    <div style="background:#eff6ff; border:1px solid #bfdbfe; border-radius:8px; padding:10px; font-size:0.82rem; color:#1e40af; margin-bottom:4px;">
+                        <i class="fas fa-info-circle"></i> Tu pago quedará registrado en estado <b>PENDIENTE DE CONFIRMACIÓN</b>. Al ser verificado por el Administrador, se descontará de tu deuda y sumará a tu récord de pagos puntuales.
+                    </div>
                 </div>
 
-                <div class="form-group" style="margin-bottom:12px;">
-                    <label id="abono-cli-referencia-label" style="font-size:0.85rem; font-weight:600;">
-                        Número de Referencia Bancaria / Pago Móvil <span id="abono-cli-referencia-req" style="color:var(--danger);">*</span>
-                    </label>
-                    <input type="text" id="abono-cli-referencia" class="form-control" placeholder="Últimos 6 u 8 dígitos del comprobante" required>
-                </div>
-
-                <div class="form-group" style="margin-bottom:16px;">
-                    <label style="font-size:0.85rem; font-weight:600;">Nota u Observación (Opcional)</label>
-                    <input type="text" id="abono-cli-nota" class="form-control" placeholder="Ej: Abono de cuenta semanal">
-                </div>
-
-                <div style="background:#eff6ff; border:1px solid #bfdbfe; border-radius:8px; padding:10px; font-size:0.82rem; color:#1e40af; margin-bottom:16px;">
-                    <i class="fas fa-info-circle"></i> Tu pago quedará registrado en estado <b>PENDIENTE DE CONFIRMACIÓN</b>. Al ser verificado por el Administrador, se descontará de tu deuda y sumará a tu récord de pagos puntuales.
-                </div>
-
-                <div style="display:flex; justify-content:flex-end; gap:10px;">
-                    <button type="button" class="btn btn-outline" onclick="cerrarModalReportarPagoCliente()">Cancelar</button>
-                    <button type="submit" class="btn btn-primary" style="font-weight:700; padding:10px 18px;">
+                <!-- Pie de Acciones Fijo Siempre Visible -->
+                <div style="display:flex; justify-content:flex-end; align-items:center; gap:10px; padding:12px 18px calc(14px + var(--safe-bottom, env(safe-area-inset-bottom, 0px))) 18px; border-top:1px solid var(--border-light, #e2e8f0); background:var(--bg-card, #ffffff); box-shadow:0 -4px 12px rgba(0,0,0,0.06); flex-shrink:0;">
+                    <button type="button" class="btn btn-outline" onclick="cerrarModalReportarPagoCliente()" style="font-weight:700; min-height:42px; padding:8px 16px;">Cancelar</button>
+                    <button type="submit" class="btn btn-primary" style="font-weight:700; min-height:42px; padding:10px 18px; flex:1; max-width:260px;">
                         <i class="fas fa-paper-plane"></i> Enviar Reporte de Pago
                     </button>
                 </div>
@@ -2644,6 +2651,12 @@ function abrirModalReportarPagoCliente(opciones = {}) {
     `;
 
     modal.classList.add('active');
+    try {
+        if (!window._modalReportarPagoHistoryPushed && window.history && typeof window.history.pushState === 'function') {
+            window.history.pushState({ modalReportarPago: true }, '');
+            window._modalReportarPagoHistoryPushed = true;
+        }
+    } catch {}
     actualizarCoordenadasModalAbono();
 
     // 2. Si se suministró referencia de compra específica, precargar en la nota
@@ -3101,9 +3114,36 @@ function poblarSelectorBancosModalAbono(cuentaIdPreferida = null) {
 }
 window.poblarSelectorBancosModalAbono = poblarSelectorBancosModalAbono;
 
-function cerrarModalReportarPagoCliente() {
+function cerrarModalReportarPagoCliente(desdePopState = false) {
     const modal = document.getElementById('modal-cliente-reportar-pago');
+    const estabaActivo = Boolean(modal && modal.classList.contains('active'));
     if (modal) modal.classList.remove('active');
+    document.body.style.overflow = '';
+
+    if (window._modalReportarPagoHistoryPushed) {
+        window._modalReportarPagoHistoryPushed = false;
+        if (!desdePopState && estabaActivo && window.history && window.history.state && window.history.state.modalReportarPago) {
+            try { window.history.back(); } catch {}
+        }
+    }
+}
+
+if (!window._modalReportarPagoListenersRegistrados) {
+    window._modalReportarPagoListenersRegistrados = true;
+    document.addEventListener('keydown', function (e) {
+        if (e.key === 'Escape') {
+            const modal = document.getElementById('modal-cliente-reportar-pago');
+            if (modal && modal.classList.contains('active')) {
+                cerrarModalReportarPagoCliente(false);
+            }
+        }
+    });
+    window.addEventListener('popstate', function () {
+        const modal = document.getElementById('modal-cliente-reportar-pago');
+        if (modal && modal.classList.contains('active')) {
+            cerrarModalReportarPagoCliente(true);
+        }
+    });
 }
 
 /**

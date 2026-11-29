@@ -29,14 +29,14 @@
             'modules/kiosco.js?v=20261122_kiosco_undo'
         ],
         pos: [
-            'modules/pos.js?v=20261126_pedidos_fix',
+            'modules/pos.js?v=20261126_recibo_v1',
             'modules/escaner-barras.js?v=20261122_scan_pay_v1'
         ],
         caja: [
             'modules/caja-turnos.js?v=20261123_caja_opcional'
         ],
         historial: [
-            'modules/historial-ventas.js?v=20260915_v5'
+            'modules/historial-ventas.js?v=20261126_recibo_v1'
         ],
         inventario: [
             'modules/productos.js?v=20261126_clean_copy',
@@ -44,7 +44,7 @@
             `modules/reposicion-compras.js?v=${VERSION_LAZY}`
         ],
         transacciones: [
-            `modules/pagos-transacciones.js?v=${VERSION_LAZY}`
+            'modules/pagos-transacciones.js?v=20261126_recibo_v1'
         ],
         facturas: [
             'modules/facturas.js?v=20261126_clean_copy'
@@ -59,6 +59,9 @@
         ],
         cierreDiario: [
             'modules/cierre-diario.js?v=20261126_cierre_v1'
+        ],
+        reciboDigital: [
+            'modules/recibo-digital.js?v=20261126_recibo_v1'
         ]
     };
 
@@ -341,6 +344,42 @@
             }
         };
         window.abrirModalCierreDiario = stubCierreDiario;
+    }
+
+    if (typeof window.abrirReciboVenta !== 'function') {
+        const stubReciboVenta = async function (...args) {
+            try {
+                await cargarBundle('reciboDigital');
+                if (typeof window.abrirReciboVenta === 'function' && window.abrirReciboVenta !== stubReciboVenta) {
+                    return window.abrirReciboVenta(...args);
+                }
+                if (window.InventoryApp?.ReciboDigital?.abrirVenta) {
+                    return window.InventoryApp.ReciboDigital.abrirVenta(...args);
+                }
+            } catch (err) {
+                console.warn('[ModuleLoader] Error cargando recibo digital:', err);
+                notificarCarga('No se pudo abrir el recibo digital. Revisa tu conexión.', 'warning', 3200);
+            }
+        };
+        window.abrirReciboVenta = stubReciboVenta;
+    }
+
+    if (typeof window.abrirReciboAbono !== 'function') {
+        const stubReciboAbono = async function (...args) {
+            try {
+                await cargarBundle('reciboDigital');
+                if (typeof window.abrirReciboAbono === 'function' && window.abrirReciboAbono !== stubReciboAbono) {
+                    return window.abrirReciboAbono(...args);
+                }
+                if (window.InventoryApp?.ReciboDigital?.abrirAbono) {
+                    return window.InventoryApp.ReciboDigital.abrirAbono(...args);
+                }
+            } catch (err) {
+                console.warn('[ModuleLoader] Error cargando recibo digital:', err);
+                notificarCarga('No se pudo abrir el recibo digital. Revisa tu conexión.', 'warning', 3200);
+            }
+        };
+        window.abrirReciboAbono = stubReciboAbono;
     }
 
     window.InventoryApp.ModuleLoader = {

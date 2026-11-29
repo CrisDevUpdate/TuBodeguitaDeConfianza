@@ -2062,9 +2062,21 @@ function guardarAbono(e) {
     if (typeof renderizarNotificaciones === 'function') renderizarNotificaciones();
     if (typeof actualizarBadgesNotificaciones === 'function') actualizarBadgesNotificaciones();
 
+    const abonoIdSeguro = String(nuevoAbono.id || '').replace(/'/g, '');
     const msg = `Transacción registrada por $${montoUSD.toFixed(2)}${montoVES > 0 ? ' (Bs. ' + montoVES.toFixed(2) + ')' : ''}. Llegó la notificación para que sea aprobada o rechazada.`;
     if (window.InventoryApp?.Modal?.toast) {
-        window.InventoryApp.Modal.toast(msg, 'info');
+        window.InventoryApp.Modal.toast(
+            `<div style="display:flex; flex-direction:column; gap:6px;">
+                <span>${msg}</span>
+                <div>
+                    <button type="button" onclick="abrirReciboAbono('${abonoIdSeguro}')" style="background:#059669; color:#ffffff; border:none; border-radius:7px; padding:5px 11px; font-size:0.78rem; font-weight:800; cursor:pointer; display:inline-flex; align-items:center; gap:5px;">
+                        <i class="fas fa-receipt"></i> Ver / Enviar Recibo
+                    </button>
+                </div>
+            </div>`,
+            'info',
+            9000
+        );
     } else {
         alert(msg);
     }
@@ -2212,7 +2224,19 @@ async function aprobarAbonoReportadoAdmin(abonoId) {
     }
 
     if (window.InventoryApp.Modal?.toast) {
-        window.InventoryApp.Modal.toast(`✅ Abono de ${montoMsg} aprobado y conciliado exitosamente.`, 'success');
+        const abonoIdSeguro = String(abono.id || '').replace(/'/g, '');
+        window.InventoryApp.Modal.toast(
+            `<div style="display:flex; flex-direction:column; gap:6px;">
+                <span>✅ Abono de ${montoMsg} aprobado y conciliado exitosamente.</span>
+                <div>
+                    <button type="button" onclick="abrirReciboAbono('${abonoIdSeguro}')" style="background:#059669; color:#ffffff; border:none; border-radius:7px; padding:5px 11px; font-size:0.78rem; font-weight:800; cursor:pointer; display:inline-flex; align-items:center; gap:5px;">
+                        <i class="fas fa-receipt"></i> Ver / Enviar Recibo
+                    </button>
+                </div>
+            </div>`,
+            'success',
+            9000
+        );
     }
 }
 

@@ -216,11 +216,14 @@ export default function CustomerPayments({
 
       {/* Modal de Pago / Pasarela de Abonos */}
       {isModalOpen && (
-        <div style={{
-          position: 'fixed', top: 0, left: 0, right: 0, bottom: 0,
-          background: 'rgba(0, 0, 0, 0.65)', backdropFilter: 'blur(4px)',
-          display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 9999, padding: '16px'
-        }}>
+        <div
+          onClick={(e) => { if (e.target === e.currentTarget) setIsModalOpen(false); }}
+          style={{
+            position: 'fixed', top: 0, left: 0, right: 0, bottom: 0,
+            background: 'rgba(0, 0, 0, 0.65)', backdropFilter: 'blur(4px)',
+            display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 9999, padding: '16px'
+          }}
+        >
           <div style={{
             background: '#ffffff', borderRadius: '18px', maxWidth: '520px', width: '100%',
             padding: '24px', maxHeight: '92vh', overflowY: 'auto', boxShadow: '0 25px 50px -12px rgba(0, 0, 0, 0.3)'
@@ -230,8 +233,10 @@ export default function CustomerPayments({
                 <i className="fas fa-money-bill-transfer" style={{ color: '#2563eb' }}></i> Reportar Abono / Pago
               </h3>
               <button 
+                type="button"
+                aria-label="Cerrar"
                 onClick={() => setIsModalOpen(false)}
-                style={{ background: 'none', border: 'none', fontSize: '1.4rem', cursor: 'pointer', color: '#94a3b8' }}
+                style={{ background: '#f1f5f9', border: '1px solid #cbd5e1', borderRadius: '50%', width: '36px', height: '36px', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', fontSize: '1.35rem', cursor: 'pointer', color: '#334155' }}
               >
                 &times;
               </button>
