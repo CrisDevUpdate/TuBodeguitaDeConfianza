@@ -60,7 +60,7 @@
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" media="print" onload="this.media='all'">
     <!-- SheetJS (xlsx.bundle.js) ahora se carga bajo demanda solo al exportar/importar Excel -->
     <!-- CSS crítico de arranque -->
-    <link rel="stylesheet" href="styles.css?v=20261130_360_filtro">
+    <link rel="stylesheet" href="styles.css?v=20261130_facturas_filtro">
     <link rel="stylesheet" href="styles/fluid-scroll.css?v=20261130_perf_v3">
     <link rel="stylesheet" href="styles/themeEngine.css?v=20260916_v2">
     <link rel="stylesheet" href="styles/customerAccountMobile.css?v=20261130_cuenta_filtro">
@@ -5044,7 +5044,7 @@
 
             <!-- SECCIÓN INFERIOR: Historial de Facturas y Kardex de Movimientos -->
             <div id="seccion-historial-facturas" style="background:var(--card-bg, #ffffff); border:1px solid var(--border-color, #e2e8f0); border-radius:16px; padding:20px 24px; box-shadow:0 2px 8px rgba(0,0,0,0.04); margin-bottom:24px;">
-                <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px; margin-bottom:16px;">
+                <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px; margin-bottom:12px;">
                     <div>
                         <h3 style="margin:0 0 4px 0; font-size:1.15rem; font-weight:800; color:var(--text-color); display:flex; align-items:center; gap:8px;">
                             <i class="fas fa-history" style="color:#2563eb;"></i> Historial de Facturas Procesadas
@@ -5053,10 +5053,43 @@
                             Registro inmutable de compras ingresadas, proveedores y actualización de costos de reposición.
                         </span>
                     </div>
-                    <div style="position:relative; min-width:260px;">
-                        <input type="text" id="facturas-historial-search" oninput="filtrarHistorialFacturas(this.value)" placeholder="Buscar por N° factura o proveedor..." style="width:100%; padding:8px 12px 8px 32px; border:1px solid var(--border-color, #cbd5e1); border-radius:8px; font-size:0.85rem; background:var(--input-bg, #ffffff); color:var(--text-color);">
+                    <div style="position:relative; min-width:260px; flex:1; max-width:340px;">
+                        <input type="text" id="facturas-historial-search" oninput="filtrarHistorialFacturas(this.value)" placeholder="Buscar N° factura, proveedor o producto..." style="width:100%; padding:8px 12px 8px 32px; border:1px solid var(--border-color, #cbd5e1); border-radius:8px; font-size:0.85rem; background:var(--input-bg, #ffffff); color:var(--text-color);">
                         <i class="fas fa-magnifying-glass" style="position:absolute; left:10px; top:10px; color:var(--text-muted); font-size:0.8rem;"></i>
                     </div>
+                </div>
+
+                <!-- Barra de Filtros del Historial de Facturas -->
+                <div id="facturas-historial-filtros" class="facturas-historial-filtros">
+                    <div class="facturas-filtro-row">
+                        <div class="det-filtro-chips" role="group" aria-label="Filtrar facturas por días">
+                            <button type="button" class="det-filtro-btn active" data-fac-rango="todos" onclick="cambiarRangoHistorialFacturas('todos')">Todos</button>
+                            <button type="button" class="det-filtro-btn" data-fac-rango="hoy" onclick="cambiarRangoHistorialFacturas('hoy')">Hoy</button>
+                            <button type="button" class="det-filtro-btn" data-fac-rango="7d" onclick="cambiarRangoHistorialFacturas('7d')">7 días</button>
+                            <button type="button" class="det-filtro-btn" data-fac-rango="15d" onclick="cambiarRangoHistorialFacturas('15d')">15 días</button>
+                            <button type="button" class="det-filtro-btn" data-fac-rango="30d" onclick="cambiarRangoHistorialFacturas('30d')">30 días</button>
+                        </div>
+                        <div class="det-filtro-controles">
+                            <label class="det-filtro-fecha-wrap" title="Filtrar por día exacto">
+                                <i class="fas fa-calendar-day"></i>
+                                <input type="date" id="facturas-historial-fecha" class="det-filtro-fecha-input" onchange="cambiarFechaHistorialFacturas(this.value)" aria-label="Filtrar facturas por fecha exacta">
+                                <button type="button" id="facturas-historial-fecha-clear" class="det-filtro-clear-btn" style="display:none;" onclick="cambiarFechaHistorialFacturas('')" title="Quitar fecha">&times;</button>
+                            </label>
+                            <select id="facturas-historial-proveedor" class="facturas-filtro-select" onchange="filtrarHistorialFacturas({ proveedor: this.value })" aria-label="Filtrar por proveedor">
+                                <option value="TODOS">Todos los proveedores</option>
+                            </select>
+                            <select id="facturas-historial-orden" class="facturas-filtro-select" onchange="filtrarHistorialFacturas({ orden: this.value })" aria-label="Ordenar facturas">
+                                <option value="recientes">Más recientes</option>
+                                <option value="antiguas">Más antiguas</option>
+                                <option value="mayor">Mayor monto ($)</option>
+                                <option value="menor">Menor monto ($)</option>
+                            </select>
+                            <button type="button" id="facturas-historial-limpiar" class="det-filtro-btn facturas-filtro-reset" style="display:none;" onclick="limpiarFiltrosHistorialFacturas()" title="Restablecer filtros">
+                                <i class="fas fa-rotate-left"></i> Limpiar
+                            </button>
+                        </div>
+                    </div>
+                    <div id="facturas-historial-resumen" class="facturas-historial-resumen"></div>
                 </div>
 
                 <div id="facturas-historial-mobile" class="auditoria-mobile-list" style="display:none;"></div>
@@ -5083,11 +5116,12 @@
                         </tbody>
                     </table>
                 </div>
+                <div id="facturas-historial-paginacion" class="facturas-historial-paginacion"></div>
             </div>
 
             <!-- Kardex de Movimientos de Inventario -->
             <div id="seccion-kardex-inventario" style="background:var(--card-bg, #ffffff); border:1px solid var(--border-color, #e2e8f0); border-radius:16px; padding:20px 24px; box-shadow:0 2px 8px rgba(0,0,0,0.04);">
-                <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px; margin-bottom:16px;">
+                <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px; margin-bottom:12px;">
                     <div>
                         <h3 style="margin:0 0 4px 0; font-size:1.15rem; font-weight:800; color:var(--text-color); display:flex; align-items:center; gap:8px;">
                             <i class="fas fa-boxes-packing" style="color:#0284c7;"></i> Kardex de Movimientos (Entradas & Ajustes)
@@ -5096,13 +5130,48 @@
                             Trazabilidad del stock: entradas por compra, ventas y conciliaciones físicas.
                         </span>
                     </div>
-                    <div>
-                        <select id="kardex-filtro-tipo" onchange="renderizarKardex(this.value)" style="padding:8px 12px; border:1px solid var(--border-color, #cbd5e1); border-radius:8px; font-size:0.85rem; font-weight:600; background:var(--input-bg, #ffffff); color:var(--text-color);">
-                            <option value="TODOS">Todos los Movimientos</option>
-                            <option value="COMPRA_FACTURA">Solo Compras x Factura</option>
-                            <option value="AJUSTE_AUDITORIA">Solo Ajustes de Auditoría</option>
-                        </select>
+                    <div style="position:relative; min-width:260px; flex:1; max-width:340px;">
+                        <input type="text" id="kardex-historial-search" oninput="filtrarKardex({ busqueda: this.value })" placeholder="Buscar producto, código, factura o motivo..." style="width:100%; padding:8px 12px 8px 32px; border:1px solid var(--border-color, #cbd5e1); border-radius:8px; font-size:0.85rem; background:var(--input-bg, #ffffff); color:var(--text-color);">
+                        <i class="fas fa-magnifying-glass" style="position:absolute; left:10px; top:10px; color:var(--text-muted); font-size:0.8rem;"></i>
                     </div>
+                </div>
+
+                <!-- Barra de Filtros del Kardex de Movimientos -->
+                <div id="kardex-historial-filtros" class="facturas-historial-filtros">
+                    <div class="facturas-filtro-row">
+                        <div class="det-filtro-chips" role="group" aria-label="Filtrar kardex por días">
+                            <button type="button" class="det-filtro-btn active" data-kdx-rango="todos" onclick="cambiarRangoKardex('todos')">Todos</button>
+                            <button type="button" class="det-filtro-btn" data-kdx-rango="hoy" onclick="cambiarRangoKardex('hoy')">Hoy</button>
+                            <button type="button" class="det-filtro-btn" data-kdx-rango="7d" onclick="cambiarRangoKardex('7d')">7 días</button>
+                            <button type="button" class="det-filtro-btn" data-kdx-rango="15d" onclick="cambiarRangoKardex('15d')">15 días</button>
+                            <button type="button" class="det-filtro-btn" data-kdx-rango="30d" onclick="cambiarRangoKardex('30d')">30 días</button>
+                        </div>
+                        <div class="det-filtro-controles">
+                            <label class="det-filtro-fecha-wrap" title="Filtrar por día exacto">
+                                <i class="fas fa-calendar-day"></i>
+                                <input type="date" id="kardex-historial-fecha" class="det-filtro-fecha-input" onchange="cambiarFechaKardex(this.value)" aria-label="Filtrar kardex por fecha exacta">
+                                <button type="button" id="kardex-historial-fecha-clear" class="det-filtro-clear-btn" style="display:none;" onclick="cambiarFechaKardex('')" title="Quitar fecha">&times;</button>
+                            </label>
+                            <select id="kardex-filtro-tipo" class="facturas-filtro-select" onchange="filtrarKardex({ tipo: this.value })" aria-label="Filtrar por tipo de movimiento">
+                                <option value="TODOS">Todos los Movimientos</option>
+                                <option value="COMPRA_FACTURA">Solo Compras x Factura</option>
+                                <option value="AJUSTE_AUDITORIA">Solo Ajustes de Auditoría</option>
+                            </select>
+                            <select id="kardex-filtro-direccion" class="facturas-filtro-select" onchange="filtrarKardex({ direccion: this.value })" aria-label="Filtrar por entradas o salidas">
+                                <option value="TODOS">Entradas y Salidas</option>
+                                <option value="ENTRADAS">Solo Entradas (+)</option>
+                                <option value="SALIDAS">Solo Salidas (-)</option>
+                            </select>
+                            <select id="kardex-filtro-orden" class="facturas-filtro-select" onchange="filtrarKardex({ orden: this.value })" aria-label="Ordenar kardex">
+                                <option value="recientes">Más recientes</option>
+                                <option value="antiguas">Más antiguas</option>
+                            </select>
+                            <button type="button" id="kardex-historial-limpiar" class="det-filtro-btn facturas-filtro-reset" style="display:none;" onclick="limpiarFiltrosKardex()" title="Restablecer filtros">
+                                <i class="fas fa-rotate-left"></i> Limpiar
+                            </button>
+                        </div>
+                    </div>
+                    <div id="kardex-historial-resumen" class="facturas-historial-resumen"></div>
                 </div>
 
                 <div id="kardex-historial-mobile" class="auditoria-mobile-list" style="display:none;"></div>
@@ -5130,6 +5199,7 @@
                         </tbody>
                     </table>
                 </div>
+                <div id="kardex-historial-paginacion" class="facturas-historial-paginacion"></div>
             </div>
         </div>
     </div>
@@ -6234,8 +6304,8 @@
                     <button type="button" class="btn btn-primary" onclick="switchTab('cliente-cuenta')" style="font-weight:700; padding:8px 14px; font-size:0.85rem;">
                         <i class="fas fa-file-invoice-dollar"></i> Mi Cuenta
                     </button>
-                    <button type="button" id="btn-cliente-mis-encargos" class="btn" onclick="if(window.abrirModalMisEncargosCliente) window.abrirModalMisEncargosCliente();" title="Ver el estado de tus encargos enviados a la tienda" style="background:rgba(59,130,246,0.18); border:1px solid rgba(96,165,250,0.45); color:#bfdbfe; font-weight:700; padding:8px 14px; font-size:0.85rem; display:inline-flex; align-items:center; gap:6px;">
-                        <i class="fas fa-box-open"></i> Mis Encargos
+                    <button type="button" id="btn-cliente-mis-encargos" class="btn" onclick="if(window.abrirModalMisEncargosCliente) window.abrirModalMisEncargosCliente();" title="Encarga productos especiales y revisa el estado de tus encargos" style="background:rgba(59,130,246,0.18); border:1px solid rgba(96,165,250,0.45); color:#bfdbfe; font-weight:700; padding:8px 14px; font-size:0.85rem; display:inline-flex; align-items:center; gap:6px;">
+                        <i class="fas fa-box-open"></i> Encargos
                         <span id="cliente-encargos-badge" style="display:none; align-items:center; justify-content:center; min-width:19px; height:19px; padding:0 5px; border-radius:999px; background:#f59e0b; color:#ffffff; font-size:0.72rem; font-weight:800;">0</span>
                     </button>
                     <button type="button" class="btn" onclick="switchTab('cliente-resenas')" title="Deja tu reseña o sugerencia para el programa" style="background:rgba(253,224,71,0.16); border:1px solid rgba(253,224,71,0.45); color:#fde047; font-weight:700; padding:8px 14px; font-size:0.85rem;">
@@ -6417,20 +6487,41 @@
         </div>
 
         <!-- Barra de Filtros y Búsqueda -->
-        <div style="background:#f8fafc; border:1px solid #e2e8f0; border-radius:12px; padding:12px 14px; margin-bottom:14px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
-            <!-- Chips de Filtro por Tipo -->
-            <div style="display:flex; gap:6px; flex-wrap:wrap;">
-                <button type="button" class="inv-chip active" id="chip-kdx-todos" onclick="filtrarMovimientosStock('TODOS')">Todos</button>
-                <button type="button" class="inv-chip" id="chip-kdx-compras" onclick="filtrarMovimientosStock('COMPRA')" style="color:#15803d;"><i class="fas fa-circle-down"></i> Compras</button>
-                <button type="button" class="inv-chip" id="chip-kdx-ventas" onclick="filtrarMovimientosStock('VENTA')" style="color:#dc2626;"><i class="fas fa-circle-up"></i> Ventas</button>
-                <button type="button" class="inv-chip" id="chip-kdx-retiros" onclick="filtrarMovimientosStock('RETIRO')" style="color:#ea580c;"><i class="fas fa-trash-can"></i> Bajas</button>
-                <button type="button" class="inv-chip" id="chip-kdx-auditorias" onclick="filtrarMovimientosStock('AUDITORIA')" style="color:#0284c7;"><i class="fas fa-clipboard-check"></i> Auditorías</button>
-            </div>
+        <div id="kdx-modal-filtros" class="facturas-historial-filtros" style="margin-bottom:14px;">
+            <div class="facturas-filtro-row">
+                <!-- Chips de Filtro por Tipo -->
+                <div style="display:flex; gap:6px; flex-wrap:wrap;">
+                    <button type="button" class="inv-chip active" id="chip-kdx-todos" onclick="filtrarMovimientosStock('TODOS')">Todos</button>
+                    <button type="button" class="inv-chip" id="chip-kdx-compras" onclick="filtrarMovimientosStock('COMPRA')" style="color:#15803d;"><i class="fas fa-circle-down"></i> Compras</button>
+                    <button type="button" class="inv-chip" id="chip-kdx-ventas" onclick="filtrarMovimientosStock('VENTA')" style="color:#dc2626;"><i class="fas fa-circle-up"></i> Ventas</button>
+                    <button type="button" class="inv-chip" id="chip-kdx-retiros" onclick="filtrarMovimientosStock('RETIRO')" style="color:#ea580c;"><i class="fas fa-trash-can"></i> Bajas</button>
+                    <button type="button" class="inv-chip" id="chip-kdx-auditorias" onclick="filtrarMovimientosStock('AUDITORIA')" style="color:#0284c7;"><i class="fas fa-clipboard-check"></i> Auditorías</button>
+                </div>
 
-            <!-- Buscador interno en movimientos -->
-            <div style="position:relative; min-width:220px; flex:1; max-width:340px;">
-                <i class="fas fa-search" style="position:absolute; left:10px; top:50%; transform:translateY(-50%); color:#94a3b8; font-size:0.85rem;"></i>
-                <input type="text" id="kdx-input-busqueda" oninput="alBuscarMovimientosStock(this.value)" placeholder="Buscar cliente, recibo, factura..." style="width:100%; padding:6px 12px 6px 30px; font-size:0.85rem; border-radius:8px; border:1px solid #cbd5e1; background:#fff; outline:none; box-sizing:border-box;">
+                <!-- Buscador interno en movimientos -->
+                <div style="position:relative; min-width:220px; flex:1; max-width:340px;">
+                    <i class="fas fa-search" style="position:absolute; left:10px; top:50%; transform:translateY(-50%); color:#94a3b8; font-size:0.85rem;"></i>
+                    <input type="text" id="kdx-input-busqueda" oninput="alBuscarMovimientosStock(this.value)" placeholder="Buscar cliente, recibo, factura..." style="width:100%; padding:6px 12px 6px 30px; font-size:0.85rem; border-radius:8px; border:1px solid var(--border-color, #cbd5e1); background:var(--input-bg, #fff); color:var(--text-color); outline:none; box-sizing:border-box;">
+                </div>
+            </div>
+            <div class="facturas-filtro-row" style="padding-top:8px; border-top:1px dashed var(--border-color, #e2e8f0);">
+                <div class="det-filtro-chips" role="group" aria-label="Filtrar movimientos de stock por días">
+                    <button type="button" class="det-filtro-btn active" data-kdx-modal-rango="todos" onclick="cambiarRangoMovimientosStock('todos')">Todos los días</button>
+                    <button type="button" class="det-filtro-btn" data-kdx-modal-rango="hoy" onclick="cambiarRangoMovimientosStock('hoy')">Hoy</button>
+                    <button type="button" class="det-filtro-btn" data-kdx-modal-rango="7d" onclick="cambiarRangoMovimientosStock('7d')">7 días</button>
+                    <button type="button" class="det-filtro-btn" data-kdx-modal-rango="15d" onclick="cambiarRangoMovimientosStock('15d')">15 días</button>
+                    <button type="button" class="det-filtro-btn" data-kdx-modal-rango="30d" onclick="cambiarRangoMovimientosStock('30d')">30 días</button>
+                </div>
+                <div class="det-filtro-controles">
+                    <label class="det-filtro-fecha-wrap" title="Filtrar por día exacto">
+                        <i class="fas fa-calendar-day"></i>
+                        <input type="date" id="kdx-filtro-fecha" class="det-filtro-fecha-input" onchange="cambiarFechaMovimientosStock(this.value)" aria-label="Filtrar movimientos por fecha exacta">
+                        <button type="button" id="kdx-filtro-fecha-clear" class="det-filtro-clear-btn" style="display:none;" onclick="cambiarFechaMovimientosStock('')" title="Quitar fecha">&times;</button>
+                    </label>
+                    <button type="button" id="kdx-filtro-limpiar" class="det-filtro-btn facturas-filtro-reset" style="display:none;" onclick="limpiarFiltrosMovimientosStock()" title="Limpiar filtros">
+                        <i class="fas fa-rotate-left"></i> Limpiar
+                    </button>
+                </div>
             </div>
         </div>
 
@@ -7686,7 +7777,7 @@
                     <i class="fas fa-check-circle" style="font-size:1.05rem;"></i> Confirmar Pedido a Crédito
                 </button>
 
-                <button type="button" id="btn-cliente-enviar-encargo" class="btn btn-primary" onclick="if(window.abrirModalEnviarEncargo) window.abrirModalEnviarEncargo();"
+                <button type="button" id="btn-cliente-enviar-encargo" class="btn btn-primary" onclick="if(window.abrirModalEnviarEncargo) window.abrirModalEnviarEncargo('CATALOGO');"
                     style="width:100%; font-weight:700; font-size:0.86rem; padding:9px 12px; display:flex; align-items:center; justify-content:center; gap:7px; border-radius:10px; background:#eff6ff; color:#1d4ed8; border:1px solid #93c5fd; cursor:pointer;">
                     <i class="fas fa-bag-shopping"></i> Enviar como Encargo (Retiro / Delivery)
                 </button>
@@ -8241,14 +8332,14 @@
 
 <!-- Scripts de Arquitectura Núcleo (Carga Inicial Ligera; Módulos Secundarios cargan bajo demanda vía core/module-loader.js) -->
 <script src="core/helpers.js?v=20261124_pedidos_v1"></script>
-<script src="core/module-loader.js?v=20261130_perf_v4"></script>
+<script src="core/module-loader.js?v=20261130_ciclo_auto"></script>
 <script src="core/image-cache-service.js?v=4.5.0_anti_dup"></script>
 <script src="data/inventario-oficial.js?v=20260923_v1"></script>
 <script src="data/clientes-oficiales.js?v=20260923_v1"></script>
 <script type="module" src="lib/comboFinancialMath.js?v=4.5.0_anti_dup"></script>
 <script src="core/app-state.js?v=20261124_pedidos_v1"></script>
 <script src="core/modal.js?v=4.5.0_anti_dup"></script>
-<script src="core/firebase-service.js?v=20261126_pedidos_fix"></script>
+<script src="core/firebase-service.js?v=20261130_encargos_custom"></script>
 <script src="core/persistence.js?v=20261130_perf_v4"></script>
 <script src="core/bcv.js?v=4.5.0_anti_dup"></script>
 <script src="components/ThemeSelector.js?v=4.5.0_anti_dup"></script>
@@ -8257,7 +8348,7 @@
 <script src="modules/clientes.js?v=20261130_360_filtro"></script>
 <script src="modules/premio-mes.js?v=20261126_clean_copy"></script>
 <script src="modules/cliente-view.js?v=20261130_cuenta_filtro"></script>
-<script src="modules/pedidos-adelantados.js?v=20261126_pedidos_fix"></script>
+<script src="modules/pedidos-adelantados.js?v=20261130_encargos_custom"></script>
 <script src="modules/usuarios.js?v=20261130_perf_v4"></script>
 <script src="app.js?v=20261130_perf_v2"></script>
 </body>

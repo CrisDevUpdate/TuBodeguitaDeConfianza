@@ -1756,45 +1756,272 @@ window.InventoryApp = window.InventoryApp || {};
         }
     }
 
-    /**
-     * Renderiza el historial de facturas ingresadas con soporte para búsqueda
-     */
-    function renderizarHistorialFacturas(filtro = '') {
-        const tbody = document.getElementById('facturas-historial-body') || document.getElementById('facturas-historial-tbody');
-        const mobileContainer = document.getElementById('facturas-historial-mobile');
-        if (!tbody && !mobileContainer) return;
+    const HISTORIAL_FACTURAS_PAGE_SIZE = 20;
+    const filtrosHistorialFacturas = {
+        busqueda: '',
+        rango: 'todos',
+        fecha: '',
+        proveedor: 'TODOS',
+        orden: 'recientes',
+        limite: HISTORIAL_FACTURAS_PAGE_SIZE
+    };
+    let _timerBusquedaHistorialFacturas = null;
 
-        const facturas = Array.isArray(AppState.facturasCompras) ? AppState.facturasCompras : [];
-        const q = String(filtro || '').trim().toLowerCase();
+    function _obtenerFechaHoyLocalISO() {
+        const d = new Date();
+        const y = d.getFullYear();
+        const m = String(d.getMonth() + 1).padStart(2, '0');
+        const day = String(d.getDate()).padStart(2, '0');
+        return `${y}-${m}-${day}`;
+    }
 
-        const filtradas = facturas.filter(f => {
-            if (!q) return true;
-            const num = String(f.numero || '').toLowerCase();
-            const prov = String(f.proveedor || '').toLowerCase();
-            return num.includes(q) || prov.includes(q);
+    function _extraerFechaISOFactura(f) {
+        const raw = String(f?.fecha || f?.fechaRegistro || '').trim();
+        if (!raw) return '';
+        const isoMatch = raw.match(/^(\d{4})-(\d{2})-(\d{2})/);
+        if (isoMatch) return `${isoMatch[1]}-${isoMatch[2]}-${isoMatch[3]}`;
+        const latMatch = raw.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})/);
+        if (latMatch) {
+            return `${latMatch[3]}-${latMatch[2].padStart(2, '0')}-${latMatch[1].padStart(2, '0')}`;
+        }
+        const parsed = new Date(raw);
+        if (!Number.isNaN(parsed.getTime())) {
+            const y = parsed.getFullYear();
+            const m = String(parsed.getMonth() + 1).padStart(2, '0');
+            const day = String(parsed.getDate()).padStart(2, '0');
+            return `${y}-${m}-${day}`;
+        }
+        return '';
+    }
+
+    function _obtenerTimestampFactura(f) {
+        const iso = _extraerFechaISOFactura(f);
+        let ts = iso ? new Date(`${iso}T12:00:00`).getTime() : 0;
+        const reg = String(f?.fechaRegistro || '').trim();
+        const horaMatch = reg.match(/(\d{1,2}):(\d{2})(?::(\d{2}))?/);
+        if (iso && horaMatch) {
+            const hh = horaMatch[1].padStart(2, '0');
+            const mm = horaMatch[2].padStart(2, '0');
+            const ss = (horaMatch[3] || '00').padStart(2, '0');
+            const fullTs = new Date(`${iso}T${hh}:${mm}:${ss}`).getTime();
+            if (!Number.isNaN(fullTs)) ts = fullTs;
+        }
+        if (!ts && typeof f?.id === 'string') {
+            const idMatch = f.id.match(/FAC-(\d{10,})/);
+            if (idMatch) ts = Number(idMatch[1]) || 0;
+        }
+        return ts;
+    }
+
+    function _cumpleRangoFechaFactura(fechaISO, rango, fechaExacta) {
+        if (rango === 'fecha' && fechaExacta) {
+            return fechaISO === fechaExacta;
+        }
+        if (!rango || rango === 'todos') return true;
+        if (!fechaISO) return false;
+
+        const hoyISO = _obtenerFechaHoyLocalISO();
+        if (rango === 'hoy') return fechaISO === hoyISO;
+
+        const diasMap = { '7d': 7, '15d': 15, '30d': 30 };
+        const dias = diasMap[rango];
+        if (!dias) return true;
+
+        const hoyDate = new Date(`${hoyISO}T23:59:59`);
+        const facDate = new Date(`${fechaISO}T12:00:00`);
+        if (Number.isNaN(facDate.getTime())) return false;
+        const diffDias = Math.floor((hoyDate.getTime() - facDate.getTime()) / (1000 * 60 * 60 * 24));
+        return diffDias >= 0 && diffDias < dias;
+    }
+
+    function _escaparHTMLFactura(str) {
+        return String(str ?? '')
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;')
+            .replace(/'/g, '&#39;');
+    }
+
+    function _poblarSelectProveedoresHistorial(facturas) {
+        const select = document.getElementById('facturas-historial-proveedor');
+        if (!select) return;
+
+        const proveedoresSet = new Set();
+        facturas.forEach(f => {
+            const p = String(f?.proveedor || '').trim();
+            if (p) proveedoresSet.add(p);
         });
 
-        if (tbody) {
-            if (filtradas.length === 0) {
-                tbody.innerHTML = '<tr><td colspan="8" style="text-align:center; padding:24px; color:var(--text-muted); font-size:0.9rem;">No hay facturas de compra procesadas en el sistema.</td></tr>';
+        const listaOrdenada = Array.from(proveedoresSet).sort((a, b) => a.localeCompare(b, 'es'));
+        const valorActual = filtrosHistorialFacturas.proveedor || 'TODOS';
+        const firma = listaOrdenada.join('||');
+
+        if (select.dataset.proveedoresFirma !== firma) {
+            select.innerHTML = `<option value="TODOS">Todos los proveedores (${listaOrdenada.length})</option>` +
+                listaOrdenada.map(p => {
+                    const safe = _escaparHTMLFactura(p);
+                    return `<option value="${safe}">${safe}</option>`;
+                }).join('');
+            select.dataset.proveedoresFirma = firma;
+        }
+
+        if (valorActual !== 'TODOS' && !proveedoresSet.has(valorActual)) {
+            filtrosHistorialFacturas.proveedor = 'TODOS';
+            select.value = 'TODOS';
+        } else {
+            select.value = valorActual;
+        }
+    }
+
+    function _sincronizarControlesHistorialFacturas() {
+        const container = document.getElementById('facturas-historial-filtros');
+        if (container) {
+            container.querySelectorAll('[data-fac-rango]').forEach(btn => {
+                const r = btn.getAttribute('data-fac-rango');
+                btn.classList.toggle('active', filtrosHistorialFacturas.rango === r);
+            });
+        }
+
+        const inputFecha = document.getElementById('facturas-historial-fecha');
+        if (inputFecha && inputFecha.value !== filtrosHistorialFacturas.fecha) {
+            inputFecha.value = filtrosHistorialFacturas.fecha;
+        }
+
+        const btnClearFecha = document.getElementById('facturas-historial-fecha-clear');
+        if (btnClearFecha) {
+            btnClearFecha.style.display = filtrosHistorialFacturas.fecha ? 'inline-flex' : 'none';
+        }
+
+        const selectOrden = document.getElementById('facturas-historial-orden');
+        if (selectOrden && selectOrden.value !== filtrosHistorialFacturas.orden) {
+            selectOrden.value = filtrosHistorialFacturas.orden;
+        }
+
+        const hayFiltrosActivos = Boolean(
+            filtrosHistorialFacturas.busqueda.trim() ||
+            filtrosHistorialFacturas.rango !== 'todos' ||
+            filtrosHistorialFacturas.fecha ||
+            filtrosHistorialFacturas.proveedor !== 'TODOS' ||
+            filtrosHistorialFacturas.orden !== 'recientes'
+        );
+
+        const btnLimpiar = document.getElementById('facturas-historial-limpiar');
+        if (btnLimpiar) {
+            btnLimpiar.style.display = hayFiltrosActivos ? 'inline-flex' : 'none';
+        }
+
+        return hayFiltrosActivos;
+    }
+
+    /**
+     * Renderiza el historial de facturas ingresadas con filtros por días, fecha exacta, proveedor, búsqueda y orden
+     */
+    function renderizarHistorialFacturas(filtro) {
+        const tbody = document.getElementById('facturas-historial-body') || document.getElementById('facturas-historial-tbody');
+        const mobileContainer = document.getElementById('facturas-historial-mobile');
+        const resumenEl = document.getElementById('facturas-historial-resumen');
+        const paginacionEl = document.getElementById('facturas-historial-paginacion');
+        if (!tbody && !mobileContainer) return;
+
+        if (typeof filtro === 'string') {
+            filtrosHistorialFacturas.busqueda = filtro;
+        } else if (filtro && typeof filtro === 'object') {
+            Object.assign(filtrosHistorialFacturas, filtro);
+        }
+
+        const facturas = Array.isArray(AppState.facturasCompras) ? AppState.facturasCompras : [];
+        _poblarSelectProveedoresHistorial(facturas);
+        const hayFiltrosActivos = _sincronizarControlesHistorialFacturas();
+
+        const q = String(filtrosHistorialFacturas.busqueda || '').trim().toLowerCase();
+        const provFiltro = filtrosHistorialFacturas.proveedor || 'TODOS';
+        const rangoFiltro = filtrosHistorialFacturas.rango || 'todos';
+        const fechaFiltro = filtrosHistorialFacturas.fecha || '';
+
+        const filtradas = facturas.filter(f => {
+            if (provFiltro !== 'TODOS' && String(f?.proveedor || '').trim() !== provFiltro) {
+                return false;
+            }
+            const fechaISO = _extraerFechaISOFactura(f);
+            if (!_cumpleRangoFechaFactura(fechaISO, rangoFiltro, fechaFiltro)) {
+                return false;
+            }
+            if (!q) return true;
+            const num = String(f?.numero || '').toLowerCase();
+            const prov = String(f?.proveedor || '').toLowerCase();
+            if (num.includes(q) || prov.includes(q)) return true;
+            const items = Array.isArray(f?.items) ? f.items : [];
+            return items.some(it =>
+                String(it?.nombre || '').toLowerCase().includes(q) ||
+                String(it?.codigo || '').toLowerCase().includes(q)
+            );
+        });
+
+        const orden = filtrosHistorialFacturas.orden || 'recientes';
+        filtradas.sort((a, b) => {
+            if (orden === 'mayor') return (Number(b?.totalUSD || 0) - Number(a?.totalUSD || 0));
+            if (orden === 'menor') return (Number(a?.totalUSD || 0) - Number(b?.totalUSD || 0));
+            const tsA = _obtenerTimestampFactura(a);
+            const tsB = _obtenerTimestampFactura(b);
+            return orden === 'antiguas' ? (tsA - tsB) : (tsB - tsA);
+        });
+
+        const totalUSDFiltrado = filtradas.reduce((acc, f) => acc + Number(f?.totalUSD || 0), 0);
+        const totalUnidadesFiltrado = filtradas.reduce((acc, f) => acc + Number(f?.totalUnidades || 0), 0);
+
+        if (resumenEl) {
+            if (facturas.length === 0) {
+                resumenEl.innerHTML = '<span>Sin facturas registradas todavía.</span>';
             } else {
-                tbody.innerHTML = filtradas.map(f => {
+                const textoConteo = filtradas.length === facturas.length
+                    ? `Mostrando <strong>${Math.min(filtradas.length, filtrosHistorialFacturas.limite)}</strong> de <strong>${facturas.length}</strong> factura${facturas.length === 1 ? '' : 's'}`
+                    : `Encontradas <strong>${filtradas.length}</strong> de <strong>${facturas.length}</strong> factura${facturas.length === 1 ? '' : 's'}`;
+                resumenEl.innerHTML = `
+                    <span>${textoConteo}</span>
+                    <span class="facturas-resumen-totales">
+                        <span>${totalUnidadesFiltrado} unds</span>
+                        <span class="facturas-resumen-usd">Total: $${totalUSDFiltrado.toFixed(2)} USD</span>
+                    </span>
+                `;
+            }
+        }
+
+        const visibles = filtradas.slice(0, filtrosHistorialFacturas.limite);
+        const restantes = Math.max(0, filtradas.length - visibles.length);
+        const mensajeVacio = facturas.length === 0
+            ? 'No hay facturas de compra procesadas en el sistema.'
+            : 'No se encontraron facturas con los filtros seleccionados.';
+
+        const botonVacio = (facturas.length > 0 && hayFiltrosActivos)
+            ? `<div style="margin-top:10px;"><button type="button" class="det-filtro-btn" onclick="limpiarFiltrosHistorialFacturas()"><i class="fas fa-rotate-left"></i> Ver todas las facturas</button></div>`
+            : '';
+
+        if (tbody) {
+            if (visibles.length === 0) {
+                tbody.innerHTML = `<tr><td colspan="8" style="text-align:center; padding:24px; color:var(--text-muted); font-size:0.9rem;">${mensajeVacio}${botonVacio}</td></tr>`;
+            } else {
+                tbody.innerHTML = visibles.map(f => {
                     const totalUSD = Number(f.totalUSD || 0).toFixed(2);
                     const totalVES = Number(f.totalVES || 0).toFixed(2);
                     const itemsCount = (f.items || []).length;
                     const unidades = Number(f.totalUnidades || 0);
+                    const fechaMostrar = _escaparHTMLFactura(f.fecha || (f.fechaRegistro ? String(f.fechaRegistro).split(' ')[0] : '-'));
+                    const numeroSafe = _escaparHTMLFactura(f.numero || '-');
+                    const proveedorSafe = _escaparHTMLFactura(f.proveedor || '-');
+                    const idSafe = _escaparHTMLFactura(f.id || '');
 
                     return `
                         <tr>
-                            <td style="font-weight:600; color:var(--text-color); font-size:0.85rem;">${f.fecha || f.fechaRegistro?.split(' ')[0]}</td>
-                            <td><span class="badge" style="background:#eff6ff; color:#1d4ed8; font-weight:800; padding:4px 8px; border-radius:6px;">${f.numero}</span></td>
-                            <td style="font-weight:600;">${f.proveedor}</td>
+                            <td style="font-weight:600; color:var(--text-color); font-size:0.85rem;">${fechaMostrar}</td>
+                            <td><span class="badge" style="background:#eff6ff; color:#1d4ed8; font-weight:800; padding:4px 8px; border-radius:6px;">${numeroSafe}</span></td>
+                            <td style="font-weight:600;">${proveedorSafe}</td>
                             <td class="text-center font-weight-bold">${itemsCount}</td>
                             <td class="text-center font-weight-bold" style="color:#2563eb;">${unidades} unds</td>
                             <td class="text-right" style="font-weight:800; color:#16a34a; font-size:0.95rem;">$${totalUSD}</td>
                             <td class="text-right" style="font-weight:600; color:var(--text-muted); font-size:0.85rem;">Bs ${totalVES}</td>
                             <td class="text-center">
-                                <button type="button" class="btn btn-outline btn-sm" onclick="verDetalleFactura('${f.id}')" title="Ver detalle" style="padding:4px 10px; font-size:0.8rem; border-radius:6px; cursor:pointer;">
+                                <button type="button" class="btn btn-outline btn-sm" onclick="verDetalleFactura('${idSafe}')" title="Ver detalle" style="padding:4px 10px; font-size:0.8rem; border-radius:6px; cursor:pointer;">
                                     <i class="fas fa-eye"></i> Ver
                                 </button>
                             </td>
@@ -1805,23 +2032,26 @@ window.InventoryApp = window.InventoryApp || {};
         }
 
         if (mobileContainer) {
-            if (filtradas.length === 0) {
-                mobileContainer.innerHTML = '<div style="text-align:center; padding:24px; color:var(--text-muted); font-size:0.9rem;">No hay facturas de compra procesadas en el sistema.</div>';
+            if (visibles.length === 0) {
+                mobileContainer.innerHTML = `<div style="text-align:center; padding:24px; color:var(--text-muted); font-size:0.9rem;">${mensajeVacio}${botonVacio}</div>`;
             } else {
-                mobileContainer.innerHTML = filtradas.map(f => {
+                mobileContainer.innerHTML = visibles.map(f => {
                     const totalUSD = Number(f.totalUSD || 0).toFixed(2);
-                    const totalVES = Number(f.totalVES || 0).toFixed(2);
                     const itemsCount = (f.items || []).length;
                     const unidades = Number(f.totalUnidades || 0);
+                    const fechaMostrar = _escaparHTMLFactura(f.fecha || (f.fechaRegistro ? String(f.fechaRegistro).split(' ')[0] : '-'));
+                    const numeroSafe = _escaparHTMLFactura(f.numero || '-');
+                    const proveedorSafe = _escaparHTMLFactura(f.proveedor || '-');
+                    const idSafe = _escaparHTMLFactura(f.id || '');
 
                     return `
-                        <div class="factura-historial-card" style="background:#ffffff; border:1px solid #e2e8f0; border-radius:12px; padding:14px; margin-bottom:10px; box-shadow:0 1px 3px rgba(0,0,0,0.04);">
+                        <div class="factura-historial-card" style="background:var(--card-bg, #ffffff); border:1px solid var(--border-color, #e2e8f0); border-radius:12px; padding:14px; margin-bottom:10px; box-shadow:0 1px 3px rgba(0,0,0,0.04);">
                             <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
-                                <span class="badge" style="background:#eff6ff; color:#1d4ed8; font-weight:800; padding:3px 8px; border-radius:6px; font-size:0.8rem;">${f.numero}</span>
-                                <span style="font-size:0.75rem; color:var(--text-muted);">${f.fecha}</span>
+                                <span class="badge" style="background:#eff6ff; color:#1d4ed8; font-weight:800; padding:3px 8px; border-radius:6px; font-size:0.8rem;">${numeroSafe}</span>
+                                <span style="font-size:0.75rem; color:var(--text-muted);">${fechaMostrar}</span>
                             </div>
-                            <div style="font-weight:700; font-size:0.92rem; color:var(--text-color); margin-bottom:4px;">${f.proveedor}</div>
-                            <div style="display:flex; justify-content:space-between; align-items:center; margin-top:8px; padding-top:8px; border-top:1px solid #f1f5f9; font-size:0.85rem;">
+                            <div style="font-weight:700; font-size:0.92rem; color:var(--text-color); margin-bottom:4px;">${proveedorSafe}</div>
+                            <div style="display:flex; justify-content:space-between; align-items:center; margin-top:8px; padding-top:8px; border-top:1px solid var(--border-color, #f1f5f9); font-size:0.85rem;">
                                 <div>
                                     <span style="color:var(--text-muted);">${itemsCount} prods (${unidades} unds)</span>
                                 </div>
@@ -1829,7 +2059,7 @@ window.InventoryApp = window.InventoryApp || {};
                                     $${totalUSD} USD
                                 </div>
                             </div>
-                            <button type="button" class="btn btn-outline btn-sm" onclick="verDetalleFactura('${f.id}')" style="width:100%; margin-top:10px; font-size:0.8rem; padding:7px; border-radius:8px; cursor:pointer;">
+                            <button type="button" class="btn btn-outline btn-sm" onclick="verDetalleFactura('${idSafe}')" style="width:100%; margin-top:10px; font-size:0.8rem; padding:7px; border-radius:8px; cursor:pointer;">
                                 <i class="fas fa-eye"></i> Ver Detalle de Factura
                             </button>
                         </div>
@@ -1837,10 +2067,77 @@ window.InventoryApp = window.InventoryApp || {};
                 }).join('');
             }
         }
+
+        if (paginacionEl) {
+            if (restantes > 0) {
+                paginacionEl.innerHTML = `
+                    <button type="button" class="facturas-load-more-btn" onclick="verMasHistorialFacturas()">
+                        <i class="fas fa-chevron-down"></i> Mostrar más facturas (${restantes} restante${restantes === 1 ? '' : 's'})
+                    </button>
+                `;
+            } else {
+                paginacionEl.innerHTML = '';
+            }
+        }
     }
 
     function filtrarHistorialFacturas(filtro) {
-        renderizarHistorialFacturas(filtro);
+        if (typeof filtro === 'string') {
+            filtrosHistorialFacturas.busqueda = filtro;
+            filtrosHistorialFacturas.limite = HISTORIAL_FACTURAS_PAGE_SIZE;
+            if (_timerBusquedaHistorialFacturas) clearTimeout(_timerBusquedaHistorialFacturas);
+            _timerBusquedaHistorialFacturas = setTimeout(() => {
+                renderizarHistorialFacturas();
+            }, 140);
+            return;
+        }
+        if (filtro && typeof filtro === 'object') {
+            Object.assign(filtrosHistorialFacturas, filtro);
+            filtrosHistorialFacturas.limite = HISTORIAL_FACTURAS_PAGE_SIZE;
+        }
+        renderizarHistorialFacturas();
+    }
+
+    function cambiarRangoHistorialFacturas(rango) {
+        filtrosHistorialFacturas.rango = rango || 'todos';
+        if (rango !== 'fecha') {
+            filtrosHistorialFacturas.fecha = '';
+        }
+        filtrosHistorialFacturas.limite = HISTORIAL_FACTURAS_PAGE_SIZE;
+        renderizarHistorialFacturas();
+    }
+
+    function cambiarFechaHistorialFacturas(fechaISO) {
+        const limpia = String(fechaISO || '').trim();
+        filtrosHistorialFacturas.fecha = limpia;
+        filtrosHistorialFacturas.rango = limpia ? 'fecha' : 'todos';
+        filtrosHistorialFacturas.limite = HISTORIAL_FACTURAS_PAGE_SIZE;
+        renderizarHistorialFacturas();
+    }
+
+    function limpiarFiltrosHistorialFacturas() {
+        filtrosHistorialFacturas.busqueda = '';
+        filtrosHistorialFacturas.rango = 'todos';
+        filtrosHistorialFacturas.fecha = '';
+        filtrosHistorialFacturas.proveedor = 'TODOS';
+        filtrosHistorialFacturas.orden = 'recientes';
+        filtrosHistorialFacturas.limite = HISTORIAL_FACTURAS_PAGE_SIZE;
+
+        const inputSearch = document.getElementById('facturas-historial-search');
+        if (inputSearch) inputSearch.value = '';
+        const inputFecha = document.getElementById('facturas-historial-fecha');
+        if (inputFecha) inputFecha.value = '';
+        const selectProv = document.getElementById('facturas-historial-proveedor');
+        if (selectProv) selectProv.value = 'TODOS';
+        const selectOrden = document.getElementById('facturas-historial-orden');
+        if (selectOrden) selectOrden.value = 'recientes';
+
+        renderizarHistorialFacturas();
+    }
+
+    function verMasHistorialFacturas() {
+        filtrosHistorialFacturas.limite += HISTORIAL_FACTURAS_PAGE_SIZE;
+        renderizarHistorialFacturas();
     }
 
     /**
@@ -1925,42 +2222,197 @@ window.InventoryApp = window.InventoryApp || {};
         if (modalBackdrop) modalBackdrop.style.display = 'none';
     }
 
+    const KARDEX_PAGE_SIZE = 25;
+    const filtrosKardex = {
+        busqueda: '',
+        rango: 'todos',
+        fecha: '',
+        tipo: 'TODOS',
+        direccion: 'TODOS',
+        orden: 'recientes',
+        limite: KARDEX_PAGE_SIZE
+    };
+    let _timerBusquedaKardex = null;
+
+    function _obtenerTimestampKardex(k) {
+        const iso = _extraerFechaISOFactura(k);
+        let ts = iso ? new Date(`${iso}T12:00:00`).getTime() : 0;
+        const raw = String(k?.fecha || '').trim();
+        const horaMatch = raw.match(/(\d{1,2}):(\d{2})(?::(\d{2}))?/);
+        if (iso && horaMatch) {
+            const hh = horaMatch[1].padStart(2, '0');
+            const mm = horaMatch[2].padStart(2, '0');
+            const ss = (horaMatch[3] || '00').padStart(2, '0');
+            const fullTs = new Date(`${iso}T${hh}:${mm}:${ss}`).getTime();
+            if (!Number.isNaN(fullTs)) ts = fullTs;
+        }
+        return ts;
+    }
+
+    function _sincronizarControlesKardex() {
+        const container = document.getElementById('kardex-historial-filtros');
+        if (container) {
+            container.querySelectorAll('[data-kdx-rango]').forEach(btn => {
+                const r = btn.getAttribute('data-kdx-rango');
+                btn.classList.toggle('active', filtrosKardex.rango === r);
+            });
+        }
+
+        const inputFecha = document.getElementById('kardex-historial-fecha');
+        if (inputFecha && inputFecha.value !== filtrosKardex.fecha) {
+            inputFecha.value = filtrosKardex.fecha;
+        }
+
+        const btnClearFecha = document.getElementById('kardex-historial-fecha-clear');
+        if (btnClearFecha) {
+            btnClearFecha.style.display = filtrosKardex.fecha ? 'inline-flex' : 'none';
+        }
+
+        const selectTipo = document.getElementById('kardex-filtro-tipo');
+        if (selectTipo && selectTipo.value !== filtrosKardex.tipo) {
+            selectTipo.value = filtrosKardex.tipo;
+        }
+
+        const selectDir = document.getElementById('kardex-filtro-direccion');
+        if (selectDir && selectDir.value !== filtrosKardex.direccion) {
+            selectDir.value = filtrosKardex.direccion;
+        }
+
+        const selectOrden = document.getElementById('kardex-filtro-orden');
+        if (selectOrden && selectOrden.value !== filtrosKardex.orden) {
+            selectOrden.value = filtrosKardex.orden;
+        }
+
+        const hayFiltrosActivos = Boolean(
+            filtrosKardex.busqueda.trim() ||
+            filtrosKardex.rango !== 'todos' ||
+            filtrosKardex.fecha ||
+            filtrosKardex.tipo !== 'TODOS' ||
+            filtrosKardex.direccion !== 'TODOS' ||
+            filtrosKardex.orden !== 'recientes'
+        );
+
+        const btnLimpiar = document.getElementById('kardex-historial-limpiar');
+        if (btnLimpiar) {
+            btnLimpiar.style.display = hayFiltrosActivos ? 'inline-flex' : 'none';
+        }
+
+        return hayFiltrosActivos;
+    }
+
     /**
-     * Renderiza el Kardex de movimientos
+     * Renderiza el Kardex de movimientos con filtros por días, fecha exacta, tipo, dirección, búsqueda y orden
      */
     function renderizarKardex(tipoFiltro) {
         const tbody = document.getElementById('kardex-historial-body') || document.getElementById('kardex-tbody');
         const mobileContainer = document.getElementById('kardex-historial-mobile');
+        const resumenEl = document.getElementById('kardex-historial-resumen');
+        const paginacionEl = document.getElementById('kardex-historial-paginacion');
         if (!tbody && !mobileContainer) return;
 
-        const filtroEl = document.getElementById('kardex-filtro-tipo');
-        const filtro = tipoFiltro || (filtroEl ? filtroEl.value : 'TODOS');
+        if (typeof tipoFiltro === 'string' && tipoFiltro) {
+            filtrosKardex.tipo = tipoFiltro;
+        } else if (tipoFiltro && typeof tipoFiltro === 'object') {
+            Object.assign(filtrosKardex, tipoFiltro);
+        }
 
+        const hayFiltrosActivos = _sincronizarControlesKardex();
         const kardex = Array.isArray(AppState.kardex) ? AppState.kardex : [];
+
+        const q = String(filtrosKardex.busqueda || '').trim().toLowerCase();
+        const tipo = filtrosKardex.tipo || 'TODOS';
+        const direccion = filtrosKardex.direccion || 'TODOS';
+        const rango = filtrosKardex.rango || 'todos';
+        const fechaExacta = filtrosKardex.fecha || '';
+
         const filtrados = kardex.filter(k => {
-            if (!filtro || filtro === 'TODOS') return true;
-            return k.tipo === filtro;
+            if (tipo !== 'TODOS' && k.tipo !== tipo) return false;
+
+            const esCompra = k.tipo === 'COMPRA_FACTURA';
+            const cant = Number(k.cantidad || 0);
+            const esEntrada = esCompra || cant > 0;
+            const esSalida = !esCompra && cant < 0;
+
+            if (direccion === 'ENTRADAS' && !esEntrada) return false;
+            if (direccion === 'SALIDAS' && !esSalida) return false;
+
+            const fechaISO = _extraerFechaISOFactura(k);
+            if (!_cumpleRangoFechaFactura(fechaISO, rango, fechaExacta)) return false;
+
+            if (!q) return true;
+            const nombre = String(k.nombre || '').toLowerCase();
+            const codigo = String(k.codigo || '').toLowerCase();
+            const facNum = String(k.facturaNumero || '').toLowerCase();
+            const motivo = String(k.motivo || '').toLowerCase();
+            const usuario = String(k.usuario || '').toLowerCase();
+            return nombre.includes(q) || codigo.includes(q) || facNum.includes(q) || motivo.includes(q) || usuario.includes(q);
         });
 
-        if (tbody) {
-            if (filtrados.length === 0) {
-                tbody.innerHTML = '<tr><td colspan="9" style="text-align:center; padding:24px; color:var(--text-muted);">No hay registros en el Kardex para el filtro seleccionado.</td></tr>';
+        const orden = filtrosKardex.orden || 'recientes';
+        filtrados.sort((a, b) => {
+            const tsA = _obtenerTimestampKardex(a);
+            const tsB = _obtenerTimestampKardex(b);
+            return orden === 'antiguas' ? (tsA - tsB) : (tsB - tsA);
+        });
+
+        let totalEntradas = 0;
+        let totalSalidas = 0;
+        filtrados.forEach(k => {
+            const esCompra = k.tipo === 'COMPRA_FACTURA';
+            const cant = Number(k.cantidad || 0);
+            if (esCompra || cant > 0) totalEntradas += Math.abs(cant);
+            else if (cant < 0) totalSalidas += Math.abs(cant);
+        });
+
+        if (resumenEl) {
+            if (kardex.length === 0) {
+                resumenEl.innerHTML = '<span>Sin movimientos registrados en el Kardex.</span>';
             } else {
-                tbody.innerHTML = filtrados.slice(0, 50).map(k => {
+                const textoConteo = filtrados.length === kardex.length
+                    ? `Mostrando <strong>${Math.min(filtrados.length, filtrosKardex.limite)}</strong> de <strong>${kardex.length}</strong> movimiento${kardex.length === 1 ? '' : 's'}`
+                    : `Encontrados <strong>${filtrados.length}</strong> de <strong>${kardex.length}</strong> movimiento${kardex.length === 1 ? '' : 's'}`;
+                resumenEl.innerHTML = `
+                    <span>${textoConteo}</span>
+                    <span class="facturas-resumen-totales">
+                        <span style="color:#16a34a;">+${totalEntradas} entradas</span>
+                        <span style="color:#dc2626;">-${totalSalidas} salidas</span>
+                    </span>
+                `;
+            }
+        }
+
+        const visibles = filtrados.slice(0, filtrosKardex.limite);
+        const restantes = Math.max(0, filtrados.length - visibles.length);
+        const mensajeVacio = kardex.length === 0
+            ? 'No hay registros en el Kardex.'
+            : 'No se encontraron movimientos en el Kardex con los filtros seleccionados.';
+        const botonVacio = (kardex.length > 0 && hayFiltrosActivos)
+            ? `<div style="margin-top:10px;"><button type="button" class="det-filtro-btn" onclick="limpiarFiltrosKardex()"><i class="fas fa-rotate-left"></i> Ver todos los movimientos</button></div>`
+            : '';
+
+        if (tbody) {
+            if (visibles.length === 0) {
+                tbody.innerHTML = `<tr><td colspan="9" style="text-align:center; padding:24px; color:var(--text-muted);">${mensajeVacio}${botonVacio}</td></tr>`;
+            } else {
+                tbody.innerHTML = visibles.map(k => {
                     const esCompra = k.tipo === 'COMPRA_FACTURA';
-                    const tipoLabel = esCompra 
+                    const tipoLabel = esCompra
                         ? '<span class="badge" style="background:#eff6ff; color:#1d4ed8; font-weight:700;"><i class="fas fa-file-invoice"></i> Compra Factura</span>'
                         : '<span class="badge" style="background:#fef3c7; color:#92400e; font-weight:700;"><i class="fas fa-clipboard-check"></i> Auditoría</span>';
 
-                    const entrada = esCompra ? `+${k.cantidad}` : (k.cantidad > 0 ? `+${k.cantidad}` : '-');
-                    const salida = (!esCompra && k.cantidad < 0) ? `${Math.abs(k.cantidad)}` : '-';
-                    const ref = k.facturaNumero ? `Factura ${k.facturaNumero}` : (k.motivo || 'Ajuste Físico');
+                    const cant = Number(k.cantidad || 0);
+                    const entrada = esCompra ? `+${Math.abs(cant)}` : (cant > 0 ? `+${cant}` : '-');
+                    const salida = (!esCompra && cant < 0) ? `${Math.abs(cant)}` : '-';
+                    const ref = _escaparHTMLFactura(k.facturaNumero ? `Factura ${k.facturaNumero}` : (k.motivo || 'Ajuste Físico'));
+                    const fechaSafe = _escaparHTMLFactura(k.fecha || '-');
+                    const codigoSafe = _escaparHTMLFactura(k.codigo || '-');
+                    const nombreSafe = _escaparHTMLFactura(k.nombre || '-');
 
                     return `
                         <tr>
-                            <td style="font-size:0.82rem; color:var(--text-muted);">${k.fecha}</td>
-                            <td><span class="badge" style="background:#f1f5f9; color:#475569; font-size:0.75rem;">${k.codigo || '-'}</span></td>
-                            <td style="font-weight:700;">${k.nombre}</td>
+                            <td style="font-size:0.82rem; color:var(--text-muted);">${fechaSafe}</td>
+                            <td><span class="badge" style="background:#f1f5f9; color:#475569; font-size:0.75rem;">${codigoSafe}</span></td>
+                            <td style="font-weight:700;">${nombreSafe}</td>
                             <td class="text-center">${tipoLabel}</td>
                             <td class="text-center font-weight-bold" style="color:#16a34a;">${entrada}</td>
                             <td class="text-center font-weight-bold" style="color:#dc2626;">${salida}</td>
@@ -1974,26 +2426,106 @@ window.InventoryApp = window.InventoryApp || {};
         }
 
         if (mobileContainer) {
-            if (filtrados.length === 0) {
-                mobileContainer.innerHTML = '<div style="text-align:center; padding:24px; color:var(--text-muted);">No hay registros en el Kardex.</div>';
+            if (visibles.length === 0) {
+                mobileContainer.innerHTML = `<div style="text-align:center; padding:24px; color:var(--text-muted);">${mensajeVacio}${botonVacio}</div>`;
             } else {
-                mobileContainer.innerHTML = filtrados.slice(0, 30).map(k => {
+                mobileContainer.innerHTML = visibles.map(k => {
                     const esCompra = k.tipo === 'COMPRA_FACTURA';
+                    const cant = Number(k.cantidad || 0);
+                    const esSalida = !esCompra && cant < 0;
+                    const cantTexto = esCompra ? `+${Math.abs(cant)}` : (cant > 0 ? `+${cant}` : `${cant}`);
+                    const cantColor = esSalida ? '#dc2626' : (esCompra ? '#16a34a' : '#2563eb');
+                    const ref = _escaparHTMLFactura(k.facturaNumero ? `Fact. ${k.facturaNumero}` : (k.motivo || 'Ajuste'));
+                    const nombreSafe = _escaparHTMLFactura(k.nombre || '-');
+                    const fechaSafe = _escaparHTMLFactura(k.fecha || '-');
                     return `
-                        <div style="background:#ffffff; border:1px solid #e2e8f0; border-radius:10px; padding:12px; margin-bottom:8px; font-size:0.85rem;">
-                            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:4px;">
-                                <strong style="color:var(--text-color);">${k.nombre}</strong>
-                                <span style="font-size:0.75rem; color:var(--text-muted);">${k.fecha}</span>
+                        <div style="background:var(--card-bg, #ffffff); border:1px solid var(--border-color, #e2e8f0); border-radius:10px; padding:12px; margin-bottom:8px; font-size:0.85rem;">
+                            <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:4px;">
+                                <strong style="color:var(--text-color);">${nombreSafe}</strong>
+                                <span style="font-size:0.75rem; color:var(--text-muted); white-space:nowrap;">${fechaSafe}</span>
                             </div>
-                            <div style="display:flex; justify-content:space-between; align-items:center;">
-                                <span>${k.facturaNumero ? `Fact. ${k.facturaNumero}` : (k.motivo || 'Ajuste')}</span>
-                                <strong style="color:${esCompra ? '#16a34a' : '#2563eb'};">${esCompra ? '+' + k.cantidad : k.cantidad} unds</strong>
+                            <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
+                                <span style="color:var(--text-muted);">${ref}</span>
+                                <strong style="color:${cantColor};">${cantTexto} unds</strong>
                             </div>
                         </div>
                     `;
                 }).join('');
             }
         }
+
+        if (paginacionEl) {
+            if (restantes > 0) {
+                paginacionEl.innerHTML = `
+                    <button type="button" class="facturas-load-more-btn" onclick="verMasKardex()">
+                        <i class="fas fa-chevron-down"></i> Mostrar más movimientos (${restantes} restante${restantes === 1 ? '' : 's'})
+                    </button>
+                `;
+            } else {
+                paginacionEl.innerHTML = '';
+            }
+        }
+    }
+
+    function filtrarKardex(cambios) {
+        if (cambios && typeof cambios === 'object') {
+            const soloBusqueda = Object.keys(cambios).length === 1 && 'busqueda' in cambios;
+            Object.assign(filtrosKardex, cambios);
+            filtrosKardex.limite = KARDEX_PAGE_SIZE;
+            if (soloBusqueda) {
+                if (_timerBusquedaKardex) clearTimeout(_timerBusquedaKardex);
+                _timerBusquedaKardex = setTimeout(() => {
+                    renderizarKardex();
+                }, 140);
+                return;
+            }
+        }
+        renderizarKardex();
+    }
+
+    function cambiarRangoKardex(rango) {
+        filtrosKardex.rango = rango || 'todos';
+        if (rango !== 'fecha') {
+            filtrosKardex.fecha = '';
+        }
+        filtrosKardex.limite = KARDEX_PAGE_SIZE;
+        renderizarKardex();
+    }
+
+    function cambiarFechaKardex(fechaISO) {
+        const limpia = String(fechaISO || '').trim();
+        filtrosKardex.fecha = limpia;
+        filtrosKardex.rango = limpia ? 'fecha' : 'todos';
+        filtrosKardex.limite = KARDEX_PAGE_SIZE;
+        renderizarKardex();
+    }
+
+    function limpiarFiltrosKardex() {
+        filtrosKardex.busqueda = '';
+        filtrosKardex.rango = 'todos';
+        filtrosKardex.fecha = '';
+        filtrosKardex.tipo = 'TODOS';
+        filtrosKardex.direccion = 'TODOS';
+        filtrosKardex.orden = 'recientes';
+        filtrosKardex.limite = KARDEX_PAGE_SIZE;
+
+        const inputSearch = document.getElementById('kardex-historial-search');
+        if (inputSearch) inputSearch.value = '';
+        const inputFecha = document.getElementById('kardex-historial-fecha');
+        if (inputFecha) inputFecha.value = '';
+        const selectTipo = document.getElementById('kardex-filtro-tipo');
+        if (selectTipo) selectTipo.value = 'TODOS';
+        const selectDir = document.getElementById('kardex-filtro-direccion');
+        if (selectDir) selectDir.value = 'TODOS';
+        const selectOrden = document.getElementById('kardex-filtro-orden');
+        if (selectOrden) selectOrden.value = 'recientes';
+
+        renderizarKardex();
+    }
+
+    function verMasKardex() {
+        filtrosKardex.limite += KARDEX_PAGE_SIZE;
+        renderizarKardex();
     }
 
     /**
@@ -2032,9 +2564,18 @@ window.InventoryApp = window.InventoryApp || {};
     window.procesarFacturaCompra = procesarFacturaCompra;
     window.renderizarHistorialFacturas = renderizarHistorialFacturas;
     window.filtrarHistorialFacturas = filtrarHistorialFacturas;
+    window.cambiarRangoHistorialFacturas = cambiarRangoHistorialFacturas;
+    window.cambiarFechaHistorialFacturas = cambiarFechaHistorialFacturas;
+    window.limpiarFiltrosHistorialFacturas = limpiarFiltrosHistorialFacturas;
+    window.verMasHistorialFacturas = verMasHistorialFacturas;
     window.verDetalleFactura = verDetalleFactura;
     window.cerrarModalDetalleFactura = cerrarModalDetalleFactura;
     window.renderizarKardex = renderizarKardex;
+    window.filtrarKardex = filtrarKardex;
+    window.cambiarRangoKardex = cambiarRangoKardex;
+    window.cambiarFechaKardex = cambiarFechaKardex;
+    window.limpiarFiltrosKardex = limpiarFiltrosKardex;
+    window.verMasKardex = verMasKardex;
     window.abrirFacturaConProducto = abrirFacturaConProducto;
     window.validarProveedorFactura = validarProveedorFactura;
     window.actualizarDatalistProveedores = actualizarDatalistProveedores;

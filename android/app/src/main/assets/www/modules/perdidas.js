@@ -282,43 +282,59 @@ function calcularGananciaGeneradaVentas(limiteDesde = null, limiteHasta = null) 
     }, 0);
 }
 
-function calcularResumenPerdidasEconomicas() {
+function calcularResumenPerdidasEconomicas(opciones = {}) {
     const state = window.AppState || {};
-    const cicloSelId = state.cicloSeleccionadoRecuperacion || 'actual';
-    const filtroFecha = state.filtroFechaRecuperacion || 'todos';
+    const cicloSelId = opciones.cicloIdOverride || state.cicloSeleccionadoRecuperacion || 'actual';
+    const filtroFecha = opciones.filtroFechaOverride || state.filtroFechaRecuperacion || 'todos';
     const customRange = state.rangoFechaPersonalizadoRecuperacion || { desde: '', hasta: '' };
 
     let fechaInicioCiclo = null;
     let fechaFinCiclo = null;
+    let cicloTargetId = null;
     let cicloInfo = { id: 'actual', numero: 1, estado: 'ACTIVO', label: 'Ciclo Actual (En Curso)' };
 
     if (cicloSelId === 'actual') {
         const cicloAct = state.cicloRecuperacionActual || {};
         fechaInicioCiclo = cicloAct.fechaInicio || null;
+        cicloTargetId = (cicloAct.id && cicloAct.id !== 'ciclo_actual') ? cicloAct.id : null;
+        const sufijoAud = cicloAct.auditoriaTitulo ? ` · ${cicloAct.auditoriaTitulo}` : '';
         cicloInfo = {
             id: 'actual',
+            cicloRealId: cicloTargetId,
             numero: cicloAct.numero || 1,
             fechaInicio: fechaInicioCiclo,
             estado: 'ACTIVO',
-            label: `Ciclo #${cicloAct.numero || 1} (En Curso)`
+            auditoriaTitulo: cicloAct.auditoriaTitulo || '',
+            label: `Ciclo #${cicloAct.numero || 1} (En Curso${sufijoAud})`
         };
     } else {
         const cicloHist = (state.ciclosRecuperacion || []).find(c => c.id === cicloSelId);
         if (cicloHist) {
             fechaInicioCiclo = cicloHist.fechaInicio || null;
             fechaFinCiclo = cicloHist.fechaFin || cicloHist.fechaCierre || null;
+            cicloTargetId = cicloHist.id;
+            const recPct = Number.isFinite(Number(cicloHist.ratioRecuperacion)) ? Number(cicloHist.ratioRecuperacion) : 100;
+            const estadoTxt = (recPct >= 100 || Number(cicloHist.perdidaPendiente || 0) <= 0)
+                ? '100% Recuperado'
+                : `${recPct}% Recuperado · Cerrado por Auditoría`;
             cicloInfo = {
                 id: cicloHist.id,
+                cicloRealId: cicloHist.id,
                 numero: cicloHist.numero || 1,
                 fechaInicio: fechaInicioCiclo,
                 fechaFin: fechaFinCiclo,
                 estado: 'CERRADO',
-                label: `Ciclo #${cicloHist.numero || 1} (Cerrado - 100% Recuperado)`
+                motivoCierre: cicloHist.motivoCierre || 'MANUAL_100',
+                auditoriaTitulo: cicloHist.auditoriaTitulo || '',
+                label: `Ciclo #${cicloHist.numero || 1} (Cerrado - ${estadoTxt})`
             };
         }
     }
 
     const { desde, hasta } = obtenerLimitesFiltroFecha(filtroFecha, customRange.desde, customRange.hasta, fechaInicioCiclo, fechaFinCiclo);
+    const subFiltroUsuario = filtroFecha !== 'todos'
+        ? obtenerLimitesFiltroFecha(filtroFecha, customRange.desde, customRange.hasta, null, null)
+        : { desde: null, hasta: null };
 
     const listElim = Array.isArray(state.eliminaciones) ? state.eliminaciones : (typeof eliminaciones !== 'undefined' ? eliminaciones : []);
     const listCliElim = Array.isArray(state.clientesEliminados) ? state.clientesEliminados : (typeof clientesEliminados !== 'undefined' ? clientesEliminados : []);
@@ -391,7 +407,20 @@ function calcularResumenPerdidasEconomicas() {
     // 3. Faltantes y Ajustes en Conteo Físico (Auditorías Aplicadas)
     let perdidaFaltantes = 0;
     listAud.forEach(a => {
-        if (estaEnRangoDeFechas(a.fecha, desde, hasta)) {
+        if (!a || typeof a !== 'object') return;
+        if (a.modulo === 'TRANSACCIONES' || a.accion === 'ELIMINAR_TRANSACCION') return;
+
+        let perteneceACiclo = false;
+        if (a.cicloId) {
+            perteneceACiclo = Boolean(cicloTargetId && a.cicloId === cicloTargetId);
+            if (perteneceACiclo && filtroFecha !== 'todos') {
+                perteneceACiclo = estaEnRangoDeFechas(a.fechaAplicacionISO || a.fecha, subFiltroUsuario.desde, subFiltroUsuario.hasta);
+            }
+        } else {
+            perteneceACiclo = estaEnRangoDeFechas(a.fechaAplicacionISO || a.fecha, desde, hasta);
+        }
+
+        if (perteneceACiclo) {
             const dif = Number(a.diferencia) || 0;
             const productoActual = listProd.find(p => p.id === a.productoId);
             const costo = Number(a.costo ?? (productoActual ? productoActual.costo : 0)) || 0;
@@ -403,7 +432,7 @@ function calcularResumenPerdidasEconomicas() {
                 perdidaFaltantes += monto;
                 movimientos.push({
                     id: a.id || `aud_${Math.random()}`,
-                    fecha: a.fecha || new Date().toISOString(),
+                    fecha: a.fechaAplicacionISO || a.fecha || new Date().toISOString(),
                     tipo: 'faltante',
                     tipoLabel: 'Faltante en Conteo',
                     concepto: `${cod ? `[${cod}] ` : ''}${nom}`,
@@ -416,7 +445,7 @@ function calcularResumenPerdidasEconomicas() {
                 const monto = dif * costo;
                 movimientos.push({
                     id: a.id || `aud_${Math.random()}`,
-                    fecha: a.fecha || new Date().toISOString(),
+                    fecha: a.fechaAplicacionISO || a.fecha || new Date().toISOString(),
                     tipo: 'faltante',
                     tipoLabel: 'Sobrante en Conteo',
                     concepto: `${cod ? `[${cod}] ` : ''}${nom}`,
@@ -610,10 +639,15 @@ function renderizarResumenPerdidasEconomicas() {
         const cicloAct = window.AppState?.cicloRecuperacionActual || { numero: 1 };
         const selVal = window.AppState?.cicloSeleccionadoRecuperacion || 'actual';
 
-        let htmlOptions = `<option value="actual" ${selVal === 'actual' ? 'selected' : ''}>Ciclo #${cicloAct.numero || 1} (En curso - Activo)</option>`;
+        const tituloAct = cicloAct.auditoriaTitulo ? ` · ${String(cicloAct.auditoriaTitulo).slice(0, 28)}` : '';
+        let htmlOptions = `<option value="actual" ${selVal === 'actual' ? 'selected' : ''}>Ciclo #${cicloAct.numero || 1} (En curso - Activo${tituloAct})</option>`;
         ciclosHist.forEach(c => {
             const fechaTxt = (c.fechaFin || c.fechaCierre || '').substring(0, 10);
-            htmlOptions += `<option value="${c.id}" ${selVal === c.id ? 'selected' : ''}>Ciclo #${c.numero || 1} (${fechaTxt} - 100% Recuperado)</option>`;
+            const recPct = Number.isFinite(Number(c.ratioRecuperacion)) ? Number(c.ratioRecuperacion) : 100;
+            const estadoTxt = (recPct >= 100 || Number(c.perdidaPendiente || 0) <= 0)
+                ? '100% Recuperado'
+                : `${recPct}% Recup. · Cerrado por Auditoría`;
+            htmlOptions += `<option value="${c.id}" ${selVal === c.id ? 'selected' : ''}>Ciclo #${c.numero || 1} (${fechaTxt} - ${estadoTxt})</option>`;
         });
         selectCiclos.innerHTML = htmlOptions;
     }
@@ -925,27 +959,138 @@ function renderizarDiagramaVisualRecuperacion(r) {
     `;
 }
 
-// Confirma el reinicio del ciclo: archiva el ciclo actual y comienza uno nuevo
-function confirmarReinicioCiclo() {
+// Crea y activa un nuevo ciclo de recuperación automáticamente al realizar una auditoría física.
+// Cierra y archiva el ciclo anterior con sus métricas reales antes de aplicar los nuevos ajustes.
+function iniciarNuevoCicloPorAuditoria(opciones = {}) {
     const state = window.AppState || {};
-    const r = calcularResumenPerdidasEconomicas();
-    const ahoraStr = new Date().toISOString();
+    const {
+        titulo = '',
+        sesionId = null,
+        sesionToken = null,
+        forzarNuevo = false
+    } = opciones || {};
+
+    const cicloAct = state.cicloRecuperacionActual || { id: 'ciclo_actual', numero: 1, fechaInicio: null, estado: 'ACTIVO' };
+
+    // Si se están aplicando varios ajustes individuales dentro de la misma toma de auditoría
+    // sin que haya ocurrido ninguna venta intermedia, los agrupamos en el mismo ciclo recién creado.
+    if (!forzarNuevo && sesionToken && cicloAct.sesionToken && cicloAct.sesionToken === sesionToken && cicloAct.id && cicloAct.id !== 'ciclo_actual') {
+        const ventasLista = Array.isArray(state.ventas) ? state.ventas : (typeof ventas !== 'undefined' ? ventas : []);
+        const inicioAct = parsearFechaAvanzada(cicloAct.fechaInicio);
+        const huboVentaPosterior = inicioAct && ventasLista.some(v => {
+            if (!esVentaOTransaccionConfirmada(v)) return false;
+            const fv = parsearFechaAvanzada(v.fecha || v.fechaISO);
+            return fv && fv > inicioAct;
+        });
+
+        if (!huboVentaPosterior) {
+            if (titulo && !cicloAct.auditoriaTitulo) cicloAct.auditoriaTitulo = titulo;
+            if (sesionId && !cicloAct.sesionConteoId) cicloAct.sesionConteoId = sesionId;
+            state.cicloSeleccionadoRecuperacion = 'actual';
+            state.filtroFechaRecuperacion = 'todos';
+            guardarCiclosRecuperacion();
+            return { ciclo: cicloAct, cicloCerrado: null, esNuevo: false };
+        }
+    }
+
+    // Calcular métricas completas reales del ciclo activo antes de cerrarlo
+    const r = calcularResumenPerdidasEconomicas({
+        cicloIdOverride: 'actual',
+        filtroFechaOverride: 'todos'
+    });
+
+    const ahoraMs = Date.now();
+    const fechaCierreStr = new Date(ahoraMs - 1000).toISOString();
+    const fechaInicioNuevaStr = new Date(ahoraMs).toISOString();
+
+    const numeroAnterior = Number(cicloAct.numero) || (state.ciclosRecuperacion?.length || 0) + 1;
+    const idAnterior = (cicloAct.id && cicloAct.id !== 'ciclo_actual')
+        ? cicloAct.id
+        : `ciclo_${ahoraMs - 1}`;
 
     const cicloCerrado = {
-        id: `ciclo_${Date.now()}`,
-        numero: state.cicloRecuperacionActual?.numero || (state.ciclosRecuperacion?.length || 0) + 1,
-        fechaInicio: state.cicloRecuperacionActual?.fechaInicio || ahoraStr,
-        fechaFin: ahoraStr,
-        fechaCierre: ahoraStr,
+        id: idAnterior,
+        numero: numeroAnterior,
+        fechaInicio: cicloAct.fechaInicio || null,
+        fechaFin: fechaCierreStr,
+        fechaCierre: fechaCierreStr,
         perdidaProductos: r.perdidaProductos,
         deudaClientesEliminados: r.deudaClientesEliminados,
         perdidaFaltantes: r.perdidaFaltantes,
         perdidaBruta: r.perdidaBruta,
         gananciaGenerada: r.gananciaGenerada,
-        perdidaPendiente: 0,
+        perdidaPendiente: r.perdidaPendiente,
         excedente: r.excedente,
-        ratioRecuperacion: 100,
+        ratioRecuperacion: r.ratioRecuperacion,
         estado: 'CERRADO',
+        motivoCierre: 'AUDITORIA',
+        auditoriaTitulo: cicloAct.auditoriaTitulo || '',
+        cerradoPor: state.usuarioActual?.nombre || state.usuarioActual?.id || 'SuperAdmin',
+        totalMovimientos: r.movimientos.length
+    };
+
+    if (!Array.isArray(state.ciclosRecuperacion)) {
+        state.ciclosRecuperacion = [];
+    }
+    state.ciclosRecuperacion.unshift(cicloCerrado);
+
+    const nuevoNumero = numeroAnterior + 1;
+    const nuevoCiclo = {
+        id: `ciclo_${ahoraMs + 1}`,
+        numero: nuevoNumero,
+        fechaInicio: fechaInicioNuevaStr,
+        estado: 'ACTIVO',
+        origen: 'AUDITORIA',
+        auditoriaTitulo: String(titulo || '').trim(),
+        sesionConteoId: sesionId || null,
+        sesionToken: sesionToken || null
+    };
+
+    state.cicloRecuperacionActual = nuevoCiclo;
+    state.cicloSeleccionadoRecuperacion = 'actual';
+    state.filtroFechaRecuperacion = 'todos';
+
+    guardarCiclosRecuperacion();
+    if (window.InventoryApp?.Persistence?.guardar) {
+        window.InventoryApp.Persistence.guardar(true);
+    }
+
+    return { ciclo: nuevoCiclo, cicloCerrado, esNuevo: true };
+}
+window.iniciarNuevoCicloPorAuditoria = iniciarNuevoCicloPorAuditoria;
+
+// Confirma el reinicio del ciclo: archiva el ciclo actual y comienza uno nuevo
+function confirmarReinicioCiclo() {
+    const state = window.AppState || {};
+    const r = calcularResumenPerdidasEconomicas({
+        cicloIdOverride: 'actual',
+        filtroFechaOverride: 'todos'
+    });
+    const ahoraMs = Date.now();
+    const fechaCierreStr = new Date(ahoraMs - 1000).toISOString();
+    const ahoraStr = new Date(ahoraMs).toISOString();
+    const cicloAct = state.cicloRecuperacionActual || {};
+    const idAnterior = (cicloAct.id && cicloAct.id !== 'ciclo_actual')
+        ? cicloAct.id
+        : `ciclo_${ahoraMs - 1}`;
+
+    const cicloCerrado = {
+        id: idAnterior,
+        numero: cicloAct.numero || (state.ciclosRecuperacion?.length || 0) + 1,
+        fechaInicio: cicloAct.fechaInicio || null,
+        fechaFin: fechaCierreStr,
+        fechaCierre: fechaCierreStr,
+        perdidaProductos: r.perdidaProductos,
+        deudaClientesEliminados: r.deudaClientesEliminados,
+        perdidaFaltantes: r.perdidaFaltantes,
+        perdidaBruta: r.perdidaBruta,
+        gananciaGenerada: r.gananciaGenerada,
+        perdidaPendiente: r.perdidaPendiente,
+        excedente: r.excedente,
+        ratioRecuperacion: r.ratioRecuperacion,
+        estado: 'CERRADO',
+        motivoCierre: 'MANUAL_100',
+        auditoriaTitulo: cicloAct.auditoriaTitulo || '',
         cerradoPor: state.usuarioActual?.nombre || state.usuarioActual?.id || 'SuperAdmin',
         totalMovimientos: r.movimientos.length
     };
@@ -958,16 +1103,20 @@ function confirmarReinicioCiclo() {
     // Iniciar nuevo ciclo fresco
     const nuevoNumero = cicloCerrado.numero + 1;
     state.cicloRecuperacionActual = {
-        id: `ciclo_${Date.now() + 1}`,
+        id: `ciclo_${ahoraMs + 1}`,
         numero: nuevoNumero,
         fechaInicio: ahoraStr,
-        estado: 'ACTIVO'
+        estado: 'ACTIVO',
+        origen: 'MANUAL_100'
     };
     state.cicloSeleccionadoRecuperacion = 'actual';
     state.filtroFechaRecuperacion = 'todos';
 
     // Persistir
     guardarCiclosRecuperacion();
+    if (window.InventoryApp?.Persistence?.guardar) {
+        window.InventoryApp.Persistence.guardar(true);
+    }
 
     // Notificación sonora y visual
     if (typeof playChimeNotification === 'function') {

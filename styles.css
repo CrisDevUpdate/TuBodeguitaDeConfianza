@@ -5887,6 +5887,150 @@ input[type="number"].pos-stepper-val,
     }
 }
 
+/* Filtros del Historial de Facturas Procesadas */
+.facturas-historial-filtros {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    margin: 0 0 14px 0;
+    padding: 10px 12px;
+    background: #f8fafc;
+    border: 1px solid #e2e8f0;
+    border-radius: 12px;
+}
+
+.facturas-filtro-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+.facturas-filtro-select {
+    border: 1px solid #cbd5e1;
+    background: #ffffff;
+    color: #334155;
+    font-size: 0.78rem;
+    font-weight: 600;
+    padding: 5px 10px;
+    border-radius: 8px;
+    outline: none;
+    cursor: pointer;
+    max-width: 210px;
+}
+
+.facturas-filtro-select:focus {
+    border-color: #2563eb;
+}
+
+.facturas-filtro-reset {
+    background: #fff1f2;
+    border-color: #fecdd3;
+    color: #be123c;
+}
+
+.facturas-filtro-reset:hover {
+    background: #ffe4e6;
+    border-color: #fda4af;
+    color: #9f1239;
+}
+
+.facturas-historial-resumen {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 8px;
+    padding-top: 8px;
+    border-top: 1px dashed #e2e8f0;
+    font-size: 0.78rem;
+    color: var(--text-muted, #64748b);
+}
+
+.facturas-resumen-totales {
+    display: inline-flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 10px;
+    font-weight: 700;
+    color: var(--text-color, #0f172a);
+}
+
+.facturas-resumen-usd {
+    color: #16a34a;
+    font-weight: 800;
+}
+
+.facturas-historial-paginacion {
+    display: flex;
+    justify-content: center;
+    margin-top: 12px;
+}
+
+.facturas-load-more-btn {
+    appearance: none;
+    border: 1px solid #cbd5e1;
+    background: #f8fafc;
+    color: #1d4ed8;
+    font-size: 0.82rem;
+    font-weight: 700;
+    padding: 8px 18px;
+    border-radius: 10px;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+
+.facturas-load-more-btn:hover {
+    background: #eff6ff;
+    border-color: #93c5fd;
+}
+
+.dark-theme .facturas-historial-filtros {
+    background: rgba(30, 41, 59, 0.7);
+    border-color: rgba(148, 163, 184, 0.25);
+}
+
+.dark-theme .facturas-filtro-select {
+    background: #1e293b;
+    border-color: #334155;
+    color: #e2e8f0;
+}
+
+.dark-theme .facturas-filtro-reset {
+    background: rgba(190, 18, 60, 0.18);
+    border-color: rgba(251, 113, 133, 0.35);
+    color: #fda4af;
+}
+
+.dark-theme .facturas-historial-resumen {
+    border-top-color: rgba(148, 163, 184, 0.2);
+}
+
+.dark-theme .facturas-load-more-btn {
+    background: #1e293b;
+    border-color: #334155;
+    color: #93c5fd;
+}
+
+@media (max-width: 640px) {
+    .facturas-historial-filtros {
+        padding: 8px 10px;
+    }
+    .facturas-filtro-select {
+        flex: 1 1 46%;
+        max-width: none;
+    }
+    .facturas-historial-resumen {
+        flex-direction: column;
+        align-items: flex-start;
+        gap: 4px;
+    }
+}
+
 /* Mobile Transaction Cards */
 .det-transactions-mobile {
     display: flex;

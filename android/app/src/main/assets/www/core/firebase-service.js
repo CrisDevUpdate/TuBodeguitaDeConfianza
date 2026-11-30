@@ -2588,7 +2588,13 @@ window.InventoryApp = window.InventoryApp || {};
                                 const notifFn = window.showToast || window.showCustomToast || (window.InventoryApp && window.InventoryApp.Modal && window.InventoryApp.Modal.toast);
                                 if (typeof notifFn === 'function') {
                                     const modTxt = ped.modalidadEntrega === 'DELIVERY' ? '🛵 Delivery' : '🏪 Retiro';
-                                    notifFn(`🛍️ ¡Nuevo encargo! <strong>${ped.clienteNombre || 'Cliente'}</strong> (${ped.codigoCorto || ped.id}) · ${modTxt} · $${Number(ped.totalUSD || 0).toFixed(2)}. <button type="button" class="btn btn-sm btn-light" style="padding:2px 8px; margin-left:8px; font-weight:700; font-size:0.75rem; border:1px solid rgba(0,0,0,0.15);" onclick="if(typeof abrirModalBandejaPedidosPOS==='function')abrirModalBandejaPedidosPOS()">Ver</button>`, 'warning', 14000);
+                                    const esPers = String(ped.tipoEncargo || '').toUpperCase() === 'PERSONALIZADO';
+                                    const primerProd = Array.isArray(ped.items) && ped.items[0] ? ped.items[0].nombre : 'Encargo especial';
+                                    const cuandoTxt = ped.paraCuandoTexto || ped.horaEstimada || '';
+                                    const detalleNotif = esPers
+                                        ? `pidió <strong>${primerProd}</strong>${cuandoTxt ? ` · 📅 ${cuandoTxt}` : ''}`
+                                        : `(${ped.codigoCorto || ped.id}) · ${modTxt} · $${Number(ped.totalUSD || 0).toFixed(2)}`;
+                                    notifFn(`🛍️ ¡Nuevo encargo! <strong>${ped.clienteNombre || 'Cliente'}</strong> ${detalleNotif}. <button type="button" class="btn btn-sm btn-light" style="padding:2px 8px; margin-left:8px; font-weight:700; font-size:0.75rem; border:1px solid rgba(0,0,0,0.15);" onclick="if(typeof abrirModalBandejaPedidosPOS==='function')abrirModalBandejaPedidosPOS()">Ver</button>`, 'warning', 14000);
                                 }
                             }
                         });

@@ -10,12 +10,84 @@
     let productoActualId = 'TODOS';
     let filtroActivoTipo = 'TODOS';
     let busquedaFiltroTexto = '';
+    let filtroRangoDias = 'todos';
+    let filtroFechaExacta = '';
 
     /**
      * Normaliza un texto para comparaciones seguras
      */
     function normalizarStr(str) {
         return String(str || '').toLowerCase().trim();
+    }
+
+    function obtenerHoyLocalISO() {
+        const d = new Date();
+        return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    }
+
+    function extraerFechaISOMov(m) {
+        const raw = String(m?.fecha || '').trim();
+        if (!raw) return '';
+        const isoMatch = raw.match(/(\d{4})-(\d{2})-(\d{2})/);
+        if (isoMatch) return `${isoMatch[1]}-${isoMatch[2]}-${isoMatch[3]}`;
+        const latMatch = raw.match(/(\d{1,2})\/(\d{1,2})\/(\d{4})/);
+        if (latMatch) {
+            return `${latMatch[3]}-${latMatch[2].padStart(2, '0')}-${latMatch[1].padStart(2, '0')}`;
+        }
+        if (m?.timestamp && Number.isFinite(Number(m.timestamp))) {
+            const d = new Date(Number(m.timestamp));
+            if (!Number.isNaN(d.getTime())) {
+                return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+            }
+        }
+        return '';
+    }
+
+    function cumpleFiltroFechaMov(m) {
+        if (filtroRangoDias === 'fecha' && filtroFechaExacta) {
+            return extraerFechaISOMov(m) === filtroFechaExacta;
+        }
+        if (!filtroRangoDias || filtroRangoDias === 'todos') return true;
+        const fechaISO = extraerFechaISOMov(m);
+        if (!fechaISO) return false;
+        const hoyISO = obtenerHoyLocalISO();
+        if (filtroRangoDias === 'hoy') return fechaISO === hoyISO;
+        const diasMap = { '7d': 7, '15d': 15, '30d': 30 };
+        const dias = diasMap[filtroRangoDias];
+        if (!dias) return true;
+        const hoyDate = new Date(`${hoyISO}T23:59:59`);
+        const movDate = new Date(`${fechaISO}T12:00:00`);
+        if (Number.isNaN(movDate.getTime())) return false;
+        const diffDias = Math.floor((hoyDate.getTime() - movDate.getTime()) / (1000 * 60 * 60 * 24));
+        return diffDias >= 0 && diffDias < dias;
+    }
+
+    function sincronizarControlesFechaMov() {
+        const container = document.getElementById('kdx-modal-filtros');
+        if (container) {
+            container.querySelectorAll('[data-kdx-modal-rango]').forEach(btn => {
+                const r = btn.getAttribute('data-kdx-modal-rango');
+                btn.classList.toggle('active', filtroRangoDias === r);
+            });
+        }
+        const inputFecha = document.getElementById('kdx-filtro-fecha');
+        if (inputFecha && inputFecha.value !== filtroFechaExacta) {
+            inputFecha.value = filtroFechaExacta;
+        }
+        const btnClearFecha = document.getElementById('kdx-filtro-fecha-clear');
+        if (btnClearFecha) {
+            btnClearFecha.style.display = filtroFechaExacta ? 'inline-flex' : 'none';
+        }
+        const hayFiltros = Boolean(
+            filtroActivoTipo !== 'TODOS' ||
+            busquedaFiltroTexto.trim() ||
+            filtroRangoDias !== 'todos' ||
+            filtroFechaExacta
+        );
+        const btnLimpiar = document.getElementById('kdx-filtro-limpiar');
+        if (btnLimpiar) {
+            btnLimpiar.style.display = hayFiltros ? 'inline-flex' : 'none';
+        }
     }
 
     /**
@@ -463,6 +535,7 @@
         if (kpiBajasSub) kpiBajasSub.textContent = `Bajas: ${kpis.totalBajas} · Faltantes: ${kpis.totalAuditorias}`;
 
         // 3. APLICAR FILTROS Y BÚSQUEDA A LA TABLA
+        sincronizarControlesFechaMov();
         let listaFiltrada = [...movimientos];
 
         // Filtro por tipo
@@ -474,6 +547,11 @@
                 if (filtroActivoTipo === 'AUDITORIA') return m.tipo === 'AUDITORIA';
                 return true;
             });
+        }
+
+        // Filtro por rango de días / fecha exacta
+        if (filtroRangoDias !== 'todos' || filtroFechaExacta) {
+            listaFiltrada = listaFiltrada.filter(cumpleFiltroFechaMov);
         }
 
         // Filtro por búsqueda de texto
@@ -492,12 +570,13 @@
         // 4. RENDERIZAR TABLA DE MOVIMIENTOS
         if (tbody) {
             if (listaFiltrada.length === 0) {
+                const hayAlgunFiltro = Boolean(busquedaFiltroTexto || filtroActivoTipo !== 'TODOS' || filtroRangoDias !== 'todos' || filtroFechaExacta);
                 tbody.innerHTML = `
                     <tr>
                         <td colspan="7" style="text-align:center; padding:36px 16px; color:var(--text-muted);">
                             <i class="fas fa-boxes-packing" style="font-size:2.2rem; opacity:0.3; margin-bottom:8px; display:block;"></i>
                             <div style="font-weight:700; font-size:1rem; color:var(--text-color);">No se encontraron movimientos de stock</div>
-                            <small>${busquedaFiltroTexto || filtroActivoTipo !== 'TODOS' ? 'Intenta seleccionando otro filtro o limpiando la búsqueda.' : 'No hay transacciones registradas para este producto todavía.'}</small>
+                            <small>${hayAlgunFiltro ? 'Intenta seleccionando otro filtro o limpiando la búsqueda.' : 'No hay transacciones registradas para este producto todavía.'}</small>
                         </td>
                     </tr>
                 `;
@@ -626,8 +705,12 @@
         // Resetear filtros
         filtroActivoTipo = 'TODOS';
         busquedaFiltroTexto = '';
+        filtroRangoDias = 'todos';
+        filtroFechaExacta = '';
         const searchInput = document.getElementById('kdx-input-busqueda');
         if (searchInput) searchInput.value = '';
+        const fechaInput = document.getElementById('kdx-filtro-fecha');
+        if (fechaInput) fechaInput.value = '';
 
         // Resetear chips
         ['todos', 'compras', 'ventas', 'retiros', 'auditorias'].forEach(tipo => {
@@ -688,6 +771,35 @@
      */
     function alBuscarMovimientosStock(texto) {
         busquedaFiltroTexto = String(texto || '').trim();
+        renderizarDesgloseMovimientosStock();
+    }
+
+    function cambiarRangoMovimientosStock(rango) {
+        filtroRangoDias = rango || 'todos';
+        if (rango !== 'fecha') filtroFechaExacta = '';
+        renderizarDesgloseMovimientosStock();
+    }
+
+    function cambiarFechaMovimientosStock(fechaISO) {
+        const limpia = String(fechaISO || '').trim();
+        filtroFechaExacta = limpia;
+        filtroRangoDias = limpia ? 'fecha' : 'todos';
+        renderizarDesgloseMovimientosStock();
+    }
+
+    function limpiarFiltrosMovimientosStock() {
+        filtroActivoTipo = 'TODOS';
+        busquedaFiltroTexto = '';
+        filtroRangoDias = 'todos';
+        filtroFechaExacta = '';
+        const searchInput = document.getElementById('kdx-input-busqueda');
+        if (searchInput) searchInput.value = '';
+        const fechaInput = document.getElementById('kdx-filtro-fecha');
+        if (fechaInput) fechaInput.value = '';
+        ['todos', 'compras', 'ventas', 'retiros', 'auditorias'].forEach(t => {
+            const chip = document.getElementById(`chip-kdx-${t}`);
+            if (chip) chip.classList.toggle('active', t === 'todos');
+        });
         renderizarDesgloseMovimientosStock();
     }
 
@@ -902,6 +1014,9 @@
     window.alCambiarProductoMovimientos = alCambiarProductoMovimientos;
     window.filtrarMovimientosStock = filtrarMovimientosStock;
     window.alBuscarMovimientosStock = alBuscarMovimientosStock;
+    window.cambiarRangoMovimientosStock = cambiarRangoMovimientosStock;
+    window.cambiarFechaMovimientosStock = cambiarFechaMovimientosStock;
+    window.limpiarFiltrosMovimientosStock = limpiarFiltrosMovimientosStock;
     window.descargarKardexProductoExcel = descargarKardexProductoExcel;
     window.imprimirKardexProducto = imprimirKardexProducto;
 
@@ -914,6 +1029,9 @@
         alCambiarProductoMovimientos,
         filtrarMovimientosStock,
         alBuscarMovimientosStock,
+        cambiarRangoMovimientosStock,
+        cambiarFechaMovimientosStock,
+        limpiarFiltrosMovimientosStock,
         descargarKardexProductoExcel,
         imprimirKardexProducto
     };

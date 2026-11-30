@@ -2,6 +2,11 @@
 
 const CONTEOS_SESSION_STORAGE_KEY = 'bodeguita_conteos_sesion_v1';
 const CONTEOS_LOCAL_BACKUP_KEY = 'bodeguita_conteos_respaldo_v1';
+let tokenSesionAuditoriaActual = 'AUD_SES_' + Date.now();
+
+function rotarTokenSesionAuditoria() {
+    tokenSesionAuditoriaActual = 'AUD_SES_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6);
+}
 
 // Carga los conteos físicos temporales en memoria
 function cargarConteosSesion() {
@@ -894,11 +899,24 @@ async function confirmarAjusteAuditoria() {
 
     const usuarioNombre = AppState.usuarioActual?.nombre || AppState.usuarioActual?.id || 'SuperAdmin';
     const timestamp = typeof obtenerFechaSeleccionadaConteo === 'function' ? obtenerFechaSeleccionadaConteo() : new Date().toISOString().replace('T', ' ').substring(0, 16);
+    const tituloAudActual = document.getElementById('auditoria-session-titulo')?.value?.trim() || `Auditoría ${timestamp.slice(0, 10)}`;
+
+    // Abrir un nuevo ciclo de pérdidas y recuperación para esta auditoría (agrupando ajustes individuales de la misma toma)
+    const resCiclo = (typeof window.iniciarNuevoCicloPorAuditoria === 'function')
+        ? window.iniciarNuevoCicloPorAuditoria({
+            titulo: tituloAudActual,
+            sesionToken: tokenSesionAuditoriaActual,
+            forzarNuevo: false
+        })
+        : null;
+    const cicloIdActivo = resCiclo?.ciclo?.id || AppState.cicloRecuperacionActual?.id || null;
 
     // Deja registro en el historial de auditoría con el motivo obligatorio
     const registroAuditoria = {
         id: "AJ" + (auditorias.length + 1) + '_' + Date.now().toString().slice(-4),
         fecha: timestamp,
+        fechaAplicacionISO: new Date().toISOString(),
+        cicloId: cicloIdActivo,
         productoId: p.id,
         codigo: p.codigo,
         nombre: p.nombre,
@@ -969,7 +987,8 @@ async function confirmarAjusteAuditoria() {
     }
 
     if (typeof showCustomToast === 'function') {
-        showCustomToast(`Ajuste aplicado para "${p.nombre}" (${diferencia > 0 ? '+' : ''}${diferencia} unds - Motivo: ${motivoSeleccionado})`, 'success');
+        const cicloMsg = resCiclo?.esNuevo ? ` · Ciclo #${resCiclo.ciclo.numero} iniciado` : '';
+        showCustomToast(`Ajuste aplicado para "${p.nombre}" (${diferencia > 0 ? '+' : ''}${diferencia} unds - Motivo: ${motivoSeleccionado})${cicloMsg}`, 'success');
     }
 }
 window.confirmarAjusteAuditoria = confirmarAjusteAuditoria;
@@ -997,9 +1016,20 @@ async function aplicarAjusteInventarioLegacy(productoId) {
     const timestamp = new Date().toISOString().replace('T', ' ').substring(0, 16);
     const motivo = diferencia > 0 ? 'Error de conteo previo' : 'Pérdida desconocida';
 
+    const resCiclo = (typeof window.iniciarNuevoCicloPorAuditoria === 'function')
+        ? window.iniciarNuevoCicloPorAuditoria({
+            titulo: `Auditoría ${timestamp.slice(0, 10)}`,
+            sesionToken: tokenSesionAuditoriaActual,
+            forzarNuevo: false
+        })
+        : null;
+    const cicloIdActivo = resCiclo?.ciclo?.id || AppState.cicloRecuperacionActual?.id || null;
+
     const registroAuditoria = {
         id: "AJ" + (auditorias.length + 1) + '_' + Date.now().toString().slice(-4),
         fecha: timestamp,
+        fechaAplicacionISO: new Date().toISOString(),
+        cicloId: cicloIdActivo,
         productoId: p.id,
         codigo: p.codigo,
         nombre: p.nombre,
@@ -1076,8 +1106,9 @@ async function aplicarTodosLosAjustes(opciones = {}) {
 
     // Si el admin presionó directamente "Aplicar Todos los Ajustes", archivar automáticamente la sesión
     // ANTES de modificar los stocks para preservar el balance exacto de sobrantes y faltantes en el historial.
+    let sesionAuto = null;
     if (!omitirGuardarSesion && typeof construirObjetoSesionConteo === 'function') {
-        const sesionAuto = construirObjetoSesionConteo(true);
+        sesionAuto = construirObjetoSesionConteo(true);
         if (sesionAuto) {
             const sesiones = obtenerSesionesConteo();
             sesiones.unshift(sesionAuto);
@@ -1091,6 +1122,18 @@ async function aplicarTodosLosAjustes(opciones = {}) {
             renderizarHistorialSesionesConteo();
         }
     }
+
+    // Cerrar el ciclo contable anterior y abrir un NUEVO ciclo de pérdidas/recuperación para esta auditoría
+    const tituloAuditoriaCiclo = opciones?.tituloAuditoria || sesionAuto?.titulo || document.getElementById('auditoria-session-titulo')?.value?.trim() || `Auditoría (${pendientes.length} ajustes)`;
+    const resCiclo = (typeof window.iniciarNuevoCicloPorAuditoria === 'function')
+        ? window.iniciarNuevoCicloPorAuditoria({
+            titulo: tituloAuditoriaCiclo,
+            sesionId: opciones?.sesionId || sesionAuto?.id || null,
+            sesionToken: tokenSesionAuditoriaActual,
+            forzarNuevo: false
+        })
+        : null;
+    const cicloIdActivo = resCiclo?.ciclo?.id || AppState.cicloRecuperacionActual?.id || null;
 
     for (const productoId of pendientes) {
         const prods = Array.isArray(productos) ? productos : (AppState.productos || []);
@@ -1109,6 +1152,8 @@ async function aplicarTodosLosAjustes(opciones = {}) {
             const registroAuditoria = {
                 id: "AJ" + (auditorias.length + 1) + '_' + Date.now().toString().slice(-4),
                 fecha: timestamp,
+                fechaAplicacionISO: new Date().toISOString(),
+                cicloId: cicloIdActivo,
                 productoId: p.id,
                 codigo: p.codigo,
                 nombre: p.nombre,
@@ -1149,6 +1194,9 @@ async function aplicarTodosLosAjustes(opciones = {}) {
         conteosFisicos[productoId] = stockFisico;
     }
 
+    // Rotar token para que la próxima auditoría siempre genere un nuevo ciclo independiente
+    rotarTokenSesionAuditoria();
+
     if (window.InventoryApp && window.InventoryApp.Persistence && typeof window.InventoryApp.Persistence.guardar === 'function') {
         window.InventoryApp.Persistence.guardar(true);
     }
@@ -1164,7 +1212,9 @@ async function aplicarTodosLosAjustes(opciones = {}) {
     }
 
     if (typeof showCustomToast === 'function') {
-        showCustomToast(`Se aplicaron exitosamente ${pendientes.length} ajuste(s) de inventario`, 'success');
+        const cicloNum = resCiclo?.ciclo?.numero || AppState.cicloRecuperacionActual?.numero;
+        const cicloTxt = cicloNum ? ` · Nuevo Ciclo #${cicloNum} iniciado` : '';
+        showCustomToast(`Se aplicaron exitosamente ${pendientes.length} ajuste(s) de inventario${cicloTxt}`, 'success');
     }
     return true;
 }
@@ -1214,6 +1264,7 @@ async function limpiarConteosAuditoria(pedirConfirmacion = true) {
     }
 
     Object.keys(conteosFisicos).forEach(k => delete conteosFisicos[k]);
+    rotarTokenSesionAuditoria();
     guardarConteosSesion();
 
     const searchInput = document.getElementById('auditoria-search');
@@ -1482,7 +1533,12 @@ async function guardarYRegistrarSesionConteo(autoAjustar = false) {
         }
 
         if (aplicarAhora) {
-            const aplicado = await aplicarTodosLosAjustes({ saltarConfirmacion: true, omitirGuardarSesion: true });
+            const aplicado = await aplicarTodosLosAjustes({
+                saltarConfirmacion: true,
+                omitirGuardarSesion: true,
+                tituloAuditoria: nuevaSesion.titulo,
+                sesionId: nuevaSesion.id
+            });
             if (aplicado) {
                 nuevaSesion.ajustado = true;
                 guardarSesionesConteo(sesiones);
@@ -1499,11 +1555,27 @@ async function guardarYRegistrarSesionConteo(autoAjustar = false) {
         }
     }
 
+    // Si la auditoría quedó registrada sin discrepancias (inventario conforme), abrir igual un nuevo ciclo contable limpio
+    let resCicloNuevo = null;
+    if (discrepancias === 0 && typeof window.iniciarNuevoCicloPorAuditoria === 'function') {
+        resCicloNuevo = window.iniciarNuevoCicloPorAuditoria({
+            titulo: nuevaSesion.titulo,
+            sesionId: nuevaSesion.id,
+            sesionToken: tokenSesionAuditoriaActual,
+            forzarNuevo: true
+        });
+        rotarTokenSesionAuditoria();
+        if (typeof renderizarResumenPerdidasEconomicas === 'function') {
+            renderizarResumenPerdidasEconomicas();
+        }
+    }
+
     if (typeof showCustomToast === 'function') {
+        const cicloMsg = resCicloNuevo?.ciclo?.numero ? ` · Nuevo Ciclo #${resCicloNuevo.ciclo.numero} iniciado` : '';
         showCustomToast(
-            guardadoCloud
+            (guardadoCloud
                 ? `Conteo guardado en el historial (${nuevaSesion.totalContados} productos)`
-                : `Registro de conteo guardado localmente (${nuevaSesion.totalContados} productos)`,
+                : `Registro de conteo guardado localmente (${nuevaSesion.totalContados} productos)`) + cicloMsg,
             'success'
         );
     }
@@ -1974,7 +2046,11 @@ async function aplicarAjustesDesdeSesion(sesionId) {
 
     // Cargar los productos de la sesión a la mesa y ejecutar el ajuste masivo
     cargarSesionConteoEnMesa(sesionId);
-    const aplicado = await aplicarTodosLosAjustes({ omitirGuardarSesion: true });
+    const aplicado = await aplicarTodosLosAjustes({
+        omitirGuardarSesion: true,
+        tituloAuditoria: s.titulo,
+        sesionId: s.id
+    });
     if (aplicado) {
         s.ajustado = true;
         guardarSesionesConteo(sesiones);

@@ -40,18 +40,18 @@
         ],
         inventario: [
             'modules/productos.js?v=20261126_clean_copy',
-            `modules/movimientos-stock.js?v=${VERSION_LAZY}`,
+            'modules/movimientos-stock.js?v=20261130_kardex_filtro',
             `modules/reposicion-compras.js?v=${VERSION_LAZY}`
         ],
         transacciones: [
             'modules/pagos-transacciones.js?v=20261130_perf_v4'
         ],
         facturas: [
-            'modules/facturas.js?v=20261126_clean_copy'
+            'modules/facturas.js?v=20261130_kardex_filtro'
         ],
         auditoria: [
-            'modules/auditoria.js?v=20261126_clean_copy',
-            'modules/perdidas.js?v=20261123_auditoria_limpia'
+            'modules/auditoria.js?v=20261130_ciclo_auto',
+            'modules/perdidas.js?v=20261130_ciclo_auto'
         ],
         configuracion: [
             'core/google-drive-service.js?v=4.5.0_anti_dup',
