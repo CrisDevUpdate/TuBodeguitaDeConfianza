@@ -1591,6 +1591,47 @@ if (window.InventoryApp) {
     window.InventoryApp.buscarUsuarioExistenteUniversal = buscarUsuarioExistenteUniversal;
 }
 
+/**
+ * Helpers globales de Ofertas del Día (disponibles desde el arranque antes de cargar módulos diferidos).
+ */
+function esProductoEnOferta(p) {
+    if (!p) return false;
+    return Boolean(p.enOferta === true);
+}
+
+function obtenerPrecioEfectivoProducto(p) {
+    if (!p) return 0;
+    const base = Number(p.precio) || 0;
+    if (p.enOferta === true) {
+        const po = Number(p.precioOferta);
+        if (Number.isFinite(po) && po > 0 && po < base) {
+            return po;
+        }
+    }
+    return base;
+}
+
+function obtenerPorcentajeOfertaProducto(p) {
+    if (!p || p.enOferta !== true) return 0;
+    const base = Number(p.precio) || 0;
+    const po = Number(p.precioOferta);
+    if (!Number.isFinite(po) || po <= 0 || base <= 0 || po >= base) return 0;
+    return Math.round(((base - po) / base) * 100);
+}
+
+function obtenerEtiquetaOfertaProducto(p) {
+    if (!p || p.enOferta !== true) return '';
+    const custom = String(p.etiquetaOferta || '').trim();
+    if (custom) return custom;
+    const pct = obtenerPorcentajeOfertaProducto(p);
+    return pct > 0 ? `-${pct}% OFF` : 'Oferta del Día';
+}
+
+window.esProductoEnOferta = esProductoEnOferta;
+window.obtenerPrecioEfectivoProducto = obtenerPrecioEfectivoProducto;
+window.obtenerPorcentajeOfertaProducto = obtenerPorcentajeOfertaProducto;
+window.obtenerEtiquetaOfertaProducto = obtenerEtiquetaOfertaProducto;
+
 window.switchTab = switchTab;
 
 window.InventoryApp.Helpers = Object.freeze({
@@ -1612,6 +1653,11 @@ window.InventoryApp.Helpers = Object.freeze({
     normalizarTelefonoComparacion,
     normalizarNombreComparacion,
     buscarClienteExistenteUniversal,
-    buscarUsuarioExistenteUniversal
+    buscarUsuarioExistenteUniversal,
+    esProductoEnOferta,
+    obtenerPrecioEfectivoProducto,
+    obtenerPorcentajeOfertaProducto,
+    obtenerEtiquetaOfertaProducto
 });
+
 

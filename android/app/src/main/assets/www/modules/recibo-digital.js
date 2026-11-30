@@ -207,6 +207,13 @@
             refLimpia !== 'Efectivo en caja POS'
         ) ? refLimpia : '';
 
+        const descuentoUSD = Math.max(0, Number(venta.descuentoUSD || 0));
+        const subtotalSinDescuento = Number(venta.subtotalSinDescuento || 0) > 0
+            ? Number(venta.subtotalSinDescuento)
+            : (descuentoUSD > 0 ? Number((totalUSD + descuentoUSD).toFixed(2)) : totalUSD);
+        const descuentoPorcentaje = Number(venta.descuentoPorcentaje || 0);
+        const descuentoMotivo = String(venta.descuentoMotivo || '').trim();
+
         return {
             tipo: 'venta',
             esCredito: esCred,
@@ -223,6 +230,10 @@
             confirmado: esConf,
             estadoTexto: esConf ? 'Confirmado' : 'En verificación',
             tasaBCV: tasa,
+            subtotalSinDescuento,
+            descuentoUSD,
+            descuentoPorcentaje,
+            descuentoMotivo,
             totalUSD,
             totalVES,
             items,
@@ -333,6 +344,12 @@
                 lineas.push(`• ${it.cantidad}x ${it.nombre} — ${fmtUSD(it.subtotal)}`);
             });
             lineas.push(sep);
+            if (Number(datos.descuentoUSD || 0) > 0.004) {
+                const pctTxt = Number(datos.descuentoPorcentaje || 0) > 0 ? ` (${datos.descuentoPorcentaje}%)` : '';
+                const motTxt = datos.descuentoMotivo ? ` · ${datos.descuentoMotivo}` : '';
+                lineas.push(`Subtotal: ${fmtUSD(datos.subtotalSinDescuento)}`);
+                lineas.push(`🏷️ *Descuento${pctTxt}:* -${fmtUSD(datos.descuentoUSD)}${motTxt}`);
+            }
             lineas.push(`💵 *TOTAL USD:* ${fmtUSD(datos.totalUSD)}`);
             if (datos.totalVES > 0) {
                 lineas.push(`🇻🇪 *TOTAL BS.:* ${fmtBs(datos.totalVES)}`);
@@ -493,6 +510,16 @@
 
                         <!-- Totales -->
                         <div style="background:#f8fafc; border:1px solid #e2e8f0; border-radius:10px; padding:12px 14px;">
+                            ${!esAbono && Number(datos.descuentoUSD || 0) > 0.004 ? `
+                                <div style="display:flex; justify-content:space-between; align-items:center; font-size:0.8rem; color:#64748b; margin-bottom:4px;">
+                                    <span>Subtotal</span>
+                                    <span>${fmtUSD(datos.subtotalSinDescuento)}</span>
+                                </div>
+                                <div style="display:flex; justify-content:space-between; align-items:center; font-size:0.82rem; color:#e11d48; font-weight:700; margin-bottom:6px; padding-bottom:6px; border-bottom:1px dashed #cbd5e1;">
+                                    <span>🏷️ Descuento${Number(datos.descuentoPorcentaje || 0) > 0 ? ` (${datos.descuentoPorcentaje}%)` : ''}${datos.descuentoMotivo ? ` · ${escHtml(datos.descuentoMotivo)}` : ''}</span>
+                                    <span>-${fmtUSD(datos.descuentoUSD)}</span>
+                                </div>
+                            ` : ''}
                             <div style="display:flex; justify-content:space-between; align-items:center;">
                                 <span style="font-size:0.86rem; font-weight:700; color:#334155;">${esAbono ? 'Monto Abonado (USD)' : 'Total a Pagar (USD)'}</span>
                                 <strong style="font-size:1.3rem; font-weight:900; color:#0f172a;">${fmtUSD(datos.totalUSD)}</strong>
@@ -691,7 +718,8 @@
                 : (52 + itemLayouts.reduce((s, l) => s + l.h, 0) + 18);
 
             const saldoH = datos.mostrarSaldo ? 104 : 0;
-            const totalBoxH = 140 + (datos.tasaBCV > 0 ? 28 : 0);
+            const descExtraH = (!esAbono && Number(datos.descuentoUSD || 0) > 0.004) ? 52 : 0;
+            const totalBoxH = 140 + (datos.tasaBCV > 0 ? 28 : 0) + descExtraH;
             const H = 180 + 170 + detalleH + totalBoxH + saldoH + 110;
 
             const canvas = document.createElement('canvas');
@@ -820,7 +848,9 @@
             y += 20;
 
             // Caja de totales
-            const boxH = datos.tasaBCV > 0 ? 142 : 114;
+            const tieneDescPng = !esAbono && Number(datos.descuentoUSD || 0) > 0.004;
+            const extraDescH = tieneDescPng ? 52 : 0;
+            const boxH = (datos.tasaBCV > 0 ? 142 : 114) + extraDescH;
             ctx.fillStyle = '#f8fafc';
             dibujarRectRedondeado(ctx, padX, y, contentW, boxH, 14);
             ctx.fill();
@@ -828,33 +858,51 @@
             ctx.lineWidth = 2;
             ctx.stroke();
 
+            let totY = y;
+            if (tieneDescPng) {
+                ctx.textAlign = 'left';
+                ctx.font = '600 18px system-ui, -apple-system, Segoe UI, Roboto, sans-serif';
+                ctx.fillStyle = '#64748b';
+                ctx.fillText('Subtotal', padX + 20, totY + 28);
+                ctx.textAlign = 'right';
+                ctx.fillText(fmtUSD(datos.subtotalSinDescuento), W - padX - 20, totY + 28);
+
+                ctx.textAlign = 'left';
+                ctx.font = '700 18px system-ui, -apple-system, Segoe UI, Roboto, sans-serif';
+                ctx.fillStyle = '#e11d48';
+                ctx.fillText(`Descuento${Number(datos.descuentoPorcentaje || 0) > 0 ? ` (${datos.descuentoPorcentaje}%)` : ''}`, padX + 20, totY + 54);
+                ctx.textAlign = 'right';
+                ctx.fillText(`-${fmtUSD(datos.descuentoUSD)}`, W - padX - 20, totY + 54);
+                totY += 52;
+            }
+
             ctx.textAlign = 'left';
             ctx.font = '700 21px system-ui, -apple-system, Segoe UI, Roboto, sans-serif';
             ctx.fillStyle = '#334155';
-            ctx.fillText(esAbono ? 'MONTO ABONADO (USD)' : 'TOTAL (USD)', padX + 20, y + 46);
+            ctx.fillText(esAbono ? 'MONTO ABONADO (USD)' : 'TOTAL (USD)', padX + 20, totY + 46);
 
             ctx.textAlign = 'right';
             ctx.font = '900 34px system-ui, -apple-system, Segoe UI, Roboto, sans-serif';
             ctx.fillStyle = '#0f172a';
-            ctx.fillText(fmtUSD(datos.totalUSD), W - padX - 20, y + 48);
+            ctx.fillText(fmtUSD(datos.totalUSD), W - padX - 20, totY + 48);
 
             if (datos.totalVES > 0) {
                 ctx.textAlign = 'left';
                 ctx.font = '600 19px system-ui, -apple-system, Segoe UI, Roboto, sans-serif';
                 ctx.fillStyle = '#64748b';
-                ctx.fillText('Equivalente en Bolívares', padX + 20, y + 88);
+                ctx.fillText('Equivalente en Bolívares', padX + 20, totY + 88);
 
                 ctx.textAlign = 'right';
                 ctx.font = '800 24px system-ui, -apple-system, Segoe UI, Roboto, sans-serif';
                 ctx.fillStyle = '#15803d';
-                ctx.fillText(fmtBs(datos.totalVES), W - padX - 20, y + 88);
+                ctx.fillText(fmtBs(datos.totalVES), W - padX - 20, totY + 88);
             }
 
             if (datos.tasaBCV > 0) {
                 ctx.textAlign = 'right';
                 ctx.font = '600 16px system-ui, -apple-system, Segoe UI, Roboto, sans-serif';
                 ctx.fillStyle = '#64748b';
-                ctx.fillText(`Tasa BCV: ${fmtBs(datos.tasaBCV)} / $`, W - padX - 20, y + 122);
+                ctx.fillText(`Tasa BCV: ${fmtBs(datos.tasaBCV)} / $`, W - padX - 20, totY + 122);
             }
 
             y += boxH + 20;
@@ -958,6 +1006,15 @@
     <table>${filasItems}</table>
     <div class="div"></div>
     <table>
+        ${!esAbono && Number(datos.descuentoUSD || 0) > 0.004 ? `
+        <tr>
+            <td>Subtotal</td>
+            <td style="text-align:right;">${fmtUSD(datos.subtotalSinDescuento)}</td>
+        </tr>
+        <tr style="color:#be123c; font-weight:700;">
+            <td>Descuento${Number(datos.descuentoPorcentaje || 0) > 0 ? ` (${datos.descuentoPorcentaje}%)` : ''}</td>
+            <td style="text-align:right;">-${fmtUSD(datos.descuentoUSD)}</td>
+        </tr>` : ''}
         <tr class="tot">
             <td>${esAbono ? 'ABONADO USD' : 'TOTAL USD'}</td>
             <td style="text-align:right;">${fmtUSD(datos.totalUSD)}</td>

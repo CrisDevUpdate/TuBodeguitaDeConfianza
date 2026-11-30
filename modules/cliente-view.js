@@ -311,22 +311,74 @@ function renderizarCatalogoCliente() {
     const todosLosCombos = (AppState.productos || []).filter(esComboHelper);
     const hayCombosParaDestacar = todosLosCombos.length > 0 && (!clienteBusqueda || clienteBusqueda.trim() === '');
 
-    // 🔥 GESTIÓN DE CARRUSEL HORIZONTAL DE COMBOS DESTACADOS (Exclusivo para Combos)
-    const carouselWrapper = document.getElementById('cliente-combos-carousel-wrapper');
-    const carouselRail = document.getElementById('cliente-combos-carousel-rail');
-    const carouselCount = document.getElementById('cliente-combos-carousel-count');
+    const esOfertaHelper = (p) => (typeof esProductoEnOferta === 'function') ? esProductoEnOferta(p) : Boolean(p && p.enOferta === true);
+    const getPrecioEfectivo = (p) => (typeof obtenerPrecioEfectivoProducto === 'function') ? obtenerPrecioEfectivoProducto(p) : Number(p?.precio || 0);
+    const getEtiquetaOferta = (p) => (typeof obtenerEtiquetaOfertaProducto === 'function') ? obtenerEtiquetaOfertaProducto(p) : (p?.etiquetaOferta || 'Oferta del Día');
 
     const tasa = Number(AppState.tasaActiva || AppState.tasaUSD_BCV || 0);
     const ptsPorDolar = Number(AppState.premioMes?.puntosPorDolar || 1);
     const inviernoActivo = Boolean(AppState.isWinterMode || AppState.temporadaInviernoActiva || AppState.premioMes?.temporadaActiva === false);
 
+    // 🔥 GESTIÓN DE CARRUSEL SUPERIOR DE OFERTAS DEL DÍA
+    const todasLasOfertas = (AppState.productos || []).filter(p => esOfertaHelper(p) && Number(p.stock || 0) > 0);
+    const hayOfertasParaDestacar = todasLasOfertas.length > 0 && (!clienteBusqueda || clienteBusqueda.trim() === '') && (clienteFiltroCategoria === 'TODAS' || clienteFiltroCategoria === 'OFERTAS');
+    const ofertasWrapper = document.getElementById('cliente-ofertas-carousel-wrapper');
+    const ofertasRail = document.getElementById('cliente-ofertas-carousel-rail');
+    const ofertasCount = document.getElementById('cliente-ofertas-carousel-count');
+
+    if (ofertasWrapper && ofertasRail) {
+        if (hayOfertasParaDestacar) {
+            ofertasWrapper.style.display = 'block';
+            if (ofertasCount) ofertasCount.textContent = `${todasLasOfertas.length} ${todasLasOfertas.length === 1 ? 'oferta hoy' : 'ofertas hoy'}`;
+
+            ofertasRail.innerHTML = todasLasOfertas.map(prod => {
+                const precioReg = Number(prod.precio || 0);
+                const precioOf = getPrecioEfectivo(prod);
+                const tieneRebaja = precioOf < precioReg;
+                const precioVES = tasa > 0 ? (precioOf * tasa) : 0;
+                const imagenSrc = (typeof obtenerImagenProducto === 'function' ? obtenerImagenProducto(prod) : (prod.imagen || ''));
+                const etqOf = getEtiquetaOferta(prod);
+
+                return `
+                    <div class="combo-carousel-item oferta-carousel-item" onclick="agregarAlCarritoCliente('${prod.id}')" title="Toca para agregar al carrito">
+                        <div class="combo-carousel-img-wrap">
+                            <img src="${imagenSrc}" data-original-src="${prod.imagen || ''}" data-prod-nombre="${prod.nombre ? prod.nombre.replace(/"/g, '&quot;') : ''}" data-prod-cat="${(prod.categoria || 'Snacks').replace(/"/g, '&quot;')}" alt="${prod.nombre}" class="combo-carousel-img" onerror="alFallarCargaImagen(this)">
+                            <span class="oferta-carousel-badge"><i class="fas fa-bolt"></i> ${etqOf}</span>
+                        </div>
+                        <div class="combo-carousel-body">
+                            <h5 class="combo-carousel-name">${prod.nombre}</h5>
+                            ${prod.contenido ? `<div style="font-size:0.7rem; color:var(--text-muted); margin-bottom:2px;">${prod.contenido}</div>` : ''}
+                            <div class="combo-carousel-footer">
+                                <div>
+                                    ${tieneRebaja ? `<div class="price-old-strike" style="margin:0; line-height:1.1;">$${precioReg.toFixed(2)}</div>` : ''}
+                                    <div class="combo-carousel-price price-oferta-now">$${precioOf.toFixed(2)}</div>
+                                    <small style="font-size:0.68rem; color:var(--text-muted);">${precioVES > 0 ? 'Bs. ' + precioVES.toFixed(2) : ''}</small>
+                                </div>
+                                <button type="button" class="combo-carousel-btn" style="background:linear-gradient(135deg,#e11d48,#ea580c);" onclick="event.stopPropagation(); agregarAlCarritoCliente('${prod.id}');">
+                                    <i class="fas fa-cart-plus"></i> Pedir
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+        } else {
+            ofertasWrapper.style.display = 'none';
+        }
+    }
+
+    // 🔥 GESTIÓN DE CARRUSEL HORIZONTAL DE COMBOS DESTACADOS (Exclusivo para Combos)
+    const carouselWrapper = document.getElementById('cliente-combos-carousel-wrapper');
+    const carouselRail = document.getElementById('cliente-combos-carousel-rail');
+    const carouselCount = document.getElementById('cliente-combos-carousel-count');
+
     if (carouselWrapper && carouselRail) {
-        if (hayCombosParaDestacar) {
+        if (hayCombosParaDestacar && clienteFiltroCategoria !== 'OFERTAS') {
             carouselWrapper.style.display = 'block';
             if (carouselCount) carouselCount.textContent = `${todosLosCombos.length} combos listos`;
 
             carouselRail.innerHTML = todosLosCombos.map(combo => {
-                const precioUSD = Number(combo.precio || 0);
+                const precioUSD = getPrecioEfectivo(combo);
                 const precioVES = tasa > 0 ? (precioUSD * tasa) : 0;
                 const stock = Number(combo.stock || 0);
                 const agotado = stock <= 0;
@@ -381,7 +433,7 @@ function renderizarCatalogoCliente() {
     let prods = [...(AppState.productos || [])];
 
     // Excluir combos del grid general si ya se muestran en el carrusel superior para evitar duplicidad
-    if (hayCombosParaDestacar) {
+    if (hayCombosParaDestacar && clienteFiltroCategoria !== 'OFERTAS') {
         prods = prods.filter(p => !esComboHelper(p));
     }
 
@@ -402,12 +454,18 @@ function renderizarCatalogoCliente() {
     
     // Para clientes, únicamente productos disponibles en inventario
     prods = prods.filter(p => Number(p.stock || 0) > 0);
-    if (clienteFiltroCategoria && clienteFiltroCategoria !== 'TODAS' && clienteFiltroCategoria !== 'COMBOS') {
+    if (clienteFiltroCategoria === 'OFERTAS') {
+        prods = prods.filter(p => esOfertaHelper(p));
+    } else if (clienteFiltroCategoria && clienteFiltroCategoria !== 'TODAS' && clienteFiltroCategoria !== 'COMBOS') {
         prods = prods.filter(p => (p.categoria || 'General').trim().toUpperCase() === clienteFiltroCategoria.trim().toUpperCase());
     }
 
-    // Ordenamiento por Stock, Puntos y Alfabético
+    // Ordenamiento: Ofertas del Día primero, luego Stock, Puntos y Alfabético
     prods.sort((a, b) => {
+        const ofA = esOfertaHelper(a) ? 1 : 0;
+        const ofB = esOfertaHelper(b) ? 1 : 0;
+        if (ofB !== ofA) return ofB - ofA;
+
         const stockA = Number(a.stock || 0);
         const stockB = Number(b.stock || 0);
         if (stockA > 0 && stockB <= 0) return -1;
@@ -424,7 +482,7 @@ function renderizarCatalogoCliente() {
         container.innerHTML = `
             <div class="empty-state-card" style="grid-column: 1 / -1; text-align:center; padding:40px 20px;">
                 <i class="fas fa-box-open" style="font-size:2.5rem; color:var(--text-muted); margin-bottom:12px;"></i>
-                <h4>No se encontraron productos disponibles</h4>
+                <h4>${clienteFiltroCategoria === 'OFERTAS' ? 'No hay ofertas activas en este momento' : 'No se encontraron productos disponibles'}</h4>
                 <p style="color:var(--text-muted); font-size:0.9rem;">Prueba con otra búsqueda o categoría en el catálogo.</p>
             </div>
         `;
@@ -436,21 +494,19 @@ function renderizarCatalogoCliente() {
     container.innerHTML = prods.map(p => {
         const esCombo = esComboHelper(p);
         // Si el carrusel de combos está activo, los combos jamás deben renderizarse en la cuadrícula inferior
-        if (esCombo && hayCombosParaDestacar) {
+        if (esCombo && hayCombosParaDestacar && clienteFiltroCategoria !== 'OFERTAS') {
             return '';
         }
 
-        const precioUSD = Number(p.precio || 0);
+        const enOf = esOfertaHelper(p);
+        const precioReg = Number(p.precio || 0);
+        const precioUSD = getPrecioEfectivo(p);
+        const tieneRebaja = enOf && precioUSD < precioReg;
+        const etqOf = getEtiquetaOferta(p);
         const precioVES = tasa > 0 ? (precioUSD * tasa) : 0;
         const stock = Number(p.stock || 0);
         const agotado = stock <= 0;
         const imagenSrc = (typeof obtenerImagenProducto === 'function' ? obtenerImagenProducto(p) : (p.imagen || ''));
-
-        const puntosGanados = esCombo && (p.puntosCombo !== undefined || p.points_given !== undefined || p.puntosPromo !== undefined)
-            ? Number(p.puntosCombo ?? p.points_given ?? p.puntosPromo)
-            : (p.puntos !== undefined && Number(p.puntos) > 0 
-                ? Number(p.puntos) 
-                : (precioUSD > 0 ? Math.max(1, Math.floor(precioUSD * ptsPorDolar)) : 0));
 
         const umbralBajo = typeof obtenerUmbralStockBajo === 'function' ? obtenerUmbralStockBajo() : 5;
         const stockBadgeClass = agotado 
@@ -458,24 +514,27 @@ function renderizarCatalogoCliente() {
             : (stock > 0 && stock <= umbralBajo ? 'badge-stock-tag stock-low badge-stock-low' : 'badge-stock-tag stock-normal');
 
         return `
-            <div class="cliente-prod-card pos-row-item ${agotado ? 'card-agotado' : ''} ${esCombo ? 'es-super-combo' : ''}" id="cli-card-${p.id}"
+            <div class="cliente-prod-card pos-row-item ${agotado ? 'card-agotado' : ''} ${esCombo ? 'es-super-combo' : ''} ${enOf ? 'card-en-oferta' : ''}" id="cli-card-${p.id}"
                 onclick="if (!event.target.closest('button') && !${agotado}) agregarAlCarritoCliente('${p.id}');"
                 style="${agotado ? '' : 'cursor: pointer;'}"
                 title="${agotado ? 'Producto agotado' : 'Toca para agregar al carrito'}">
                 <div class="cliente-prod-img-wrapper">
                     <img src="${imagenSrc}" data-original-src="${p.imagen || ''}" data-prod-nombre="${p.nombre ? p.nombre.replace(/"/g, '&quot;') : ''}" data-prod-cat="${(p.categoria || 'Snacks').replace(/"/g, '&quot;')}" alt="${p.nombre}" class="cliente-prod-img" onerror="alFallarCargaImagen(this)">
+                    ${enOf && !agotado ? `<span class="prod-badge-oferta-corner">🔥 ${etqOf}</span>` : ''}
                     ${agotado ? '<span class="badge-agotado-pill">Agotado</span>' : ''}
                 </div>
                 <div class="cliente-prod-body">
                     <div class="cliente-prod-meta">
                         <span class="cliente-prod-code">Cód: ${p.codigo || p.id}</span>
                         <span class="cliente-prod-badge-cat">${esCombo ? '🔥 Combo' : (p.categoria || 'General')}</span>
+                        ${enOf ? `<span class="prod-badge-oferta-inline"><i class="fas fa-bolt"></i> ${etqOf}</span>` : ''}
                         <span class="${stockBadgeClass}" title="Existencia: ${stock} unidades">Stock: ${stock}</span>
                     </div>
                     <h4 class="cliente-prod-title" title="${p.nombre}">${p.nombre}</h4>
                     
                     <div class="cliente-prod-prices">
-                        <span class="price-usd">$${precioUSD.toFixed(2)}</span>
+                        ${tieneRebaja ? `<span class="price-old-strike">$${precioReg.toFixed(2)}</span>` : ''}
+                        <span class="price-usd ${enOf ? 'price-oferta-now' : ''}">$${precioUSD.toFixed(2)}</span>
                         <span class="price-ves">Bs. ${precioVES > 0 ? precioVES.toFixed(2) : '—'}</span>
                     </div>
                 </div>
@@ -525,6 +584,7 @@ function renderizarCategoriasCatalogo() {
 
     const cats = Array.from(catsSet);
     const totalCombos = (AppState.productos || []).filter(p => (typeof esProductoCombo === 'function') ? esProductoCombo(p) : Boolean(Array.isArray(p.items) && p.items.length > 0)).length;
+    const totalOfertas = (AppState.productos || []).filter(p => ((typeof esProductoEnOferta === 'function') ? esProductoEnOferta(p) : Boolean(p && p.enOferta === true)) && Number(p.stock || 0) > 0).length;
 
     let html = `
         <button type="button" class="chip-filter ${clienteFiltroCategoria === 'TODAS' ? 'active' : ''}" onclick="filtrarCatalogoClienteCategoria('TODAS')">
@@ -532,10 +592,19 @@ function renderizarCategoriasCatalogo() {
         </button>
     `;
 
+    if (totalOfertas > 0) {
+        const isOfAct = clienteFiltroCategoria === 'OFERTAS';
+        html += `
+            <button type="button" class="chip-filter ${isOfAct ? 'active' : ''}" onclick="filtrarCatalogoClienteCategoria('OFERTAS')" style="${isOfAct ? 'background: linear-gradient(135deg,#e11d48,#ea580c) !important; border-color:#be123c !important; color:#ffffff !important; font-weight:800;' : 'background: linear-gradient(135deg, rgba(225,29,72,0.12), rgba(234,88,12,0.14)); border-color: rgba(225,29,72,0.45); color: #be123c; font-weight: 800;'}">
+                🔥 Ofertas (${totalOfertas})
+            </button>
+        `;
+    }
+
     if (totalCombos > 0) {
         html += `
             <button type="button" class="chip-filter ${clienteFiltroCategoria === 'COMBOS' ? 'active' : ''}" onclick="filtrarCatalogoClienteCategoria('COMBOS')" style="background: linear-gradient(135deg, rgba(234,88,12,0.18), rgba(245,158,11,0.22)); border-color: rgba(249,115,22,0.45); color: #ea580c; font-weight: 800;">
-                🔥 Combos (${totalCombos})
+                🎁 Combos (${totalCombos})
             </button>
         `;
     }
@@ -623,9 +692,15 @@ function agregarAlCarritoCliente(id) {
 
     const itemEnCarrito = AppState.carrito.find(item => item.productoId === id);
 
+    const precioEfectivo = (typeof obtenerPrecioEfectivoProducto === 'function')
+        ? obtenerPrecioEfectivoProducto(p)
+        : Number(p.precio || 0);
+    const precioReg = Number(p.precio || 0);
+
     if (itemEnCarrito) {
         if (itemEnCarrito.cantidad < Number(p.stock || 0)) {
             itemEnCarrito.cantidad++;
+            itemEnCarrito.precio = precioEfectivo;
             if (!itemEnCarrito.imagen && p.imagen) itemEnCarrito.imagen = p.imagen;
         } else {
             if (typeof showCustomToast === 'function') {
@@ -639,7 +714,9 @@ function agregarAlCarritoCliente(id) {
         AppState.carrito.push({
             productoId: id,
             nombre: p.nombre,
-            precio: Number(p.precio || 0),
+            precio: precioEfectivo,
+            precioRegular: precioReg > precioEfectivo ? precioReg : undefined,
+            enOferta: Boolean(p.enOferta),
             cantidad: 1,
             imagen: p.imagen || ''
         });
@@ -717,9 +794,10 @@ function renderizarCarritoCliente() {
 
                         <!-- Información: Nombre, Precio unitario y Subtotal -->
                         <div class="cliente-cart-item-info">
-                            <div class="cliente-cart-item-name" title="${item.nombre}">${item.nombre}</div>
+                            <div class="cliente-cart-item-name" title="${item.nombre}">${item.nombre}${item.enOferta ? ' <span class="prod-badge-oferta-inline" style="font-size:0.62rem;">🔥 Oferta</span>' : ''}</div>
                             <div class="cliente-cart-item-meta">
-                                <span class="cliente-cart-item-price">$${item.precio.toFixed(2)} c/u</span>
+                                ${Number(item.precioRegular || 0) > Number(item.precio || 0) ? `<span class="price-old-strike">$${Number(item.precioRegular).toFixed(2)}</span>` : ''}
+                                <span class="cliente-cart-item-price ${item.enOferta ? 'price-oferta-now' : ''}">$${item.precio.toFixed(2)} c/u</span>
                                 <span style="color:#cbd5e1;">•</span>
                                 <strong class="cliente-cart-item-subtotal">$${subtotal.toFixed(2)}</strong>
                             </div>

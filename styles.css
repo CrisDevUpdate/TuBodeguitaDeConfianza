@@ -6770,4 +6770,354 @@ body.dark-theme .presentacion-opt-card:hover {
     color: #ffffff;
 }
 
+/* ============================================================================
+   OFERTAS DEL DÍA & DESCUENTOS RÁPIDOS POS
+   ============================================================================ */
+
+.cliente-ofertas-carousel-wrapper {
+    margin-bottom: 14px;
+    padding: 12px;
+    border-radius: 14px;
+    background: linear-gradient(135deg, #fff1f2 0%, #fff7ed 100%);
+    border: 1.5px solid #fecdd3;
+    box-shadow: 0 4px 14px rgba(225, 29, 72, 0.08);
+}
+
+.cliente-ofertas-carousel-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 10px;
+}
+
+.cliente-ofertas-carousel-title {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    font-size: 0.94rem;
+    font-weight: 900;
+    color: #be123c;
+    letter-spacing: -0.01em;
+}
+
+.cliente-ofertas-carousel-tag {
+    font-size: 0.72rem;
+    font-weight: 800;
+    padding: 3px 9px;
+    border-radius: 999px;
+    background: #ffe4e6;
+    color: #be123c;
+    border: 1px solid #fda4af;
+}
+
+.oferta-carousel-item {
+    border: 1.5px solid #fda4af !important;
+    background: #ffffff !important;
+}
+
+.oferta-carousel-badge {
+    position: absolute;
+    top: 6px;
+    left: 6px;
+    background: linear-gradient(135deg, #e11d48, #ea580c);
+    color: #ffffff;
+    font-size: 0.66rem;
+    font-weight: 900;
+    padding: 3px 8px;
+    border-radius: 999px;
+    letter-spacing: 0.02em;
+    box-shadow: 0 2px 6px rgba(225, 29, 72, 0.35);
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+}
+
+.prod-badge-oferta-corner {
+    position: absolute;
+    top: 5px;
+    left: 5px;
+    z-index: 2;
+    background: linear-gradient(135deg, #e11d48, #f97316);
+    color: #ffffff;
+    font-size: 0.65rem;
+    font-weight: 900;
+    padding: 2px 7px;
+    border-radius: 999px;
+    box-shadow: 0 2px 6px rgba(225, 29, 72, 0.3);
+    white-space: nowrap;
+}
+
+.prod-badge-oferta-inline {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    background: #ffe4e6;
+    color: #be123c;
+    border: 1px solid #fda4af;
+    font-size: 0.68rem;
+    font-weight: 800;
+    padding: 1px 6px;
+    border-radius: 6px;
+    white-space: nowrap;
+}
+
+.price-old-strike {
+    font-size: 0.74rem;
+    color: #94a3b8;
+    text-decoration: line-through;
+    font-weight: 600;
+    margin-right: 4px;
+}
+
+.price-oferta-now {
+    color: #e11d48 !important;
+    font-weight: 900 !important;
+}
+
+.card-en-oferta {
+    border-color: #fda4af !important;
+    box-shadow: 0 2px 10px rgba(225, 29, 72, 0.08);
+}
+
+/* POS Descuentos Rápidos */
+.pos-descuento-box {
+    background: #f8fafc;
+    border: 1px dashed #cbd5e1;
+    border-radius: 10px;
+    padding: 8px 10px;
+    margin-bottom: 10px;
+}
+
+.pos-descuento-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    flex-wrap: wrap;
+}
+
+.pos-descuento-label {
+    font-size: 0.76rem;
+    font-weight: 800;
+    color: #334155;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+}
+
+.pos-descuento-presets {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    flex-wrap: wrap;
+}
+
+.pos-desc-chip {
+    border: 1px solid #cbd5e1;
+    background: #ffffff;
+    color: #334155;
+    font-size: 0.72rem;
+    font-weight: 800;
+    padding: 3px 8px;
+    border-radius: 7px;
+    cursor: pointer;
+    transition: all 0.14s ease;
+}
+
+.pos-desc-chip:hover {
+    border-color: #e11d48;
+    color: #be123c;
+    background: #fff1f2;
+}
+
+.pos-desc-chip.active {
+    background: #e11d48;
+    border-color: #e11d48;
+    color: #ffffff;
+}
+
+.pos-descuento-custom-panel {
+    margin-top: 8px;
+    padding-top: 8px;
+    border-top: 1px solid #e2e8f0;
+    display: none;
+    flex-direction: column;
+    gap: 6px;
+}
+
+.pos-descuento-custom-panel.open {
+    display: flex;
+}
+
+.pos-desc-input-row {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+}
+
+.pos-desc-type-toggle {
+    display: inline-flex;
+    border: 1px solid #cbd5e1;
+    border-radius: 7px;
+    overflow: hidden;
+    flex-shrink: 0;
+}
+
+.pos-desc-type-btn {
+    border: none;
+    background: #ffffff;
+    color: #475569;
+    font-size: 0.76rem;
+    font-weight: 800;
+    padding: 5px 9px;
+    cursor: pointer;
+}
+
+.pos-desc-type-btn.active {
+    background: #0f172a;
+    color: #ffffff;
+}
+
+.pos-desc-num-input {
+    width: 82px;
+    padding: 5px 8px;
+    border: 1px solid #cbd5e1;
+    border-radius: 7px;
+    font-size: 0.82rem;
+    font-weight: 800;
+    background: #ffffff;
+    color: #0f172a;
+}
+
+.pos-desc-motivo-input {
+    flex: 1;
+    min-width: 90px;
+    padding: 5px 8px;
+    border: 1px solid #cbd5e1;
+    border-radius: 7px;
+    font-size: 0.76rem;
+    background: #ffffff;
+    color: #0f172a;
+}
+
+.pos-descuento-active-row {
+    display: none;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    margin-top: 6px;
+    padding: 5px 8px;
+    border-radius: 7px;
+    background: #fff1f2;
+    border: 1px solid #fecdd3;
+    color: #be123c;
+    font-size: 0.76rem;
+    font-weight: 800;
+}
+
+.pos-descuento-clear-btn {
+    border: none;
+    background: #ffe4e6;
+    color: #be123c;
+    border-radius: 6px;
+    padding: 2px 7px;
+    font-size: 0.72rem;
+    font-weight: 800;
+    cursor: pointer;
+}
+
+.pos-subtotal-row {
+    display: none;
+    justify-content: space-between;
+    align-items: center;
+    font-size: 0.8rem;
+    color: var(--text-muted, #64748b);
+    margin-bottom: 3px;
+}
+
+.pos-descuento-summary-row {
+    display: none;
+    justify-content: space-between;
+    align-items: center;
+    font-size: 0.82rem;
+    color: #e11d48;
+    font-weight: 800;
+    margin-bottom: 5px;
+}
+
+/* Dark Theme Overrides */
+body.dark-theme .cliente-ofertas-carousel-wrapper,
+.dark-theme .cliente-ofertas-carousel-wrapper,
+[data-theme="dark"] .cliente-ofertas-carousel-wrapper,
+[data-theme="dark_oled"] .cliente-ofertas-carousel-wrapper {
+    background: linear-gradient(135deg, rgba(190, 18, 60, 0.16), rgba(234, 88, 12, 0.12));
+    border-color: rgba(251, 113, 133, 0.35);
+}
+
+body.dark-theme .cliente-ofertas-carousel-title,
+.dark-theme .cliente-ofertas-carousel-title,
+[data-theme="dark"] .cliente-ofertas-carousel-title,
+[data-theme="dark_oled"] .cliente-ofertas-carousel-title {
+    color: #fda4af;
+}
+
+body.dark-theme .cliente-ofertas-carousel-tag,
+.dark-theme .cliente-ofertas-carousel-tag,
+[data-theme="dark"] .cliente-ofertas-carousel-tag,
+[data-theme="dark_oled"] .cliente-ofertas-carousel-tag {
+    background: rgba(225, 29, 72, 0.25);
+    color: #fecdd3;
+    border-color: rgba(251, 113, 133, 0.45);
+}
+
+body.dark-theme .oferta-carousel-item,
+.dark-theme .oferta-carousel-item,
+[data-theme="dark"] .oferta-carousel-item,
+[data-theme="dark_oled"] .oferta-carousel-item {
+    background: var(--bg-card, #1e293b) !important;
+    border-color: rgba(251, 113, 133, 0.45) !important;
+}
+
+body.dark-theme .pos-descuento-box,
+.dark-theme .pos-descuento-box,
+[data-theme="dark"] .pos-descuento-box,
+[data-theme="dark_oled"] .pos-descuento-box {
+    background: rgba(15, 23, 42, 0.55);
+    border-color: rgba(148, 163, 184, 0.28);
+}
+
+body.dark-theme .pos-descuento-label,
+.dark-theme .pos-descuento-label,
+[data-theme="dark"] .pos-descuento-label,
+[data-theme="dark_oled"] .pos-descuento-label {
+    color: #e2e8f0;
+}
+
+body.dark-theme .pos-desc-chip,
+.dark-theme .pos-desc-chip,
+[data-theme="dark"] .pos-desc-chip,
+[data-theme="dark_oled"] .pos-desc-chip {
+    background: #1e293b;
+    color: #e2e8f0;
+    border-color: #334155;
+}
+
+body.dark-theme .pos-desc-num-input,
+body.dark-theme .pos-desc-motivo-input,
+.dark-theme .pos-desc-num-input,
+.dark-theme .pos-desc-motivo-input {
+    background: #0f172a;
+    color: #f8fafc;
+    border-color: #334155;
+}
+
+body.dark-theme .pos-descuento-active-row,
+.dark-theme .pos-descuento-active-row {
+    background: rgba(225, 29, 72, 0.16);
+    border-color: rgba(251, 113, 133, 0.35);
+    color: #fda4af;
+}
+
+
 

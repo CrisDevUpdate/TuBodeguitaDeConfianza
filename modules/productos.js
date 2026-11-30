@@ -343,6 +343,76 @@ function toggleCamposEmpaque(activo) {
 }
 window.toggleCamposEmpaque = toggleCamposEmpaque;
 
+function esProductoEnOferta(p) {
+    return Boolean(p && p.enOferta === true);
+}
+window.esProductoEnOferta = esProductoEnOferta;
+
+function obtenerPrecioEfectivoProducto(p) {
+    if (!p) return 0;
+    const regular = Number(p.precio || 0);
+    const oferta = Number(p.precioOferta || 0);
+    if (p.enOferta === true && oferta > 0 && (regular <= 0 || oferta < regular)) {
+        return Number(oferta.toFixed(2));
+    }
+    return Number(regular.toFixed(2));
+}
+window.obtenerPrecioEfectivoProducto = obtenerPrecioEfectivoProducto;
+
+function obtenerPorcentajeOfertaProducto(p) {
+    if (!p || p.enOferta !== true) return 0;
+    const regular = Number(p.precio || 0);
+    const oferta = Number(p.precioOferta || 0);
+    if (regular > 0 && oferta > 0 && oferta < regular) {
+        return Math.max(1, Math.round(((regular - oferta) / regular) * 100));
+    }
+    return 0;
+}
+window.obtenerPorcentajeOfertaProducto = obtenerPorcentajeOfertaProducto;
+
+function obtenerEtiquetaOfertaProducto(p) {
+    if (!p || p.enOferta !== true) return '';
+    const pct = obtenerPorcentajeOfertaProducto(p);
+    const etq = String(p.etiquetaOferta || '').trim();
+    if (pct > 0 && etq && etq.toLowerCase() !== 'oferta del día') return `${etq} -${pct}%`;
+    if (pct > 0) return `-${pct}% OFF`;
+    return etq || 'Oferta del Día';
+}
+window.obtenerEtiquetaOfertaProducto = obtenerEtiquetaOfertaProducto;
+
+function toggleCamposOferta(activo) {
+    const wrap = document.getElementById('wrapper-campos-oferta');
+    if (wrap) wrap.style.display = activo ? 'block' : 'none';
+    actualizarResumenOfertaFormulario();
+}
+window.toggleCamposOferta = toggleCamposOferta;
+
+function actualizarResumenOfertaFormulario() {
+    const infoEl = document.getElementById('prod-oferta-resumen-info');
+    if (!infoEl) return;
+    const chk = document.getElementById('prod-en-oferta');
+    if (!chk || !chk.checked) {
+        infoEl.textContent = '';
+        return;
+    }
+    const precioReg = parseFloat(document.getElementById('prod-precio')?.value) || 0;
+    const costo = parseFloat(document.getElementById('prod-costo')?.value) || 0;
+    const precioOf = parseFloat(document.getElementById('prod-precio-oferta')?.value) || 0;
+    if (precioOf > 0 && precioReg > 0 && precioOf < precioReg) {
+        const ahorro = precioReg - precioOf;
+        const pct = Math.max(1, Math.round((ahorro / precioReg) * 100));
+        const alertaCosto = costo > 0 && precioOf < costo
+            ? ' · ⚠️ Menor al costo ($' + costo.toFixed(2) + ')'
+            : '';
+        infoEl.innerHTML = `<span style="color:${alertaCosto ? '#dc2626' : '#be123c'}; font-weight:700;">Ahorro para el cliente: -$${ahorro.toFixed(2)} (-${pct}%)${alertaCosto}</span>`;
+    } else if (precioOf > 0 && precioReg > 0 && precioOf >= precioReg) {
+        infoEl.innerHTML = `<span style="color:#d97706; font-weight:700;">El precio de oferta debe ser menor al precio regular ($${precioReg.toFixed(2)}) para mostrar rebaja.</span>`;
+    } else {
+        infoEl.innerHTML = `<span style="color:#64748b;">Si lo dejas vacío, se destacará arriba en <strong>Ofertas del Día</strong> con su precio regular.</span>`;
+    }
+}
+window.actualizarResumenOfertaFormulario = actualizarResumenOfertaFormulario;
+
 function resetearFormularioProducto() {
     ultimoOrigenCalculo = 'costo';
     const form = document.getElementById('form-producto');
@@ -381,6 +451,14 @@ function resetearFormularioProducto() {
     const chkEmpaque = document.getElementById('prod-tiene-empaque');
     if (chkEmpaque) chkEmpaque.checked = false;
     toggleCamposEmpaque(false);
+
+    const chkOferta = document.getElementById('prod-en-oferta');
+    if (chkOferta) chkOferta.checked = false;
+    const inputPrecioOferta = document.getElementById('prod-precio-oferta');
+    if (inputPrecioOferta) inputPrecioOferta.value = '';
+    const inputEtiquetaOferta = document.getElementById('prod-etiqueta-oferta');
+    if (inputEtiquetaOferta) inputEtiquetaOferta.value = '';
+    toggleCamposOferta(false);
 
     const boton = document.getElementById('btn-prod-save');
     if (boton) boton.innerHTML = '<i class="fas fa-save"></i> Guardar Producto';
@@ -467,6 +545,15 @@ async function guardarProducto(e) {
     const empaqueCosto = parseFloat(document.getElementById('prod-empaque-costo')?.value) || 0;
 
     const codigoBarras = (document.getElementById('prod-codigo-barras')?.value || '').trim();
+    const precioRegular = parseFloat(document.getElementById('prod-precio').value) || 0;
+    const enOferta = Boolean(document.getElementById('prod-en-oferta')?.checked);
+    const rawPrecioOferta = parseFloat(document.getElementById('prod-precio-oferta')?.value) || 0;
+    const precioOferta = (enOferta && rawPrecioOferta > 0 && rawPrecioOferta < precioRegular)
+        ? Number(rawPrecioOferta.toFixed(2))
+        : 0;
+    const etiquetaOferta = enOferta
+        ? ((document.getElementById('prod-etiqueta-oferta')?.value || '').trim() || 'Oferta del Día')
+        : '';
 
     // IMPORTANTE: Descripción y Contenido/Medida son campos independientes.
     // Nunca usamos uno para construir o reemplazar el otro.
@@ -477,7 +564,7 @@ async function guardarProducto(e) {
         categoria: categoria,
         costo: parseFloat(document.getElementById('prod-costo').value),
         ganancia: parseFloat(document.getElementById('prod-ganancia').value),
-        precio: parseFloat(document.getElementById('prod-precio').value),
+        precio: precioRegular,
         stock: parseFloat(document.getElementById('prod-stock').value) || 0,
         descripcion,
         contenido,
@@ -498,7 +585,10 @@ async function guardarProducto(e) {
         empaque_precio: empaquePrecio,
         empaquePrecio: empaquePrecio,
         empaque_costo: empaqueCosto,
-        empaqueCosto: empaqueCosto
+        empaqueCosto: empaqueCosto,
+        enOferta: enOferta,
+        precioOferta: precioOferta,
+        etiquetaOferta: etiquetaOferta
     };
 
     let productoGuardado = null;
@@ -647,6 +737,16 @@ function editarProducto(id) {
     const empPrecio = document.getElementById('prod-empaque-precio');
     if (empPrecio) empPrecio.value = p.empaque_precio || p.empaquePrecio || '';
 
+    // Cargar campos de Oferta del Día
+    const enOf = Boolean(p.enOferta);
+    const chkOf = document.getElementById('prod-en-oferta');
+    if (chkOf) chkOf.checked = enOf;
+    const inpOfPrecio = document.getElementById('prod-precio-oferta');
+    if (inpOfPrecio) inpOfPrecio.value = (Number(p.precioOferta || 0) > 0) ? Number(p.precioOferta).toFixed(2) : '';
+    const inpOfEtiqueta = document.getElementById('prod-etiqueta-oferta');
+    if (inpOfEtiqueta) inpOfEtiqueta.value = p.etiquetaOferta || '';
+    toggleCamposOferta(enOf);
+
     document.getElementById('btn-prod-save').innerHTML = '<i class="fas fa-save"></i> Actualizar Producto';
 }
 
@@ -683,6 +783,9 @@ function normalizarDatosProducto(p) {
     p.empaquePrecio = p.empaque_precio;
     p.empaque_costo = Number(p.empaque_costo || p.empaqueCosto || 0);
     p.empaqueCosto = p.empaque_costo;
+    p.enOferta = Boolean(p.enOferta);
+    p.precioOferta = Number(p.precioOferta || 0);
+    p.etiquetaOferta = String(p.etiquetaOferta || '').trim();
     p.stock = Number(p.stock || 0);
 
     return p;
@@ -757,7 +860,7 @@ function alCambiarCantidadStock(e) {
         }
     }
     filtroStockInventario = 'bajo';
-    ['todos', 'bajo', 'agotado'].forEach(st => {
+    ['todos', 'bajo', 'agotado', 'oferta'].forEach(st => {
         const chip = document.getElementById(`chip-stock-${st}`);
         if (chip) {
             if (st === 'bajo') chip.classList.add('active');
@@ -810,7 +913,7 @@ window.limpiarBusquedaInventario = limpiarBusquedaInventario;
 
 function filtrarInventarioStock(estado) {
     filtroStockInventario = estado || 'todos';
-    ['todos', 'bajo', 'agotado'].forEach(st => {
+    ['todos', 'bajo', 'agotado', 'oferta'].forEach(st => {
         const chip = document.getElementById(`chip-stock-${st}`);
         if (chip) {
             if (st === filtroStockInventario) chip.classList.add('active');
@@ -951,6 +1054,14 @@ function renderizarInventario() {
         });
     } else if (filtroStockInventario === 'agotado') {
         prodsFiltrados = prodsFiltrados.filter(p => Number(p.stock || 0) <= 0);
+    } else if (filtroStockInventario === 'oferta') {
+        prodsFiltrados = prodsFiltrados.filter(p => esProductoEnOferta(p));
+    }
+
+    const totalOfertasInv = productos.filter(p => esProductoEnOferta(p)).length;
+    const chipOfertaCount = document.getElementById('chip-stock-oferta-count');
+    if (chipOfertaCount) {
+        chipOfertaCount.textContent = totalOfertasInv > 0 ? ` (${totalOfertasInv})` : '';
     }
 
     const badgeTotal = document.getElementById('inventario-total-items-badge');
@@ -968,6 +1079,8 @@ function renderizarInventario() {
         mensajeVacio = `No hay productos con Stock ${opSign} ${filtroStockCantidad}`;
     } else if (filtroStockInventario === 'agotado') {
         mensajeVacio = 'No hay productos con stock agotado';
+    } else if (filtroStockInventario === 'oferta') {
+        mensajeVacio = 'No tienes productos marcados en Oferta del Día todavía';
     } else if (busquedaInventario) {
         mensajeVacio = `No se encontraron coincidencias para "${busquedaInventario}"`;
     }
@@ -985,7 +1098,12 @@ function renderizarInventario() {
         } else {
             mobileList.innerHTML = prodsFiltrados.map(p => {
                 const stock = Number(p.stock || 0);
-                const precioUSD = Number(p.precio || 0);
+                const precioRegular = Number(p.precio || 0);
+                const precioEfectivo = obtenerPrecioEfectivoProducto(p);
+                const enOf = esProductoEnOferta(p);
+                const tieneRebaja = enOf && precioEfectivo < precioRegular;
+                const etqOf = obtenerEtiquetaOfertaProducto(p);
+                const precioUSD = precioEfectivo;
                 const precioVES = tasaActiva > 0 ? (precioUSD * tasaActiva) : 0;
                 const costoUSD = Number(p.costo || 0);
                 const ganancia = Number(p.ganancia || 0);
@@ -997,11 +1115,11 @@ function renderizarInventario() {
                 const umbralBajo = typeof obtenerUmbralStockBajo === 'function' ? obtenerUmbralStockBajo() : (filtroStockCantidad || 5);
 
                 return `
-                    <div class="inventario-item-card ${esAgotado ? 'card-agotado' : ''}" id="inv-card-${p.id}">
+                    <div class="inventario-item-card ${esAgotado ? 'card-agotado' : ''} ${enOf ? 'card-en-oferta' : ''}" id="inv-card-${p.id}">
                         <div class="inventario-item-img-wrap">
                             <img src="${imagenSrc}" data-original-src="${p.imagen || ''}" data-prod-nombre="${escaparHtmlInventario(p.nombre)}" data-prod-cat="${escaparHtmlInventario(p.categoria || 'Snacks')}" alt="${escaparHtmlInventario(p.nombre)}" class="inventario-item-img" loading="lazy" onerror="alFallarCargaImagen(this)">
                             ${esAgotado ? '<span class="inv-badge-agotado">Agotado</span>' : ''}
-                            ${esCombo ? '<span class="inv-badge-combo"><i class="fas fa-fire"></i></span>' : ''}
+                            ${enOf ? `<span class="prod-badge-oferta-corner">🔥 ${escaparHtmlInventario(etqOf)}</span>` : (esCombo ? '<span class="inv-badge-combo"><i class="fas fa-fire"></i></span>' : '')}
                         </div>
 
                         <div class="inventario-item-body">
@@ -1010,6 +1128,7 @@ function renderizarInventario() {
                                 <span class="inv-cat-badge ${esCombo ? 'is-combo' : ''}">
                                     ${esCombo ? '🔥 Combo' : escaparHtmlInventario(p.categoria || 'General')}
                                 </span>
+                                ${enOf ? `<span class="prod-badge-oferta-inline"><i class="fas fa-bolt"></i> ${escaparHtmlInventario(etqOf)}</span>` : ''}
                                 ${esAgotado 
                                     ? '<span class="inv-stock-pill stock-agotado"><i class="fas fa-circle-xmark"></i> 0 disp.</span>'
                                     : (stock > 0 && stock <= umbralBajo 
@@ -1025,7 +1144,8 @@ function renderizarInventario() {
 
                             <div class="inventario-item-pricing-row">
                                 <div class="inv-prices-block">
-                                    <span class="inv-price-usd" style="${costoUSD > 0 && precioUSD < costoUSD ? 'color:#dc2626; font-weight:800;' : ''}">$${precioUSD.toFixed(2)}</span>
+                                    ${tieneRebaja ? `<span class="price-old-strike">$${precioRegular.toFixed(2)}</span>` : ''}
+                                    <span class="inv-price-usd ${enOf ? 'price-oferta-now' : ''}" style="${!enOf && costoUSD > 0 && precioUSD < costoUSD ? 'color:#dc2626; font-weight:800;' : ''}">$${precioUSD.toFixed(2)}</span>
                                     <span class="inv-price-ves">Bs. ${precioVES > 0 ? precioVES.toFixed(2) : '—'}</span>
                                 </div>
                                 <div class="inv-cost-margin">
@@ -1039,6 +1159,10 @@ function renderizarInventario() {
                         </div>
 
                         <div class="inventario-item-actions">
+                            <button type="button" class="btn-inv-action" onclick="abrirModalOfertaRapidaProducto('${p.id}')" title="${enOf ? 'Editar o quitar Oferta del Día' : 'Poner en Oferta del Día'}" aria-label="Oferta del día" style="${enOf ? 'background:#e11d48; color:#ffffff; border:1px solid #be123c;' : 'background:#fff1f2; color:#be123c; border:1px solid #fecdd3;'}">
+                                <i class="fas fa-fire"></i>
+                                <span>${enOf ? 'En Oferta' : 'Oferta'}</span>
+                            </button>
                             <button type="button" class="btn-inv-action" onclick="abrirModalMovimientosStock('${p.id}')" title="Ver movimientos y desglose de stock" aria-label="Ver movimientos" style="background:#f0f9ff; color:#0284c7; border:1px solid #bae6fd;">
                                 <i class="fas fa-boxes-packing"></i>
                                 <span>Kardex</span>
@@ -1074,9 +1198,14 @@ function renderizarInventario() {
             const umbralBajo = typeof obtenerUmbralStockBajo === 'function' ? obtenerUmbralStockBajo() : (filtroStockCantidad || 5);
             tbody.innerHTML = prodsFiltrados.map(p => {
                 const stock = Number(p.stock || 0);
-                const esPerdida = Number(p.costo || 0) > 0 && Number(p.precio || 0) < Number(p.costo || 0);
+                const precioRegular = Number(p.precio || 0);
+                const precioEfectivo = obtenerPrecioEfectivoProducto(p);
+                const enOf = esProductoEnOferta(p);
+                const tieneRebaja = enOf && precioEfectivo < precioRegular;
+                const etqOf = obtenerEtiquetaOfertaProducto(p);
+                const esPerdida = Number(p.costo || 0) > 0 && precioEfectivo < Number(p.costo || 0);
                 return `
-                <tr style="${esPerdida ? 'background:#fffbfb;' : ''}">
+                <tr style="${esPerdida ? 'background:#fffbfb;' : (enOf ? 'background:rgba(255,241,242,0.45);' : '')}">
                     <td>
                         <div>${p.codigo}</div>
                         ${p.codigoBarras ? `<small style="display:inline-flex; align-items:center; gap:4px; margin-top:2px; color:#0369a1; font-size:0.72rem; font-weight:700; font-family:monospace;"><i class="fas fa-barcode"></i> ${escaparHtmlInventario(p.codigoBarras)}</small>` : ''}
@@ -1088,6 +1217,7 @@ function renderizarInventario() {
                             </div>
                             <div>
                                 <div class="inventory-product-name">${p.nombre}</div>
+                                ${enOf ? `<span class="prod-badge-oferta-inline" style="margin-top:3px;">🔥 ${escaparHtmlInventario(etqOf)}</span>` : ''}
                             </div>
                         </div>
                     </td>
@@ -1101,19 +1231,25 @@ function renderizarInventario() {
                     <td class="num font-weight-bold" title="PU: Precio Unitario">$${p.costo.toFixed(2)}</td>
                     <td class="num">
                         ${esPerdida 
-                            ? `<span class="badge" style="background:#fee2e2; color:#dc2626; font-weight:800; border:1px solid #fca5a5; padding:3px 7px; border-radius:6px;" title="Venta a pérdida: El precio de venta es menor al costo"><i class="fas fa-triangle-exclamation"></i> ${p.ganancia}%</span><br><small style="color:#dc2626; font-size:0.72rem; font-weight:700;">GU: -$${Math.abs(p.precio - p.costo).toFixed(2)}</small>`
-                            : `<span style="color:${p.ganancia > 0 ? '#16a34a' : 'inherit'}; font-weight:600;">+${p.ganancia}%</span><br><small style="color:var(--text-muted, #64748b); font-size:0.75rem; font-weight:600;" title="GU: Ganancia Unitaria ($) = PV - PU">GU: +$${((p.precio || 0) - (p.costo || 0)).toFixed(2)}</small>`
+                            ? `<span class="badge" style="background:#fee2e2; color:#dc2626; font-weight:800; border:1px solid #fca5a5; padding:3px 7px; border-radius:6px;" title="Venta a pérdida: El precio de venta es menor al costo"><i class="fas fa-triangle-exclamation"></i> ${p.ganancia}%</span><br><small style="color:#dc2626; font-size:0.72rem; font-weight:700;">GU: -$${Math.abs(precioEfectivo - p.costo).toFixed(2)}</small>`
+                            : `<span style="color:${p.ganancia > 0 ? '#16a34a' : 'inherit'}; font-weight:600;">+${p.ganancia}%</span><br><small style="color:var(--text-muted, #64748b); font-size:0.75rem; font-weight:600;" title="GU: Ganancia Unitaria ($) = PV - PU">GU: +$${(precioEfectivo - (p.costo || 0)).toFixed(2)}</small>`
                         }
                     </td>
                     <td class="num">
-                        ${esPerdida 
-                            ? `<strong style="color:#dc2626;" title="PV: Precio Venta">$${p.precio.toFixed(2)}</strong><br><span style="color:#dc2626; font-size:0.72rem; font-weight:700;">⚠️ Menor al costo</span>`
-                            : `<strong title="PV: Precio Venta">$${p.precio.toFixed(2)}</strong>`
+                        ${tieneRebaja
+                            ? `<span class="price-old-strike">$${precioRegular.toFixed(2)}</span><br><strong class="price-oferta-now" title="Precio Oferta del Día">$${precioEfectivo.toFixed(2)}</strong>`
+                            : (esPerdida 
+                                ? `<strong style="color:#dc2626;" title="PV: Precio Venta">$${precioEfectivo.toFixed(2)}</strong><br><span style="color:#dc2626; font-size:0.72rem; font-weight:700;">⚠️ Menor al costo</span>`
+                                : `<strong title="PV: Precio Venta">$${precioEfectivo.toFixed(2)}</strong>`
+                            )
                         }
                     </td>
-                    <td class="num">Bs. ${tasaActiva > 0 ? (p.precio * tasaActiva).toFixed(2) : '—'}</td>
+                    <td class="num">Bs. ${tasaActiva > 0 ? (precioEfectivo * tasaActiva).toFixed(2) : '—'}</td>
                     <td class="num font-weight-bold" style="${stock > 0 && stock <= umbralBajo ? 'color:#d97706;' : ''}">${p.stock}</td>
                     <td class="inventory-actions" style="white-space:nowrap;">
+                        <button type="button" class="btn" onclick="abrirModalOfertaRapidaProducto('${p.id}')" style="${enOf ? 'background:#e11d48; border-color:#be123c; color:#ffffff;' : 'background:#fff1f2; border:1px solid #fda4af; color:#be123c;'} font-weight:700; padding:4px 8px; border-radius:6px; font-size:0.78rem; display:inline-flex; align-items:center; gap:4px;" title="${enOf ? 'Editar o quitar Oferta del Día' : 'Marcar como Oferta del Día'}">
+                            <i class="fas fa-fire"></i> ${enOf ? 'En Oferta' : 'Oferta'}
+                        </button>
                         <button type="button" class="btn btn-info" onclick="abrirModalMovimientosStock('${p.id}')" style="background:#0284c7; border-color:#0369a1; color:#ffffff; font-weight:600; padding:4px 8px; border-radius:6px; font-size:0.78rem; display:inline-flex; align-items:center; gap:4px;" title="Ver desglose y movimientos de stock (Kardex)">
                             <i class="fas fa-boxes-packing"></i> Kardex
                         </button>
@@ -1132,6 +1268,184 @@ function renderizarInventario() {
     renderizarHistorialEliminaciones();
     renderizarResumenPerdidasEconomicas();
 }
+
+// ============================================================================
+// MODAL RÁPIDO DE OFERTA DEL DÍA (1 CLIC DESDE INVENTARIO)
+// ============================================================================
+let _ofertaRapidaProdId = null;
+
+function abrirModalOfertaRapidaProducto(prodId) {
+    const p = productos.find(prod => prod.id === prodId);
+    if (!p) return;
+    _ofertaRapidaProdId = prodId;
+
+    let modal = document.getElementById('modal-oferta-rapida-producto');
+    if (!modal) {
+        modal = document.createElement('div');
+        modal.id = 'modal-oferta-rapida-producto';
+        modal.className = 'modal';
+        modal.style.zIndex = '10040';
+        modal.onclick = function (ev) {
+            if (ev.target === modal) cerrarModalOfertaRapidaProducto();
+        };
+        document.body.appendChild(modal);
+    }
+
+    const precioReg = Number(p.precio || 0);
+    const costo = Number(p.costo || 0);
+    const enOf = Boolean(p.enOferta);
+    const precioOfActual = Number(p.precioOferta || 0) > 0 && Number(p.precioOferta) < precioReg
+        ? Number(p.precioOferta).toFixed(2)
+        : '';
+    const etiquetaActual = p.etiquetaOferta || 'Oferta del Día';
+
+    modal.innerHTML = `
+        <div class="modal-content" style="max-width:460px; border-radius:16px; animation: modalPop 0.22s ease-out;">
+            <div style="display:flex; justify-content:space-between; align-items:center; padding-bottom:10px; margin-bottom:12px; border-bottom:1px solid var(--border, #e2e8f0);">
+                <h3 style="margin:0; font-size:1.1rem; display:flex; align-items:center; gap:8px; color:#be123c;">
+                    <i class="fas fa-fire"></i> Oferta del Día
+                </h3>
+                <button type="button" class="btn-icon-tasa" onclick="cerrarModalOfertaRapidaProducto()"><i class="fas fa-times"></i></button>
+            </div>
+
+            <div style="background:var(--bg-main, #f8fafc); border:1px solid var(--border-color, #e2e8f0); border-radius:10px; padding:10px 12px; margin-bottom:12px;">
+                <div style="font-weight:800; font-size:0.95rem; color:var(--text-main);">${escaparHtmlInventario(p.nombre)}</div>
+                <div style="font-size:0.8rem; color:var(--text-muted); margin-top:3px;">
+                    Precio regular: <strong style="color:var(--text-main);">$${precioReg.toFixed(2)}</strong>
+                    ${costo > 0 ? ` · Costo: <strong>$${costo.toFixed(2)}</strong>` : ''}
+                    · Stock: <strong>${p.stock}</strong>
+                </div>
+            </div>
+
+            <div style="margin-bottom:12px;">
+                <label style="display:block; font-size:0.78rem; font-weight:800; color:var(--text-muted); margin-bottom:6px;">Rebaja rápida (opcional):</label>
+                <div style="display:flex; gap:6px; flex-wrap:wrap;">
+                    <button type="button" class="pos-desc-chip" onclick="aplicarDescuentoPorcentajeOfertaRapida(10)">-10%</button>
+                    <button type="button" class="pos-desc-chip" onclick="aplicarDescuentoPorcentajeOfertaRapida(15)">-15%</button>
+                    <button type="button" class="pos-desc-chip" onclick="aplicarDescuentoPorcentajeOfertaRapida(20)">-20%</button>
+                    <button type="button" class="pos-desc-chip" onclick="aplicarDescuentoPorcentajeOfertaRapida(30)">-30%</button>
+                    <button type="button" class="pos-desc-chip" onclick="aplicarDescuentoPorcentajeOfertaRapida(0)">Solo destacar</button>
+                </div>
+            </div>
+
+            <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-bottom:10px;">
+                <div class="form-group" style="margin-bottom:0;">
+                    <label style="font-size:0.8rem; font-weight:700;">Precio Oferta ($ USD)</label>
+                    <input type="number" id="oferta-rapida-precio" step="0.01" min="0" value="${precioOfActual}" placeholder="Ej: ${(precioReg * 0.85).toFixed(2)}" oninput="actualizarPreviewOfertaRapida()">
+                </div>
+                <div class="form-group" style="margin-bottom:0;">
+                    <label style="font-size:0.8rem; font-weight:700;">Etiqueta visible</label>
+                    <input type="text" id="oferta-rapida-etiqueta" maxlength="28" value="${escaparHtmlInventario(etiquetaActual)}" placeholder="Oferta del Día">
+                </div>
+            </div>
+
+            <div style="display:flex; gap:5px; flex-wrap:wrap; margin-bottom:10px;">
+                ${['Oferta del Día', 'Liquidación', 'Promo Flash', 'Últimas unidades'].map(tag => `
+                    <button type="button" class="pos-desc-chip" style="font-size:0.7rem;" onclick="document.getElementById('oferta-rapida-etiqueta').value='${tag}'">${tag}</button>
+                `).join('')}
+            </div>
+
+            <div id="oferta-rapida-preview" style="font-size:0.8rem; padding:8px 10px; border-radius:8px; background:#fff1f2; border:1px solid #fecdd3; color:#be123c; margin-bottom:14px;"></div>
+
+            <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">
+                ${enOf ? `<button type="button" class="btn btn-outline" style="color:#dc2626; border-color:#fca5a5;" onclick="guardarOfertaRapidaProducto(false)"><i class="fas fa-times"></i> Quitar Oferta</button>` : '<span></span>'}
+                <div style="display:flex; gap:8px;">
+                    <button type="button" class="btn btn-outline" onclick="cerrarModalOfertaRapidaProducto()">Cancelar</button>
+                    <button type="button" class="btn" style="background:linear-gradient(135deg,#e11d48,#ea580c); color:#ffffff; border:none; font-weight:800;" onclick="guardarOfertaRapidaProducto(true)">
+                        <i class="fas fa-fire"></i> ${enOf ? 'Actualizar Oferta' : 'Activar Oferta'}
+                    </button>
+                </div>
+            </div>
+        </div>
+    `;
+
+    modal.classList.add('active');
+    actualizarPreviewOfertaRapida();
+}
+window.abrirModalOfertaRapidaProducto = abrirModalOfertaRapidaProducto;
+
+function cerrarModalOfertaRapidaProducto() {
+    const modal = document.getElementById('modal-oferta-rapida-producto');
+    if (modal) modal.classList.remove('active');
+    _ofertaRapidaProdId = null;
+}
+window.cerrarModalOfertaRapidaProducto = cerrarModalOfertaRapidaProducto;
+
+function aplicarDescuentoPorcentajeOfertaRapida(pct) {
+    const p = productos.find(prod => prod.id === _ofertaRapidaProdId);
+    const input = document.getElementById('oferta-rapida-precio');
+    if (!p || !input) return;
+    if (!pct || pct <= 0) {
+        input.value = '';
+    } else {
+        const reg = Number(p.precio || 0);
+        const calc = Math.max(0.01, Number((reg * (1 - pct / 100)).toFixed(2)));
+        input.value = calc.toFixed(2);
+    }
+    actualizarPreviewOfertaRapida();
+}
+window.aplicarDescuentoPorcentajeOfertaRapida = aplicarDescuentoPorcentajeOfertaRapida;
+
+function actualizarPreviewOfertaRapida() {
+    const p = productos.find(prod => prod.id === _ofertaRapidaProdId);
+    const prev = document.getElementById('oferta-rapida-preview');
+    if (!p || !prev) return;
+    const reg = Number(p.precio || 0);
+    const costo = Number(p.costo || 0);
+    const ofVal = parseFloat(document.getElementById('oferta-rapida-precio')?.value) || 0;
+
+    if (ofVal > 0 && reg > 0 && ofVal < reg) {
+        const ahorro = reg - ofVal;
+        const pct = Math.max(1, Math.round((ahorro / reg) * 100));
+        const warn = costo > 0 && ofVal < costo ? `<br><strong style="color:#dc2626;">⚠️ Aviso: este precio es menor al costo ($${costo.toFixed(2)}).</strong>` : '';
+        prev.innerHTML = `🔥 Se mostrará arriba en <strong>Ofertas del Día</strong> a <strong>$${ofVal.toFixed(2)}</strong> <span style="text-decoration:line-through; opacity:0.7;">$${reg.toFixed(2)}</span> (<strong>-${pct}%</strong> · ahorro $${ahorro.toFixed(2)}).${warn}`;
+    } else if (ofVal > 0 && ofVal >= reg) {
+        prev.innerHTML = `⚠️ El precio oferta debe ser menor a $${reg.toFixed(2)} para mostrar descuento, o déjalo vacío para destacarlo a precio regular.`;
+    } else {
+        prev.innerHTML = `🔥 Se destacará arriba en <strong>Ofertas del Día</strong> en el catálogo del cliente al precio actual ($${reg.toFixed(2)}).`;
+    }
+}
+window.actualizarPreviewOfertaRapida = actualizarPreviewOfertaRapida;
+
+async function guardarOfertaRapidaProducto(activar) {
+    const idx = productos.findIndex(prod => prod.id === _ofertaRapidaProdId);
+    if (idx === -1) return;
+    const p = productos[idx];
+    const reg = Number(p.precio || 0);
+
+    if (activar) {
+        const rawOf = parseFloat(document.getElementById('oferta-rapida-precio')?.value) || 0;
+        const etq = (document.getElementById('oferta-rapida-etiqueta')?.value || '').trim() || 'Oferta del Día';
+        p.enOferta = true;
+        p.precioOferta = (rawOf > 0 && rawOf < reg) ? Number(rawOf.toFixed(2)) : 0;
+        p.etiquetaOferta = etq;
+    } else {
+        p.enOferta = false;
+        p.precioOferta = 0;
+        p.etiquetaOferta = '';
+    }
+
+    if (window.InventoryApp?.Firebase?.guardarProducto) {
+        try {
+            await window.InventoryApp.Firebase.guardarProducto(p);
+        } catch (err) {
+            console.warn('[Productos] Error sincronizando oferta en la nube:', err);
+        }
+    }
+    if (window.InventoryApp?.Persistence?.guardar) {
+        window.InventoryApp.Persistence.guardar(true);
+    }
+
+    cerrarModalOfertaRapidaProducto();
+    renderizarInventario();
+    if (typeof renderizarPosProductos === 'function') renderizarPosProductos();
+    if (typeof renderizarCatalogoCliente === 'function') renderizarCatalogoCliente();
+    if (typeof renderizarCategoriasCatalogo === 'function') renderizarCategoriasCatalogo();
+    if (typeof showCustomToast === 'function') {
+        showCustomToast(activar ? `🔥 "${p.nombre}" activado en Ofertas del Día` : `Oferta removida de "${p.nombre}"`, activar ? 'success' : 'info');
+    }
+}
+window.guardarOfertaRapidaProducto = guardarOfertaRapidaProducto;
 
 // Calcula el valor de una baja que representa pérdida económica.
 // Daño, vencimiento y merma/pérdida se contabilizan al costo de compra.

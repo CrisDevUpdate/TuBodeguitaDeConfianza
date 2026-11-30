@@ -1393,6 +1393,9 @@ window.InventoryApp = window.InventoryApp || {};
                     empaquePrecio: Number(p.empaque_precio || p.empaquePrecio || 0),
                     empaque_costo: Number(p.empaque_costo || p.empaqueCosto || 0),
                     empaqueCosto: Number(p.empaque_costo || p.empaqueCosto || 0),
+                    enOferta: Boolean(p.enOferta),
+                    precioOferta: Number(p.precioOferta || 0),
+                    etiquetaOferta: String(p.etiquetaOferta || '').trim(),
                     updatedAt: firebase.firestore.FieldValue.serverTimestamp()
                 }, { merge: true });
             });
@@ -1440,6 +1443,12 @@ window.InventoryApp = window.InventoryApp || {};
                     modalidad: esCredV ? 'CREDITO' : (v.modalidad || 'CONTADO'),
                     referencia: v.referencia || '',
                     metodoDetalle: v.metodoDetalle || '',
+                    subtotalSinDescuento: Number(v.subtotalSinDescuento || v.total || 0),
+                    descuentoUSD: Number(v.descuentoUSD || 0),
+                    descuentoTipo: v.descuentoTipo || '',
+                    descuentoValor: Number(v.descuentoValor || 0),
+                    descuentoPorcentaje: Number(v.descuentoPorcentaje || 0),
+                    descuentoMotivo: v.descuentoMotivo || '',
                     updatedAt: firebase.firestore.FieldValue.serverTimestamp()
                 }, { merge: true });
             });
@@ -2805,6 +2814,9 @@ window.InventoryApp = window.InventoryApp || {};
                     empaquePrecio: Number(producto.empaque_precio || producto.empaquePrecio || 0),
                     empaque_costo: Number(producto.empaque_costo || producto.empaqueCosto || 0),
                     empaqueCosto: Number(producto.empaque_costo || producto.empaqueCosto || 0),
+                    enOferta: Boolean(producto.enOferta),
+                    precioOferta: Number(producto.precioOferta || 0),
+                    etiquetaOferta: String(producto.etiquetaOferta || '').trim(),
                     updatedAt: firebase.firestore.FieldValue.serverTimestamp()
                 }, { merge: true });
 
@@ -2907,6 +2919,12 @@ window.InventoryApp = window.InventoryApp || {};
                     afectaInventario: venta.afectaInventario !== undefined ? Boolean(venta.afectaInventario) : true,
                     origen: venta.origen || '',
                     estado: venta.estado || 'CONFIRMADA',
+                    subtotalSinDescuento: Number(venta.subtotalSinDescuento || venta.total || 0),
+                    descuentoUSD: Number(venta.descuentoUSD || 0),
+                    descuentoTipo: venta.descuentoTipo || '',
+                    descuentoValor: Number(venta.descuentoValor || 0),
+                    descuentoPorcentaje: Number(venta.descuentoPorcentaje || 0),
+                    descuentoMotivo: venta.descuentoMotivo || '',
                     createdAt: firebase.firestore.FieldValue.serverTimestamp()
                 };
                 if (venta.usuarioId) ventaData.usuarioId = String(venta.usuarioId);

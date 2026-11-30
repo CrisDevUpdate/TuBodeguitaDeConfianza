@@ -29,7 +29,7 @@
             'modules/kiosco.js?v=20261122_kiosco_undo'
         ],
         pos: [
-            'modules/pos.js?v=20261126_recibo_v1',
+            'modules/pos.js?v=20261130_ofertas_descuentos',
             'modules/escaner-barras.js?v=20261122_scan_pay_v1'
         ],
         caja: [
@@ -39,7 +39,7 @@
             'modules/historial-ventas.js?v=20261130_perf_v4'
         ],
         inventario: [
-            'modules/productos.js?v=20261126_clean_copy',
+            'modules/productos.js?v=20261130_ofertas_descuentos',
             'modules/movimientos-stock.js?v=20261130_kardex_filtro',
             `modules/reposicion-compras.js?v=${VERSION_LAZY}`
         ],
@@ -61,7 +61,7 @@
             'modules/cierre-diario.js?v=20261126_cierre_v1'
         ],
         reciboDigital: [
-            'modules/recibo-digital.js?v=20261126_recibo_v1'
+            'modules/recibo-digital.js?v=20261130_ofertas_descuentos'
         ],
         notificaciones: [
             'modules/notificaciones.js?v=20260915_v5'

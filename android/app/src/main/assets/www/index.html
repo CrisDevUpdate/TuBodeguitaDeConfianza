@@ -60,7 +60,7 @@
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" media="print" onload="this.media='all'">
     <!-- SheetJS (xlsx.bundle.js) ahora se carga bajo demanda solo al exportar/importar Excel -->
     <!-- CSS crítico de arranque -->
-    <link rel="stylesheet" href="styles.css?v=20261130_facturas_filtro">
+    <link rel="stylesheet" href="styles.css?v=20261130_ofertas_descuentos">
     <link rel="stylesheet" href="styles/fluid-scroll.css?v=20261130_perf_v3">
     <link rel="stylesheet" href="styles/themeEngine.css?v=20260916_v2">
     <link rel="stylesheet" href="styles/customerAccountMobile.css?v=20261130_cuenta_filtro">
@@ -3797,6 +3797,41 @@
 
                 <!-- Resumen y Totales -->
                 <div class="pos-cart-summary-box">
+                    <!-- Descuento Rápido POS Desktop -->
+                    <div class="pos-descuento-box" id="pos-descuento-box-desktop">
+                        <div class="pos-descuento-header">
+                            <span class="pos-descuento-label"><i class="fas fa-tag" style="color:#e11d48;"></i> Descuento:</span>
+                            <div class="pos-descuento-presets">
+                                <button type="button" class="pos-desc-chip" id="pos-desc-preset-5-desktop" onclick="aplicarDescuentoRapidoPOS(5)">5%</button>
+                                <button type="button" class="pos-desc-chip" id="pos-desc-preset-10-desktop" onclick="aplicarDescuentoRapidoPOS(10)">10%</button>
+                                <button type="button" class="pos-desc-chip" id="pos-desc-preset-15-desktop" onclick="aplicarDescuentoRapidoPOS(15)">15%</button>
+                                <button type="button" class="pos-desc-chip" id="pos-desc-preset-otro-desktop" onclick="togglePanelDescuentoCustomPOS()">Otro</button>
+                            </div>
+                        </div>
+                        <div class="pos-descuento-custom-panel" id="pos-desc-custom-panel-desktop">
+                            <div class="pos-desc-input-row">
+                                <div class="pos-desc-type-toggle">
+                                    <button type="button" class="pos-desc-type-btn active" id="pos-desc-type-pct-desktop" onclick="cambiarTipoDescuentoPOS('PORCENTAJE')">%</button>
+                                    <button type="button" class="pos-desc-type-btn" id="pos-desc-type-usd-desktop" onclick="cambiarTipoDescuentoPOS('MONTO')">$</button>
+                                </div>
+                                <input type="number" id="pos-desc-input-desktop" class="pos-desc-num-input" min="0" step="0.01" placeholder="Ej: 10" oninput="actualizarDescuentoCustomPOS('desktop')" inputmode="decimal">
+                                <input type="text" id="pos-desc-motivo-desktop" class="pos-desc-motivo-input" maxlength="32" placeholder="Motivo (opcional)" oninput="actualizarDescuentoCustomPOS('desktop')">
+                            </div>
+                        </div>
+                        <div class="pos-descuento-active-row" id="pos-desc-active-row-desktop">
+                            <span><i class="fas fa-bolt"></i> <span id="pos-desc-active-text-desktop">-$0.00</span></span>
+                            <button type="button" class="pos-descuento-clear-btn" onclick="limpiarDescuentoPOS()" title="Quitar descuento">Quitar ×</button>
+                        </div>
+                    </div>
+
+                    <div class="pos-subtotal-row" id="pos-subtotal-row-desktop">
+                        <span>Subtotal:</span>
+                        <span id="pos-subtotal-val-desktop">$0.00</span>
+                    </div>
+                    <div class="pos-descuento-summary-row" id="pos-descuento-row-desktop">
+                        <span>Descuento:</span>
+                        <span id="pos-descuento-val-desktop">-$0.00</span>
+                    </div>
                     <div class="pos-cart-summary-row pos-total-usd-row">
                         <span>Total Divisa:</span>
                         <strong id="pos-total-usd" class="pos-total-usd-val">$0.00</strong>
@@ -3902,8 +3937,35 @@
 
                 <!-- Resumen y Botón de Pago en Drawer Móvil -->
                 <div class="pos-drawer-footer">
+                    <!-- Descuento Rápido POS Móvil -->
+                    <div class="pos-descuento-box" id="pos-descuento-box-mobile">
+                        <div class="pos-descuento-header">
+                            <span class="pos-descuento-label"><i class="fas fa-tag" style="color:#e11d48;"></i> Descuento:</span>
+                            <div class="pos-descuento-presets">
+                                <button type="button" class="pos-desc-chip" id="pos-desc-preset-5-mobile" onclick="aplicarDescuentoRapidoPOS(5)">5%</button>
+                                <button type="button" class="pos-desc-chip" id="pos-desc-preset-10-mobile" onclick="aplicarDescuentoRapidoPOS(10)">10%</button>
+                                <button type="button" class="pos-desc-chip" id="pos-desc-preset-15-mobile" onclick="aplicarDescuentoRapidoPOS(15)">15%</button>
+                                <button type="button" class="pos-desc-chip" id="pos-desc-preset-otro-mobile" onclick="togglePanelDescuentoCustomPOS()">Otro</button>
+                            </div>
+                        </div>
+                        <div class="pos-descuento-custom-panel" id="pos-desc-custom-panel-mobile">
+                            <div class="pos-desc-input-row">
+                                <div class="pos-desc-type-toggle">
+                                    <button type="button" class="pos-desc-type-btn active" id="pos-desc-type-pct-mobile" onclick="cambiarTipoDescuentoPOS('PORCENTAJE')">%</button>
+                                    <button type="button" class="pos-desc-type-btn" id="pos-desc-type-usd-mobile" onclick="cambiarTipoDescuentoPOS('MONTO')">$</button>
+                                </div>
+                                <input type="number" id="pos-desc-input-mobile" class="pos-desc-num-input" min="0" step="0.01" placeholder="Ej: 10" oninput="actualizarDescuentoCustomPOS('mobile')" inputmode="decimal">
+                                <input type="text" id="pos-desc-motivo-mobile" class="pos-desc-motivo-input" maxlength="32" placeholder="Motivo (opcional)" oninput="actualizarDescuentoCustomPOS('mobile')">
+                            </div>
+                        </div>
+                        <div class="pos-descuento-active-row" id="pos-desc-active-row-mobile">
+                            <span><i class="fas fa-bolt"></i> <span id="pos-desc-active-text-mobile">-$0.00</span></span>
+                            <button type="button" class="pos-descuento-clear-btn" onclick="limpiarDescuentoPOS()" title="Quitar descuento">Quitar ×</button>
+                        </div>
+                    </div>
+
                     <!-- Selector de Condición en Drawer Móvil -->
-                    <div class="pos-drawer-payment-type" style="margin-bottom:12px;">
+                    <div class="pos-drawer-payment-type" style="margin-bottom:10px;">
                         <label class="pos-cart-label" for="pos-tipo-pago-mobile" style="margin-bottom:4px; display:flex; align-items:center; gap:6px;">
                             <i class="fas fa-file-invoice-dollar" style="color:var(--accent-primary, #2563eb);"></i> Condición de Pago:
                         </label>
@@ -3914,6 +3976,14 @@
                     </div>
 
                     <div class="pos-drawer-totals">
+                        <div class="pos-subtotal-row" id="pos-subtotal-row-mobile">
+                            <span>Subtotal:</span>
+                            <span id="pos-subtotal-val-mobile">$0.00</span>
+                        </div>
+                        <div class="pos-descuento-summary-row" id="pos-descuento-row-mobile">
+                            <span>Descuento:</span>
+                            <span id="pos-descuento-val-mobile">-$0.00</span>
+                        </div>
                         <div class="pos-drawer-total-row">
                             <span class="label">Total a Cobrar:</span>
                             <strong class="val-usd" id="pos-drawer-total-usd">$0.00</strong>
@@ -4172,6 +4242,29 @@
                                 </div>
                             </div>
                         </div>
+
+                        <!-- 3. Switch Oferta del Día -->
+                        <div style="border-top:1px solid var(--border-color, #e2e8f0); padding-top:10px; margin-top:10px;">
+                            <label style="display:flex; align-items:center; gap:10px; cursor:pointer; font-weight:700; font-size:0.86rem; color:#be123c;">
+                                <input type="checkbox" id="prod-en-oferta" onchange="toggleCamposOferta(this.checked)" style="width:18px; height:18px; accent-color:#e11d48; cursor:pointer;">
+                                <span>🔥 Destacar en "Ofertas del Día"</span>
+                            </label>
+                            <small style="display:block; margin-left:28px; color:var(--text-muted); font-size:0.75rem;">Aparece primero en el catálogo del cliente y en el POS con precio rebajado opcional.</small>
+
+                            <div id="wrapper-campos-oferta" style="display:none; margin-top:10px; margin-left:28px; background:var(--bg-card); padding:12px; border-radius:8px; border:1px solid #fecdd3;">
+                                <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px;">
+                                    <div class="form-group" style="margin-bottom:0;">
+                                        <label style="font-size:0.8rem; font-weight:700;">Precio Oferta ($ USD) <span style="font-weight:500; color:var(--text-muted);">(opcional)</span></label>
+                                        <input type="number" id="prod-precio-oferta" min="0" step="0.01" placeholder="Ej: 1.50" oninput="actualizarResumenOfertaFormulario()" style="font-size:0.85rem; padding:6px 10px;">
+                                    </div>
+                                    <div class="form-group" style="margin-bottom:0;">
+                                        <label style="font-size:0.8rem; font-weight:700;">Etiqueta Promocional</label>
+                                        <input type="text" id="prod-etiqueta-oferta" maxlength="28" placeholder="Ej: Oferta del Día, Liquidación" style="font-size:0.85rem; padding:6px 10px;">
+                                    </div>
+                                </div>
+                                <div id="prod-oferta-resumen-info" style="margin-top:6px; font-size:0.75rem;"></div>
+                            </div>
+                        </div>
                     </div>
 
                     <div class="product-form-actions">
@@ -4249,6 +4342,7 @@
                         <input type="number" id="inv-stock-cantidad-input" class="inv-stock-input-num" value="5" min="0" max="9999" step="1" inputmode="numeric" oninput="alCambiarCantidadStock(event)" onclick="event.stopPropagation();" onkeydown="if(event.key==='Enter')this.blur();" onfocus="this.select();" title="Escribe la cantidad que buscas">
                     </div>
                     <button type="button" class="inv-chip" id="chip-stock-agotado" onclick="filtrarInventarioStock('agotado')"><i class="fas fa-circle-xmark"></i> Agotados</button>
+                    <button type="button" class="inv-chip" id="chip-stock-oferta" onclick="filtrarInventarioStock('oferta')" style="border-color:rgba(225,29,72,0.4); color:#be123c;"><i class="fas fa-fire"></i> Ofertas<span id="chip-stock-oferta-count"></span></button>
                 </div>
             </div>
 
@@ -6343,6 +6437,19 @@
                     </div>
                 </div>
 
+                <!-- 🔥 Carrusel Superior de Ofertas del Día -->
+                <div id="cliente-ofertas-carousel-wrapper" class="cliente-ofertas-carousel-wrapper" style="display:none;">
+                    <div class="cliente-ofertas-carousel-header">
+                        <span class="cliente-ofertas-carousel-title">
+                            <i class="fas fa-fire"></i> Ofertas del Día
+                        </span>
+                        <span id="cliente-ofertas-carousel-count" class="cliente-ofertas-carousel-tag">
+                            0 ofertas hoy
+                        </span>
+                    </div>
+                    <div id="cliente-ofertas-carousel-rail" class="cliente-combos-carousel-rail"></div>
+                </div>
+
                 <!-- Carrusel Rápido de Combos Destacados en Móvil / Desktop (Reduce scroll drásticamente) -->
                 <div id="cliente-combos-carousel-wrapper" class="cliente-combos-carousel-wrapper" style="display:none;">
                     <div class="cliente-combos-carousel-header">
@@ -8331,15 +8438,15 @@
 <script src="https://www.gstatic.com/firebasejs/10.13.1/firebase-firestore-compat.js"></script>
 
 <!-- Scripts de Arquitectura Núcleo (Carga Inicial Ligera; Módulos Secundarios cargan bajo demanda vía core/module-loader.js) -->
-<script src="core/helpers.js?v=20261124_pedidos_v1"></script>
-<script src="core/module-loader.js?v=20261130_ciclo_auto"></script>
+<script src="core/helpers.js?v=20261130_ofertas_descuentos"></script>
+<script src="core/module-loader.js?v=20261130_ofertas_descuentos"></script>
 <script src="core/image-cache-service.js?v=4.5.0_anti_dup"></script>
 <script src="data/inventario-oficial.js?v=20260923_v1"></script>
 <script src="data/clientes-oficiales.js?v=20260923_v1"></script>
 <script type="module" src="lib/comboFinancialMath.js?v=4.5.0_anti_dup"></script>
 <script src="core/app-state.js?v=20261124_pedidos_v1"></script>
 <script src="core/modal.js?v=4.5.0_anti_dup"></script>
-<script src="core/firebase-service.js?v=20261130_encargos_custom"></script>
+<script src="core/firebase-service.js?v=20261130_ofertas_descuentos"></script>
 <script src="core/persistence.js?v=20261130_perf_v4"></script>
 <script src="core/bcv.js?v=4.5.0_anti_dup"></script>
 <script src="components/ThemeSelector.js?v=4.5.0_anti_dup"></script>
@@ -8347,7 +8454,7 @@
 <script src="components/Catalog.js?v=20261121_cliente_scan"></script>
 <script src="modules/clientes.js?v=20261130_360_filtro"></script>
 <script src="modules/premio-mes.js?v=20261126_clean_copy"></script>
-<script src="modules/cliente-view.js?v=20261130_cuenta_filtro"></script>
+<script src="modules/cliente-view.js?v=20261130_ofertas_descuentos"></script>
 <script src="modules/pedidos-adelantados.js?v=20261130_encargos_custom"></script>
 <script src="modules/usuarios.js?v=20261130_perf_v4"></script>
 <script src="app.js?v=20261130_perf_v2"></script>

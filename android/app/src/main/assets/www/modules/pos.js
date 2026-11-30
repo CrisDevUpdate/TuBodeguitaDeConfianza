@@ -316,6 +316,7 @@ function actualizarChipsCategoriasPOS() {
 
     const categorias = Array.from(categoriasSet).sort();
     const totalCombos = prods.filter(p => (typeof esProductoCombo === 'function') ? esProductoCombo(p) : Boolean(Array.isArray(p.items) && p.items.length > 0)).length;
+    const totalOfertas = prods.filter(p => ((typeof esProductoEnOferta === 'function') ? esProductoEnOferta(p) : Boolean(p && p.enOferta === true)) && Number(p.stock || 0) > 0).length;
     const totalAgotados = prods.filter(p => Number(p.stock || 0) <= 0).length;
     const umbralBajo = typeof obtenerUmbralStockBajo === 'function' ? obtenerUmbralStockBajo() : 5;
     const totalStockBajo = prods.filter(p => {
@@ -342,6 +343,20 @@ function actualizarChipsCategoriasPOS() {
         </button>
     `;
 
+    if (totalOfertas > 0) {
+        const isOfAct = posCategoriaActiva === 'OFERTAS';
+        html += `
+            <button type="button" class="chip-filter ${isOfAct ? 'active' : ''}" 
+                    onclick="seleccionarCategoriaPOS('OFERTAS')" 
+                    style="${isOfAct
+                        ? 'background: linear-gradient(135deg,#e11d48,#ea580c) !important; border-color:#be123c !important; color:#ffffff !important; box-shadow:0 2px 8px rgba(225,29,72,0.35); font-weight:800;'
+                        : 'background: linear-gradient(135deg, rgba(225,29,72,0.12), rgba(234,88,12,0.15)); border-color: rgba(225,29,72,0.45); color: #be123c; font-weight: 800;'}"
+                    title="Ver productos en Oferta del Día">
+                🔥 Ofertas (${totalOfertas})
+            </button>
+        `;
+    }
+
     // Chip dedicado para productos con Stock Bajo (Amarillo)
     const isStockBajoActive = posCategoriaActiva === 'STOCK_BAJO';
     html += `
@@ -360,7 +375,7 @@ function actualizarChipsCategoriasPOS() {
             <button type="button" class="chip-filter ${posCategoriaActiva === 'COMBOS' ? 'active' : ''}" 
                     onclick="seleccionarCategoriaPOS('COMBOS')" 
                     style="background: linear-gradient(135deg, rgba(234,88,12,0.18), rgba(245,158,11,0.22)); border-color: rgba(249,115,22,0.45); color: #ea580c; font-weight: 800;">
-                🔥 Combos (${totalCombos})
+                🎁 Combos (${totalCombos})
             </button>
         `;
     }
@@ -428,7 +443,10 @@ function renderizarPosProductos(filtro = null) {
             if (esAgotado && !posMostrarAgotados) return false;
 
             if (posCategoriaActiva !== 'TODOS') {
-                if (posCategoriaActiva === 'COMBOS') {
+                if (posCategoriaActiva === 'OFERTAS') {
+                    const enOf = (typeof esProductoEnOferta === 'function') ? esProductoEnOferta(p) : Boolean(p && p.enOferta === true);
+                    if (!enOf) return false;
+                } else if (posCategoriaActiva === 'COMBOS') {
                     const esCombo = (typeof esProductoCombo === 'function') ? esProductoCombo(p) : Boolean(Array.isArray(p.items) && p.items.length > 0);
                     if (!esCombo) return false;
                 } else {
@@ -444,6 +462,13 @@ function renderizarPosProductos(filtro = null) {
         const codigoBarras = String(p.codigoBarras || p.barcode || p.ean || "").toLowerCase();
         const cat = (p.categoria || "").toLowerCase();
         return nombre.includes(f) || codigo.includes(f) || (codigoBarras && codigoBarras.includes(f)) || cat.includes(f);
+    });
+
+    // Destacar primero las Ofertas del Día en el catálogo del POS
+    filtrados.sort((a, b) => {
+        const ofA = ((typeof esProductoEnOferta === 'function') ? esProductoEnOferta(a) : Boolean(a && a.enOferta === true)) ? 1 : 0;
+        const ofB = ((typeof esProductoEnOferta === 'function') ? esProductoEnOferta(b) : Boolean(b && b.enOferta === true)) ? 1 : 0;
+        return ofB - ofA;
     });
 
     const countEl = document.getElementById('pos-catalog-count');
@@ -542,7 +567,11 @@ function renderizarPosProductos(filtro = null) {
         } else {
             gridEl.innerHTML = filtrados.map(p => {
                 const stock = Number(p.stock || 0);
-                const precioUSD = Number(p.precio || 0);
+                const precioReg = Number(p.precio || 0);
+                const enOf = (typeof esProductoEnOferta === 'function') ? esProductoEnOferta(p) : Boolean(p && p.enOferta === true);
+                const precioUSD = (typeof obtenerPrecioEfectivoProducto === 'function') ? obtenerPrecioEfectivoProducto(p) : precioReg;
+                const tieneRebaja = enOf && precioUSD < precioReg;
+                const etqOf = (typeof obtenerEtiquetaOfertaProducto === 'function') ? obtenerEtiquetaOfertaProducto(p) : (p.etiquetaOferta || 'Oferta');
                 const precioVES = tasa > 0 ? (precioUSD * tasa) : 0;
                 const esAgotado = stock <= 0;
                 const esCombo = (typeof esProductoCombo === 'function') ? esProductoCombo(p) : Boolean(Array.isArray(p.items) && p.items.length > 0);
@@ -598,22 +627,25 @@ function renderizarPosProductos(filtro = null) {
                 }
 
                 return `
-            <div class="cliente-prod-card pos-row-item ${esAgotado ? 'card-agotado' : ''} ${esCombo ? 'es-super-combo' : ''}" id="pos-card-${p.id}" onclick="if (!event.target.closest('button') && !${esAgotado}) agregarAlCarrito('${p.id}');" style="${esAgotado ? '' : 'cursor: pointer;'}" title="${esAgotado ? 'Producto agotado' : (esPesable ? 'Toca para pesar en balanza' : (tieneEmpaque ? 'Toca para elegir presentación' : 'Toca para agregar al carrito'))}">
+            <div class="cliente-prod-card pos-row-item ${esAgotado ? 'card-agotado' : ''} ${esCombo ? 'es-super-combo' : ''} ${enOf ? 'card-en-oferta' : ''}" id="pos-card-${p.id}" onclick="if (!event.target.closest('button') && !${esAgotado}) agregarAlCarrito('${p.id}');" style="${esAgotado ? '' : 'cursor: pointer;'}" title="${esAgotado ? 'Producto agotado' : (esPesable ? 'Toca para pesar en balanza' : (tieneEmpaque ? 'Toca para elegir presentación' : 'Toca para agregar al carrito'))}">
                 <div class="cliente-prod-img-wrapper">
                     <img src="${imagenSrc}" data-original-src="${p.imagen || ''}" data-prod-nombre="${p.nombre ? p.nombre.replace(/"/g, '&quot;') : ''}" data-prod-cat="${(p.categoria || 'Snacks').replace(/"/g, '&quot;')}" alt="${p.nombre}" class="cliente-prod-img" onerror="alFallarCargaImagen(this)">
+                    ${enOf && !esAgotado ? `<span class="prod-badge-oferta-corner">🔥 ${etqOf}</span>` : ''}
                     ${esAgotado ? '<span class="badge-agotado-pill">Agotado</span>' : ''}
                 </div>
                 <div class="cliente-prod-body">
                     <div class="cliente-prod-meta">
                         <span class="cliente-prod-code">Cód: ${p.codigo || p.id}</span>
                         <span class="cliente-prod-badge-cat">${esCombo ? '🔥 Combo' : (p.categoria || 'General')}</span>
+                        ${enOf ? `<span class="prod-badge-oferta-inline"><i class="fas fa-bolt"></i> ${etqOf}</span>` : ''}
                         ${badgeModalidad}
                         <span class="${stockBadgeClass}" title="Existencia central: ${stock} ${esPesable ? unidadMedida : 'unidades'}">Stock: ${stock} ${esPesable ? unidadMedida : ''}</span>
                     </div>
                     <h4 class="cliente-prod-title" title="${p.nombre}">${p.nombre}</h4>
                     
                     <div class="cliente-prod-prices">
-                        <span class="price-usd">$${precioUSD.toFixed(2)}${esPesable ? `/${unidadMedida}` : ''}</span>
+                        ${tieneRebaja ? `<span class="price-old-strike">$${precioReg.toFixed(2)}</span>` : ''}
+                        <span class="price-usd ${enOf ? 'price-oferta-now' : ''}">$${precioUSD.toFixed(2)}${esPesable ? `/${unidadMedida}` : ''}</span>
                         <span class="price-ves">Bs. ${precioVES > 0 ? precioVES.toFixed(2) : '—'}</span>
                     </div>
                 </div>
@@ -639,7 +671,11 @@ function renderizarPosProductos(filtro = null) {
         } else {
             tbody.innerHTML = filtrados.map(p => {
                 const stock = Number(p.stock || 0);
-                const precioUSD = Number(p.precio || 0);
+                const precioReg = Number(p.precio || 0);
+                const enOf = (typeof esProductoEnOferta === 'function') ? esProductoEnOferta(p) : Boolean(p && p.enOferta === true);
+                const precioUSD = (typeof obtenerPrecioEfectivoProducto === 'function') ? obtenerPrecioEfectivoProducto(p) : precioReg;
+                const tieneRebaja = enOf && precioUSD < precioReg;
+                const etqOf = (typeof obtenerEtiquetaOfertaProducto === 'function') ? obtenerEtiquetaOfertaProducto(p) : (p.etiquetaOferta || 'Oferta');
                 const precioVES = tasa > 0 ? (precioUSD * tasa) : 0;
                 const esAgotado = stock <= 0;
                 const umbralBajo = typeof obtenerUmbralStockBajo === 'function' ? obtenerUmbralStockBajo() : 5;
@@ -691,16 +727,19 @@ function renderizarPosProductos(filtro = null) {
                 }
 
                 return `
-                    <tr>
+                    <tr style="${enOf ? 'background:rgba(255,241,242,0.45);' : ''}">
                         <td class="pos-list-cell-thumb">${miniThumbHTML}</td>
                         <td style="font-weight: 700; font-size: 0.76rem; color: var(--text-muted);">${p.codigo || '—'}</td>
                         <td class="pos-list-cell-details">
                             <div class="pos-list-prod-info">
-                                <strong class="pos-list-name">${p.nombre}</strong>
+                                <strong class="pos-list-name">${p.nombre} ${enOf ? `<span class="prod-badge-oferta-inline">🔥 ${etqOf}</span>` : ''}</strong>
                                 <span class="pos-list-code">${p.categoria || 'Sin categoría'}${esPesable ? ` • ⚖️ Pesable (${unidadMedida})` : (tieneEmpaque ? ` • 📦 Doble Empaque (${nombreEmpaque})` : '')}</span>
                             </div>
                         </td>
-                        <td class="num" style="font-weight: 900; color: var(--accent-primary, #2563eb);">$${precioUSD.toFixed(2)}${esPesable ? `/${unidadMedida}` : ''}</td>
+                        <td class="num" style="font-weight: 900; color: ${enOf ? '#e11d48' : 'var(--accent-primary, #2563eb)'};">
+                            ${tieneRebaja ? `<span class="price-old-strike">$${precioReg.toFixed(2)}</span><br>` : ''}
+                            $${precioUSD.toFixed(2)}${esPesable ? `/${unidadMedida}` : ''}
+                        </td>
                         <td class="num" style="font-size: 0.8rem; color: var(--text-muted);">Bs. ${tasa > 0 ? precioVES.toFixed(2) : '—'}</td>
                         <td class="num"><span class="pos-badge-stock ${stockClase}" style="position:static;">${stockTexto}</span></td>
                         <td class="pos-list-cell-action" style="text-align: center;">
@@ -753,7 +792,7 @@ function abrirCalculadoraBalanzaPOS(productoId) {
     if (!modal) return;
 
     const tasa = Number(AppState.tasaActiva || AppState.tasaUSD_BCV || 0);
-    const precioKg = Number(p.precio || 0);
+    const precioKg = (typeof obtenerPrecioEfectivoProducto === 'function') ? obtenerPrecioEfectivoProducto(p) : Number(p.precio || 0);
     const stock = Number(p.stock || 0);
     const unidad = p.unidad_medida || p.unidadMedida || 'kg';
 
@@ -875,7 +914,7 @@ function aplicarPresetPeso(kg) {
 function alCambiarMontoDineroUSD(valor) {
     if (!balanzaProductoActual) return;
     const montoUSD = Math.max(0, parseFloat(valor) || 0);
-    const precioKg = Number(balanzaProductoActual.precio || 0);
+    const precioKg = (typeof obtenerPrecioEfectivoProducto === 'function') ? obtenerPrecioEfectivoProducto(balanzaProductoActual) : Number(balanzaProductoActual.precio || 0);
     const tasa = Number(AppState.tasaActiva || AppState.tasaUSD_BCV || 0);
 
     const inputVES = document.getElementById('balanza-input-monto-ves');
@@ -903,7 +942,7 @@ function alCambiarMontoDineroVES(valor) {
         inputUSD.value = montoUSD.toFixed(2);
     }
 
-    const precioKg = Number(balanzaProductoActual.precio || 0);
+    const precioKg = (typeof obtenerPrecioEfectivoProducto === 'function') ? obtenerPrecioEfectivoProducto(balanzaProductoActual) : Number(balanzaProductoActual.precio || 0);
     const kg = precioKg > 0 ? (montoUSD / precioKg) : 0;
     const inputKg = document.getElementById('balanza-input-kg');
     const inputG = document.getElementById('balanza-input-g');
@@ -915,7 +954,7 @@ function alCambiarMontoDineroVES(valor) {
 
 function actualizarDisplaysBalanza(kg) {
     if (!balanzaProductoActual) return;
-    const precioKg = Number(balanzaProductoActual.precio || 0);
+    const precioKg = (typeof obtenerPrecioEfectivoProducto === 'function') ? obtenerPrecioEfectivoProducto(balanzaProductoActual) : Number(balanzaProductoActual.precio || 0);
     const tasa = Number(AppState.tasaActiva || AppState.tasaUSD_BCV || 0);
     const totalUSD = kg * precioKg;
     const totalVES = tasa > 0 ? (totalUSD * tasa) : 0;
@@ -1043,9 +1082,13 @@ function agregarAlCarritoConPresentacion(id, tipoPresentacion = 'unidad', cantid
     const stockActual = Number(p.stock || 0);
     const esEmpaque = tipoPresentacion === 'empaque';
     const factorStock = esEmpaque ? Number(p.empaque_contenido || p.empaqueContenido || 1) : 1;
-    const precio = esEmpaque 
-        ? Number(p.empaque_precio || p.empaquePrecio || (Number(p.precio || 0) * factorStock))
+    const precioUnitarioEfectivo = (typeof obtenerPrecioEfectivoProducto === 'function')
+        ? obtenerPrecioEfectivoProducto(p)
         : Number(p.precio || 0);
+    const precioUnitarioRegular = Number(p.precio || 0);
+    const precio = esEmpaque 
+        ? Number(p.empaque_precio || p.empaquePrecio || (precioUnitarioEfectivo * factorStock))
+        : precioUnitarioEfectivo;
     const nombrePres = esEmpaque ? (p.empaque_nombre || p.empaqueNombre || 'Fardo') : 'Unidad';
     const esPesable = Boolean(p.es_pesable || p.esPesable);
     const unidadMedida = p.unidad_medida || p.unidadMedida || 'und';
@@ -1077,6 +1120,8 @@ function agregarAlCarritoConPresentacion(id, tipoPresentacion = 'unidad', cantid
             nombre: esEmpaque ? `${p.nombre} (${nombrePres})` : p.nombre,
             nombreBase: p.nombre,
             precio: precio,
+            precioRegular: (!esEmpaque && precioUnitarioRegular > precioUnitarioEfectivo) ? precioUnitarioRegular : undefined,
+            enOferta: Boolean(!esEmpaque && p.enOferta),
             cantidad: Number(Number(cantidadDeseada).toFixed(3)),
             imagen: p.imagen || '',
             codigo: p.codigo || '',
@@ -1200,6 +1245,162 @@ function establecerCantidadCarrito(idx, valor) {
     animarBarraCarritoMobile();
 }
 
+// ============================================================================
+// DESCUENTOS RÁPIDOS EN EL POS (PORCENTAJE O MONTO FIJO USD)
+// ============================================================================
+let posDescuento = { tipo: 'PORCENTAJE', valor: 0, motivo: '' };
+let posDescuentoPanelAbierto = false;
+
+function calcularTotalesCarritoPOS() {
+    let subtotalUSD = 0;
+    let totalItemsCount = 0;
+    (carrito || []).forEach(item => {
+        subtotalUSD += Number(item.cantidad || 0) * Number(item.precio || 0);
+        totalItemsCount += (item.esPesable ? 1 : Math.ceil(Number(item.cantidad || 0)));
+    });
+    subtotalUSD = Number(subtotalUSD.toFixed(2));
+
+    let descuentoUSD = 0;
+    const rawVal = Math.max(0, Number(posDescuento.valor || 0));
+    if (subtotalUSD > 0 && rawVal > 0) {
+        if (posDescuento.tipo === 'MONTO') {
+            descuentoUSD = Math.min(subtotalUSD, rawVal);
+        } else {
+            const pct = Math.min(100, rawVal);
+            descuentoUSD = subtotalUSD * (pct / 100);
+        }
+    }
+    descuentoUSD = Number(descuentoUSD.toFixed(2));
+    const totalUSD = Math.max(0, Number((subtotalUSD - descuentoUSD).toFixed(2)));
+    const porcentajeEfectivo = subtotalUSD > 0 && descuentoUSD > 0
+        ? Number(((descuentoUSD / subtotalUSD) * 100).toFixed(1))
+        : 0;
+    const tasa = Number(AppState.tasaActiva || AppState.tasaUSD_BCV || tasaActiva || 0);
+    const totalVES = tasa > 0 ? Number((totalUSD * tasa).toFixed(2)) : 0;
+
+    return {
+        subtotalUSD,
+        descuentoUSD,
+        totalUSD,
+        totalVES,
+        tasa,
+        totalItemsCount,
+        porcentajeEfectivo,
+        tipo: posDescuento.tipo,
+        valor: rawVal,
+        motivo: String(posDescuento.motivo || '').trim()
+    };
+}
+
+function sincronizarUIPosDescuento(totales) {
+    const t = totales || calcularTotalesCarritoPOS();
+    const tieneDesc = t.descuentoUSD > 0.004;
+
+    ['desktop', 'mobile'].forEach(scope => {
+        const panel = document.getElementById(`pos-desc-custom-panel-${scope}`);
+        if (panel) panel.classList.toggle('open', posDescuentoPanelAbierto);
+
+        const activeRow = document.getElementById(`pos-desc-active-row-${scope}`);
+        const activeTxt = document.getElementById(`pos-desc-active-text-${scope}`);
+        if (activeRow) activeRow.style.display = tieneDesc ? 'flex' : 'none';
+        if (activeTxt && tieneDesc) {
+            const pctStr = t.porcentajeEfectivo > 0 ? ` (${t.porcentajeEfectivo}%)` : '';
+            const motStr = t.motivo ? ` · ${t.motivo}` : '';
+            activeTxt.textContent = `-$${t.descuentoUSD.toFixed(2)}${pctStr}${motStr}`;
+        }
+
+        // Resaltar presets activos
+        [5, 10, 15].forEach(pct => {
+            const btn = document.getElementById(`pos-desc-preset-${pct}-${scope}`);
+            if (btn) {
+                const isAct = t.tipo === 'PORCENTAJE' && Number(t.valor) === pct && tieneDesc;
+                btn.classList.toggle('active', isAct);
+            }
+        });
+        const btnOtro = document.getElementById(`pos-desc-preset-otro-${scope}`);
+        if (btnOtro) {
+            const isCustomAct = posDescuentoPanelAbierto || (tieneDesc && !(t.tipo === 'PORCENTAJE' && [5, 10, 15].includes(Number(t.valor))));
+            btnOtro.classList.toggle('active', isCustomAct);
+        }
+
+        // Toggle % / $
+        const btnPct = document.getElementById(`pos-desc-type-pct-${scope}`);
+        const btnUsd = document.getElementById(`pos-desc-type-usd-${scope}`);
+        if (btnPct) btnPct.classList.toggle('active', posDescuento.tipo !== 'MONTO');
+        if (btnUsd) btnUsd.classList.toggle('active', posDescuento.tipo === 'MONTO');
+
+        const inpVal = document.getElementById(`pos-desc-input-${scope}`);
+        if (inpVal && document.activeElement !== inpVal) {
+            inpVal.value = posDescuento.valor > 0 ? String(posDescuento.valor) : '';
+            inpVal.placeholder = posDescuento.tipo === 'MONTO' ? 'Ej: 2.50' : 'Ej: 10';
+        }
+        const inpMot = document.getElementById(`pos-desc-motivo-${scope}`);
+        if (inpMot && document.activeElement !== inpMot) {
+            inpMot.value = posDescuento.motivo || '';
+        }
+
+        const subRow = document.getElementById(`pos-subtotal-row-${scope}`);
+        const subVal = document.getElementById(`pos-subtotal-val-${scope}`);
+        const descRow = document.getElementById(`pos-descuento-row-${scope}`);
+        const descVal = document.getElementById(`pos-descuento-val-${scope}`);
+        if (subRow) subRow.style.display = tieneDesc ? 'flex' : 'none';
+        if (subVal) subVal.textContent = `$${t.subtotalUSD.toFixed(2)}`;
+        if (descRow) descRow.style.display = tieneDesc ? 'flex' : 'none';
+        if (descVal) descVal.textContent = `-$${t.descuentoUSD.toFixed(2)}${t.porcentajeEfectivo > 0 ? ` (${t.porcentajeEfectivo}%)` : ''}`;
+    });
+}
+
+function aplicarDescuentoRapidoPOS(porcentaje) {
+    const pct = Math.max(0, Math.min(100, Number(porcentaje || 0)));
+    if (posDescuento.tipo === 'PORCENTAJE' && Number(posDescuento.valor) === pct && pct > 0) {
+        // Tocar de nuevo el mismo chip lo desactiva
+        limpiarDescuentoPOS();
+        return;
+    }
+    posDescuento = { tipo: 'PORCENTAJE', valor: pct, motivo: posDescuento.motivo || '' };
+    posDescuentoPanelAbierto = false;
+    renderizarCarrito();
+}
+window.aplicarDescuentoRapidoPOS = aplicarDescuentoRapidoPOS;
+
+function togglePanelDescuentoCustomPOS() {
+    posDescuentoPanelAbierto = !posDescuentoPanelAbierto;
+    sincronizarUIPosDescuento();
+}
+window.togglePanelDescuentoCustomPOS = togglePanelDescuentoCustomPOS;
+
+function cambiarTipoDescuentoPOS(tipo) {
+    posDescuento.tipo = (tipo === 'MONTO') ? 'MONTO' : 'PORCENTAJE';
+    if (posDescuento.tipo === 'PORCENTAJE' && posDescuento.valor > 100) {
+        posDescuento.valor = 100;
+    }
+    renderizarCarrito();
+}
+window.cambiarTipoDescuentoPOS = cambiarTipoDescuentoPOS;
+
+function actualizarDescuentoCustomPOS(scope) {
+    const inpVal = document.getElementById(`pos-desc-input-${scope}`);
+    const inpMot = document.getElementById(`pos-desc-motivo-${scope}`);
+    let val = parseFloat(inpVal ? inpVal.value : '0');
+    if (isNaN(val) || val < 0) val = 0;
+    if (posDescuento.tipo === 'PORCENTAJE' && val > 100) val = 100;
+    posDescuento.valor = val;
+    if (inpMot) posDescuento.motivo = inpMot.value.trim();
+    renderizarCarrito();
+}
+window.actualizarDescuentoCustomPOS = actualizarDescuentoCustomPOS;
+
+function limpiarDescuentoPOS(silencioso = false) {
+    posDescuento = { tipo: 'PORCENTAJE', valor: 0, motivo: '' };
+    posDescuentoPanelAbierto = false;
+    if (!silencioso) {
+        renderizarCarrito();
+    } else {
+        sincronizarUIPosDescuento();
+    }
+}
+window.limpiarDescuentoPOS = limpiarDescuentoPOS;
+
 function vaciarCarritoPOS() {
     if (!carrito || carrito.length === 0) {
         if (typeof showCustomToast === 'function') {
@@ -1209,6 +1410,7 @@ function vaciarCarritoPOS() {
     }
 
     carrito = [];
+    limpiarDescuentoPOS(true);
     if (window.InventoryApp?.PedidosAdelantados?.limpiarPedidoActivoEnPOS) {
         window.InventoryApp.PedidosAdelantados.limpiarPedidoActivoEnPOS();
     }
@@ -1232,17 +1434,14 @@ function renderizarCarrito() {
     const drawerList = document.getElementById('pos-drawer-items-list');
     const emptyState = document.getElementById('pos-cart-empty-state');
     const cartTable = document.getElementById('pos-cart-table');
-    const tasa = Number(AppState.tasaActiva || AppState.tasaUSD_BCV || tasaActiva || 0);
 
-    let totalUSD = 0;
-    let totalItemsCount = 0;
+    if (!carrito || carrito.length === 0) {
+        posDescuento = { tipo: 'PORCENTAJE', valor: 0, motivo: '' };
+        posDescuentoPanelAbierto = false;
+    }
 
-    carrito.forEach(item => {
-        totalUSD += Number(item.cantidad || 0) * Number(item.precio || 0);
-        totalItemsCount += (item.esPesable ? 1 : Math.ceil(Number(item.cantidad || 0)));
-    });
-
-    const totalVES = tasa > 0 ? (totalUSD * tasa) : 0;
+    const totales = calcularTotalesCarritoPOS();
+    const { totalUSD, totalVES, tasa, totalItemsCount } = totales;
 
     // 1. Actualizar Resumen en Textos Compartidos
     const elUsd = document.getElementById('pos-total-usd');
@@ -1271,6 +1470,8 @@ function renderizarCarrito() {
     const drawerVes = document.getElementById('pos-drawer-total-ves');
     if (drawerUsd) drawerUsd.textContent = `$${totalUSD.toFixed(2)}`;
     if (drawerVes) drawerVes.textContent = `Bs. ${tasa > 0 ? totalVES.toFixed(2) : '—'}`;
+
+    sincronizarUIPosDescuento(totales);
 
     // Mostrar / Ocultar empty state en desktop
     if (emptyState) {
@@ -1628,9 +1829,10 @@ function abrirModalConfirmacionCreditoPOS(clienteObj) {
         document.body.appendChild(modal);
     }
 
-    const totalUSD = carrito.reduce((sum, i) => sum + (i.cantidad * i.precio), 0);
-    const tasa = Number(AppState.tasaActiva || AppState.tasaUSD_BCV || 0);
-    const totalVES = tasa > 0 ? (totalUSD * tasa) : 0;
+    const totalesPOS = calcularTotalesCarritoPOS();
+    const totalUSD = totalesPOS.totalUSD;
+    const tasa = totalesPOS.tasa;
+    const totalVES = totalesPOS.totalVES;
     const totalArticulos = carrito.reduce((s, i) => s + i.cantidad, 0);
 
     let deudaActual = 0;
@@ -1662,6 +1864,15 @@ function abrirModalConfirmacionCreditoPOS(clienteObj) {
                     <span style="color:var(--text-muted, #64748b); font-size:0.88rem;">Artículos en Carrito:</span>
                     <strong>${totalArticulos} unidades</strong>
                 </div>
+                ${totalesPOS.descuentoUSD > 0.004 ? `
+                <div style="display:flex; justify-content:space-between; margin-bottom:4px; border-top:1px dashed #cbd5e1; padding-top:8px; font-size:0.84rem; color:var(--text-muted, #64748b);">
+                    <span>Subtotal:</span>
+                    <span>$${totalesPOS.subtotalUSD.toFixed(2)}</span>
+                </div>
+                <div style="display:flex; justify-content:space-between; margin-bottom:8px; font-size:0.86rem; color:#e11d48; font-weight:800;">
+                    <span>🏷️ Descuento${totalesPOS.porcentajeEfectivo > 0 ? ` (${totalesPOS.porcentajeEfectivo}%)` : ''}${totalesPOS.motivo ? ` · ${totalesPOS.motivo}` : ''}:</span>
+                    <span>-$${totalesPOS.descuentoUSD.toFixed(2)}</span>
+                </div>` : ''}
                 <div style="display:flex; justify-content:space-between; margin-bottom:8px; border-top:1px dashed #cbd5e1; padding-top:8px;">
                     <span style="color:var(--text-muted, #64748b); font-size:0.88rem;">Monto a Fiar (USD):</span>
                     <strong style="color:var(--accent-primary, #2563eb); font-size:1.25rem;">$${totalUSD.toFixed(2)}</strong>
@@ -1760,9 +1971,10 @@ async function ejecutarVentaCreditoDirecta(clienteIdParam) {
     const listaClientes = Array.isArray(clientes) ? clientes : (AppState.clientes || []);
     const clienteObj = listaClientes.find(c => c.id === clienteId) || { id: clienteId, nombre: 'Cliente de Mostrador' };
 
-    const total = carrito.reduce((sum, i) => sum + (i.cantidad * i.precio), 0);
-    const tasa = Number(AppState.tasaActiva || AppState.tasaUSD_BCV || 0);
-    const totalVES = tasa > 0 ? (total * tasa) : 0;
+    const totalesPOS = calcularTotalesCarritoPOS();
+    const total = totalesPOS.totalUSD;
+    const tasa = totalesPOS.tasa;
+    const totalVES = totalesPOS.totalVES;
 
     const btnConfirmar = document.getElementById('btn-ejecutar-credito-pos');
     if (btnConfirmar) {
@@ -1816,6 +2028,12 @@ async function ejecutarVentaCreditoDirecta(clienteIdParam) {
         vendedorNombre: vendedor.nombre || '',
         fecha: (typeof fechaHoraActual === 'function') ? fechaHoraActual() : ((typeof obtenerFechaHoraLocal === 'function') ? obtenerFechaHoraLocal() : new Date().toLocaleDateString('en-CA') + ' ' + new Date().toTimeString().slice(0, 5)),
         items: itemsVendidos,
+        subtotalSinDescuento: totalesPOS.subtotalUSD,
+        descuentoUSD: totalesPOS.descuentoUSD,
+        descuentoTipo: totalesPOS.descuentoUSD > 0 ? totalesPOS.tipo : '',
+        descuentoValor: totalesPOS.descuentoUSD > 0 ? totalesPOS.valor : 0,
+        descuentoPorcentaje: totalesPOS.porcentajeEfectivo,
+        descuentoMotivo: totalesPOS.descuentoUSD > 0 ? totalesPOS.motivo : '',
         total: total,
         tipo: 'Crédito',
         metodoDetalle: 'Crédito (Fiado)',
@@ -1883,6 +2101,7 @@ async function ejecutarVentaCreditoDirecta(clienteIdParam) {
     } catch {}
 
     carrito = [];
+    limpiarDescuentoPOS(true);
     if (window.InventoryApp?.PedidosAdelantados?.completarPedidoActivoPorVenta) {
         try {
             await window.InventoryApp.PedidosAdelantados.completarPedidoActivoPorVenta(nuevaVenta.id, pedidoAdelantadoActivoId);
@@ -1949,9 +2168,10 @@ function abrirModalCheckoutPOS() {
     const listaClientes = Array.isArray(clientes) ? clientes : (AppState.clientes || []);
     const clienteObj = listaClientes.find(c => c.id === clienteId) || { id: clienteId, nombre: 'Cliente de Mostrador' };
 
-    const totalUSD = carrito.reduce((sum, i) => sum + (i.cantidad * i.precio), 0);
-    const tasa = Number(AppState.tasaActiva || AppState.tasaUSD_BCV || 0);
-    const totalVES = tasa > 0 ? (totalUSD * tasa) : 0;
+    const totalesPOS = calcularTotalesCarritoPOS();
+    const totalUSD = totalesPOS.totalUSD;
+    const tasa = totalesPOS.tasa;
+    const totalVES = totalesPOS.totalVES;
     const ptsPorDolar = Number(AppState.premioMes?.puntosPorDolar || 1);
     const temporadaActiva = AppState.premioMes?.temporadaActiva !== false;
     const ptsEstimados = temporadaActiva ? Math.floor(totalUSD * ptsPorDolar) : 0;
@@ -1975,6 +2195,15 @@ function abrirModalCheckoutPOS() {
                     <span style="color:var(--text-muted, #64748b); font-size:0.88rem;">Total Artículos:</span>
                     <strong>${carrito.reduce((s, i) => s + i.cantidad, 0)} unidades</strong>
                 </div>
+                ${totalesPOS.descuentoUSD > 0.004 ? `
+                <div style="display:flex; justify-content:space-between; margin-bottom:4px; border-top:1px dashed #cbd5e1; padding-top:6px; font-size:0.84rem; color:var(--text-muted, #64748b);">
+                    <span>Subtotal:</span>
+                    <span>$${totalesPOS.subtotalUSD.toFixed(2)}</span>
+                </div>
+                <div style="display:flex; justify-content:space-between; margin-bottom:6px; font-size:0.86rem; color:#e11d48; font-weight:800;">
+                    <span>🏷️ Descuento${totalesPOS.porcentajeEfectivo > 0 ? ` (${totalesPOS.porcentajeEfectivo}%)` : ''}${totalesPOS.motivo ? ` · ${totalesPOS.motivo}` : ''}:</span>
+                    <span>-$${totalesPOS.descuentoUSD.toFixed(2)}</span>
+                </div>` : ''}
                 <div style="display:flex; justify-content:space-between; margin-bottom:6px;">
                     <span style="color:var(--text-muted, #64748b); font-size:0.88rem;">Total a Cobrar (USD):</span>
                     <strong style="color:var(--primary-accent, #2563eb); font-size:1.2rem;">$${totalUSD.toFixed(2)}</strong>
@@ -2078,11 +2307,12 @@ async function ejecutarFinalizacionCheckoutPOS() {
         return;
     }
 
-    const total = carrito.reduce((sum, i) => sum + (i.cantidad * i.precio), 0);
+    const totalesPOS = calcularTotalesCarritoPOS();
+    const total = totalesPOS.totalUSD;
     const listaClientes = Array.isArray(clientes) ? clientes : (AppState.clientes || []);
     const clienteObj = listaClientes.find(c => c.id === clienteId) || { id: clienteId, nombre: 'Cliente de Mostrador' };
-    const tasa = Number(AppState.tasaActiva || AppState.tasaUSD_BCV || 0);
-    const totalVES = tasa > 0 ? (total * tasa) : 0;
+    const tasa = totalesPOS.tasa;
+    const totalVES = totalesPOS.totalVES;
 
     // Prevalidación de stock atómica considerando factores de empaque y decimales
     const stockRequeridoContado = {};
@@ -2130,6 +2360,12 @@ async function ejecutarFinalizacionCheckoutPOS() {
         vendedorNombre: vendedor.nombre || '',
         fecha: (typeof fechaHoraActual === 'function') ? fechaHoraActual() : ((typeof obtenerFechaHoraLocal === 'function') ? obtenerFechaHoraLocal() : new Date().toLocaleDateString('en-CA') + ' ' + new Date().toTimeString().slice(0, 5)),
         items: itemsVendidos,
+        subtotalSinDescuento: totalesPOS.subtotalUSD,
+        descuentoUSD: totalesPOS.descuentoUSD,
+        descuentoTipo: totalesPOS.descuentoUSD > 0 ? totalesPOS.tipo : '',
+        descuentoValor: totalesPOS.descuentoUSD > 0 ? totalesPOS.valor : 0,
+        descuentoPorcentaje: totalesPOS.porcentajeEfectivo,
+        descuentoMotivo: totalesPOS.descuentoUSD > 0 ? totalesPOS.motivo : '',
         total: total,
         tipo: metodoPago === 'Crédito' ? 'Crédito' : 'Contado',
         metodoDetalle: metodoPago,
@@ -2236,6 +2472,7 @@ async function ejecutarFinalizacionCheckoutPOS() {
     } catch {}
 
     carrito = [];
+    limpiarDescuentoPOS(true);
     if (window.InventoryApp?.PedidosAdelantados?.completarPedidoActivoPorVenta) {
         try {
             await window.InventoryApp.PedidosAdelantados.completarPedidoActivoPorVenta(nuevaVenta.id, pedidoAdelantadoActivoId);
