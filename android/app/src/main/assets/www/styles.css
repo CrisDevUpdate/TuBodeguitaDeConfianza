@@ -5750,6 +5750,143 @@ input[type="number"].pos-stepper-val,
     border: 1px solid #e2e8f0;
 }
 
+.det-movimientos-filtros {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin: 8px 0 10px 0;
+    padding: 8px 10px;
+    background: #f8fafc;
+    border: 1px solid #e2e8f0;
+    border-radius: 10px;
+}
+
+.det-filtro-chips {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+
+.det-filtro-controles {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+
+.det-filtro-btn {
+    appearance: none;
+    border: 1px solid #cbd5e1;
+    background: #ffffff;
+    color: #334155;
+    font-size: 0.76rem;
+    font-weight: 600;
+    padding: 5px 10px;
+    border-radius: 8px;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+    white-space: nowrap;
+}
+
+.det-filtro-btn:hover {
+    border-color: #2563eb;
+    color: #1d4ed8;
+}
+
+.det-filtro-btn.active {
+    background: #2563eb;
+    border-color: #2563eb;
+    color: #ffffff;
+}
+
+.det-filtro-btn.det-filtro-orden {
+    background: #eff6ff;
+    border-color: #bfdbfe;
+    color: #1d4ed8;
+}
+
+.det-filtro-fecha-wrap {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    background: #ffffff;
+    border: 1px solid #cbd5e1;
+    border-radius: 8px;
+    padding: 3px 8px;
+    color: #64748b;
+    font-size: 0.78rem;
+}
+
+.det-filtro-fecha-input {
+    border: none;
+    background: transparent;
+    color: #0f172a;
+    font-size: 0.76rem;
+    font-weight: 600;
+    padding: 2px 0;
+    outline: none;
+    min-width: 118px;
+}
+
+.det-filtro-clear-btn {
+    border: none;
+    background: #e2e8f0;
+    color: #475569;
+    width: 18px;
+    height: 18px;
+    border-radius: 50%;
+    font-size: 0.85rem;
+    line-height: 1;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0;
+}
+
+.dark-theme .det-movimientos-filtros {
+    background: rgba(30, 41, 59, 0.7);
+    border-color: rgba(148, 163, 184, 0.25);
+}
+
+.dark-theme .det-filtro-btn,
+.dark-theme .det-filtro-fecha-wrap {
+    background: #1e293b;
+    border-color: #334155;
+    color: #e2e8f0;
+}
+
+.dark-theme .det-filtro-fecha-input {
+    color: #f8fafc;
+    color-scheme: dark;
+}
+
+.dark-theme .det-filtro-btn.active {
+    background: #2563eb;
+    border-color: #3b82f6;
+    color: #ffffff;
+}
+
+@media (max-width: 640px) {
+    .det-movimientos-filtros {
+        padding: 8px;
+        gap: 6px;
+    }
+    .det-filtro-chips {
+        width: 100%;
+    }
+    .det-filtro-controles {
+        width: 100%;
+        justify-content: space-between;
+    }
+}
+
 /* Mobile Transaction Cards */
 .det-transactions-mobile {
     display: flex;

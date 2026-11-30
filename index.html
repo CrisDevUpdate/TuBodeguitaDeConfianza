@@ -60,10 +60,10 @@
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" media="print" onload="this.media='all'">
     <!-- SheetJS (xlsx.bundle.js) ahora se carga bajo demanda solo al exportar/importar Excel -->
     <!-- CSS crítico de arranque -->
-    <link rel="stylesheet" href="styles.css?v=20261130_perf_v3">
+    <link rel="stylesheet" href="styles.css?v=20261130_360_filtro">
     <link rel="stylesheet" href="styles/fluid-scroll.css?v=20261130_perf_v3">
     <link rel="stylesheet" href="styles/themeEngine.css?v=20260916_v2">
-    <link rel="stylesheet" href="styles/customerAccountMobile.css?v=20260916_v2">
+    <link rel="stylesheet" href="styles/customerAccountMobile.css?v=20261130_cuenta_filtro">
     <link rel="stylesheet" href="styles/mobileGlobal.css?v=20261129_modal_fix">
     <link rel="stylesheet" href="styles/nativeComponents.css?v=20260916_v2">
     <!-- CSS secundario diferido (se aplica inmediatamente sin bloquear el primer render) -->
@@ -7128,6 +7128,27 @@
                 <span id="det-movimientos-contador" class="det-movimientos-badge">0 movimientos</span>
             </div>
 
+            <!-- Filtro rápido por días y orden para ver lo último sin hacer scroll -->
+            <div class="det-movimientos-filtros" id="det-movimientos-filtros">
+                <div class="det-filtro-chips" role="group" aria-label="Filtrar movimientos por días">
+                    <button type="button" class="det-filtro-btn active" data-filtro-dias="todos" onclick="aplicarFiltroDiasCliente360('todos')">Todos</button>
+                    <button type="button" class="det-filtro-btn" data-filtro-dias="hoy" onclick="aplicarFiltroDiasCliente360('hoy')">Hoy</button>
+                    <button type="button" class="det-filtro-btn" data-filtro-dias="7d" onclick="aplicarFiltroDiasCliente360('7d')">7 días</button>
+                    <button type="button" class="det-filtro-btn" data-filtro-dias="15d" onclick="aplicarFiltroDiasCliente360('15d')">15 días</button>
+                    <button type="button" class="det-filtro-btn" data-filtro-dias="30d" onclick="aplicarFiltroDiasCliente360('30d')">30 días</button>
+                </div>
+                <div class="det-filtro-controles">
+                    <div class="det-filtro-fecha-wrap">
+                        <i class="far fa-calendar-alt"></i>
+                        <input type="date" id="det-filtro-fecha-dia" class="det-filtro-fecha-input" onchange="aplicarFiltroFechaExactaCliente360(this.value)" aria-label="Filtrar por un día específico" title="Elegir un día exacto">
+                        <button type="button" id="det-filtro-fecha-clear" class="det-filtro-clear-btn" onclick="limpiarFiltroFechaCliente360()" title="Quitar filtro de día" style="display:none;">&times;</button>
+                    </div>
+                    <button type="button" id="det-btn-orden-movs" class="det-filtro-btn det-filtro-orden" onclick="alternarOrdenMovimientosCliente360()" title="Cambiar orden de movimientos">
+                        <i class="fas fa-arrow-down-wide-short"></i> Más recientes
+                    </button>
+                </div>
+            </div>
+
             <!-- Mobile Transaction List (< 640px) -->
             <div id="det-historial-mobile" class="det-transactions-mobile"></div>
 
@@ -8233,9 +8254,9 @@
 <script src="components/ThemeSelector.js?v=4.5.0_anti_dup"></script>
 <script src="components/Checkout.js?v=20261126_pedidos_fix"></script>
 <script src="components/Catalog.js?v=20261121_cliente_scan"></script>
-<script src="modules/clientes.js?v=20261126_recibo_v1"></script>
+<script src="modules/clientes.js?v=20261130_360_filtro"></script>
 <script src="modules/premio-mes.js?v=20261126_clean_copy"></script>
-<script src="modules/cliente-view.js?v=20261129_modal_fix"></script>
+<script src="modules/cliente-view.js?v=20261130_cuenta_filtro"></script>
 <script src="modules/pedidos-adelantados.js?v=20261126_pedidos_fix"></script>
 <script src="modules/usuarios.js?v=20261130_perf_v4"></script>
 <script src="app.js?v=20261130_perf_v2"></script>

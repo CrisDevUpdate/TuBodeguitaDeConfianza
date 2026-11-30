@@ -830,3 +830,188 @@ body.rol-cliente .admin-only-control {
   box-shadow: 0 2px 6px rgba(22, 163, 74, 0.15);
 }
 
+/* Selector rápido de sección (Compras y Deudas / Mis Pagos / Ver Todo) */
+.customer-account-tabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr auto;
+  gap: 6px;
+  padding: 5px;
+  background: #f1f5f9;
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+  margin: 4px 0 6px;
+}
+
+.customer-tab-btn {
+  appearance: none;
+  border: 1px solid transparent;
+  background: transparent;
+  color: #475569;
+  font-size: 0.78rem;
+  font-weight: 700;
+  padding: 8px 10px;
+  border-radius: 9px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  white-space: nowrap;
+  transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+}
+
+.customer-tab-btn.active {
+  background: #2563eb;
+  color: #ffffff;
+  border-color: #2563eb;
+}
+
+.customer-tab-count {
+  font-size: 0.68rem;
+  font-weight: 800;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: rgba(15, 23, 42, 0.08);
+  color: inherit;
+}
+
+.customer-tab-btn.active .customer-tab-count {
+  background: rgba(255, 255, 255, 0.22);
+  color: #ffffff;
+}
+
+/* Barra de filtros dentro de Mis Compras y Mis Pagos */
+.customer-filter-bar {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding: 9px 10px;
+  margin-bottom: 10px;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+}
+
+.customer-filter-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.customer-filter-btn {
+  appearance: none;
+  border: 1px solid #cbd5e1;
+  background: #ffffff;
+  color: #334155;
+  font-size: 0.74rem;
+  font-weight: 600;
+  padding: 5px 10px;
+  border-radius: 8px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  white-space: nowrap;
+  transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+}
+
+.customer-filter-btn.active {
+  background: #2563eb;
+  border-color: #2563eb;
+  color: #ffffff;
+}
+
+.customer-filter-date-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  background: #ffffff;
+  border: 1px solid #cbd5e1;
+  border-radius: 8px;
+  padding: 3px 8px;
+  color: #64748b;
+  font-size: 0.76rem;
+}
+
+.customer-filter-date-input {
+  border: none;
+  background: transparent;
+  color: #0f172a;
+  font-size: 0.74rem;
+  font-weight: 600;
+  padding: 2px 0;
+  outline: none;
+  min-width: 112px;
+}
+
+.customer-filter-clear-btn {
+  border: none;
+  background: #e2e8f0;
+  color: #475569;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  font-size: 0.85rem;
+  line-height: 1;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+}
+
+.customer-load-more-btn {
+  width: 100%;
+  margin-top: 6px;
+  padding: 10px 14px;
+  border-radius: 10px;
+  border: 1px solid #cbd5e1;
+  background: #ffffff;
+  color: #1d4ed8;
+  font-size: 0.82rem;
+  font-weight: 700;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+
+.dark-theme .customer-account-tabs,
+.dark-theme .customer-filter-bar {
+  background: rgba(30, 41, 59, 0.75);
+  border-color: rgba(148, 163, 184, 0.25);
+}
+
+.dark-theme .customer-tab-btn,
+.dark-theme .customer-filter-btn,
+.dark-theme .customer-filter-date-wrap,
+.dark-theme .customer-load-more-btn {
+  background: #1e293b;
+  border-color: #334155;
+  color: #e2e8f0;
+}
+
+.dark-theme .customer-tab-btn.active,
+.dark-theme .customer-filter-btn.active {
+  background: #2563eb;
+  border-color: #3b82f6;
+  color: #ffffff;
+}
+
+.dark-theme .customer-filter-date-input {
+  color: #f8fafc;
+  color-scheme: dark;
+}
+
+@media (max-width: 420px) {
+  .customer-account-tabs {
+    grid-template-columns: 1fr 1fr;
+  }
+  .customer-account-tabs [data-vista-cuenta="todo"] {
+    grid-column: span 2;
+  }
+}
+
+

@@ -1900,6 +1900,38 @@ async function renderizarEstadoCuentaCliente() {
         btnVolverAdmin.style.display = 'none';
     }
 
+    // Guardar contexto para filtrado y cambio de vista instantáneo sin re-consultar datos
+    const comprasOrdenadas = (typeof window.ordenarListadoVentas === 'function'
+        ? window.ordenarListadoVentas(ventasCliente, 'fecha', 'desc')
+        : ventasCliente.slice().sort((a, b) => new Date(b.fecha || 0) - new Date(a.fecha || 0)));
+    const pagosOrdenados = todosAbonosCliente.slice().reverse();
+
+    const mismoUsuarioCuenta = window._clienteCuentaCtx && window._clienteCuentaCtx.cedula === cedula;
+    if (!mismoUsuarioCuenta || !window._clienteCuentaFiltros) {
+        window._clienteCuentaFiltros = {
+            vista: 'compras',        // 'compras' | 'pagos' | 'todo'
+            comprasTipo: 'todas',    // 'todas' | 'credito' | 'contado'
+            comprasDias: 'todos',    // 'todos' | 'hoy' | '7d' | '15d' | '30d' | 'fecha'
+            comprasFecha: '',
+            comprasLimite: 12,
+            pagosEstado: 'todos',    // 'todos' | 'aprobado' | 'pendiente'
+            pagosDias: 'todos',      // 'todos' | 'hoy' | '7d' | '15d' | '30d' | 'fecha'
+            pagosFecha: '',
+            pagosLimite: 12
+        };
+    }
+
+    window._clienteCuentaCtx = {
+        cedula,
+        tasa,
+        saldoDeudaUSD,
+        saldoDeudaVES,
+        comprasOrdenadas,
+        pagosOrdenados
+    };
+
+    const fInit = window._clienteCuentaFiltros;
+
     container.innerHTML = `
         <div class="customer-account-container" id="customer-account-view">
             <!-- 💳 TARJETA PRINCIPAL DE ESTADO DE CUENTA (HERO WALLET CARD) -->
@@ -1937,7 +1969,7 @@ async function renderizarEstadoCuentaCliente() {
             <!-- 📊 3. GRILLA DE MÉTRICAS COMPACTA (2x2 GRID METRICS) -->
             <section class="customer-metrics-grid">
                 <!-- Total Comprado -->
-                <div class="metric-soft-card">
+                <div class="metric-soft-card" role="button" tabindex="0" onclick="cambiarVistaCuentaCliente('compras')" title="Ver mis compras y deudas" style="cursor:pointer;">
                     <div class="metric-header">
                         <div class="metric-icon-box metric-icon-blue">
                             <i class="fas fa-bag-shopping"></i>
@@ -1952,7 +1984,7 @@ async function renderizarEstadoCuentaCliente() {
                 </div>
 
                 <!-- Total Abonado -->
-                <div class="metric-soft-card">
+                <div class="metric-soft-card" role="button" tabindex="0" onclick="cambiarVistaCuentaCliente('pagos')" title="Ver mis pagos y abonos" style="cursor:pointer;">
                     <div class="metric-header">
                         <div class="metric-icon-box metric-icon-green">
                             <i class="fas fa-receipt"></i>
@@ -1965,7 +1997,7 @@ async function renderizarEstadoCuentaCliente() {
                 </div>
 
                 <!-- Pedidos Activos -->
-                <div class="metric-soft-card">
+                <div class="metric-soft-card" role="button" tabindex="0" onclick="cambiarVistaCuentaCliente('compras')" title="Ver mis compras y pedidos" style="cursor:pointer;">
                     <div class="metric-header">
                         <div class="metric-icon-box metric-icon-purple">
                             <i class="fas fa-box"></i>
@@ -1989,360 +2021,642 @@ async function renderizarEstadoCuentaCliente() {
                 </div>
             </section>
 
+            <!-- 🔀 SELECTOR RÁPIDO DE SECCIÓN (Evita scroll largo para ver Pagos y Deudas) -->
+            <div class="customer-account-tabs" id="cliente-cuenta-tabs" role="tablist" aria-label="Secciones de mi cuenta">
+                <button type="button" class="customer-tab-btn ${fInit.vista === 'compras' ? 'active' : ''}" data-vista-cuenta="compras" onclick="cambiarVistaCuentaCliente('compras')">
+                    <i class="fas fa-bag-shopping"></i>
+                    <span>Compras y Deudas</span>
+                    <span class="customer-tab-count">${comprasOrdenadas.length}</span>
+                </button>
+                <button type="button" class="customer-tab-btn ${fInit.vista === 'pagos' ? 'active' : ''}" data-vista-cuenta="pagos" onclick="cambiarVistaCuentaCliente('pagos')">
+                    <i class="fas fa-money-bill-wave"></i>
+                    <span>Mis Pagos</span>
+                    <span class="customer-tab-count">${pagosOrdenados.length}</span>
+                </button>
+                <button type="button" class="customer-tab-btn ${fInit.vista === 'todo' ? 'active' : ''}" data-vista-cuenta="todo" onclick="cambiarVistaCuentaCliente('todo')">
+                    <i class="fas fa-layer-group"></i>
+                    <span>Ver Todo</span>
+                </button>
+            </div>
+
             <!-- 📑 4. LISTADOS MÓVILES BASADOS EN TARJETAS (CARD-BASED LISTS) -->
 
             <!-- Sección A: Mis Compras y Pedidos -->
-            <section class="customer-section">
+            <section class="customer-section" id="cliente-sec-compras">
                 <div class="customer-section-header">
                     <h3 class="customer-section-title">
                         <i class="fas fa-bag-shopping" style="color:#2563eb;"></i>
                         <span>Mis Compras y Pedidos</span>
                     </h3>
                     <div style="display:flex; align-items:center; gap:8px;">
-                        <span class="customer-section-badge">${ventasCliente.length} compras</span>
+                        <span class="customer-section-badge" id="cliente-compras-badge">${comprasOrdenadas.length} compras</span>
                         <button type="button" class="customer-section-action-btn customer-btn-excel" onclick="descargarHistorialDeudaClienteExcel()" title="Descargar estado de cuenta e historial de deuda en Excel (.xlsx)">
                             <i class="fas fa-file-excel" style="color:#10b981;"></i>
-                            <span>Descargar Excel</span>
+                            <span>Excel</span>
                         </button>
                     </div>
                 </div>
 
-                <div class="cards-list-wrapper">
-                    ${ventasCliente.length === 0 ? `
-                        <div class="empty-cards-state">
-                            <i class="fas fa-box-open"></i>
-                            <p>Aún no tienes compras o pedidos registrados en el sistema.</p>
+                <!-- Filtros de Compras y Deudas (Tipo + Días + Día exacto) -->
+                <div class="customer-filter-bar" id="cliente-compras-filtros">
+                    <div class="customer-filter-row" role="group" aria-label="Filtrar compras por tipo">
+                        <button type="button" class="customer-filter-btn active" data-compra-tipo="todas" onclick="filtrarComprasClientePanel({ tipo: 'todas' })">Todas</button>
+                        <button type="button" class="customer-filter-btn" data-compra-tipo="credito" onclick="filtrarComprasClientePanel({ tipo: 'credito' })"><i class="fas fa-clock"></i> Deudas / Crédito</button>
+                        <button type="button" class="customer-filter-btn" data-compra-tipo="contado" onclick="filtrarComprasClientePanel({ tipo: 'contado' })"><i class="fas fa-check"></i> Contado</button>
+                    </div>
+                    <div class="customer-filter-row" role="group" aria-label="Filtrar compras por días">
+                        <button type="button" class="customer-filter-btn active" data-compra-dias="todos" onclick="filtrarComprasClientePanel({ dias: 'todos', fecha: '' })">Todos los días</button>
+                        <button type="button" class="customer-filter-btn" data-compra-dias="hoy" onclick="filtrarComprasClientePanel({ dias: 'hoy', fecha: '' })">Hoy</button>
+                        <button type="button" class="customer-filter-btn" data-compra-dias="7d" onclick="filtrarComprasClientePanel({ dias: '7d', fecha: '' })">7 días</button>
+                        <button type="button" class="customer-filter-btn" data-compra-dias="15d" onclick="filtrarComprasClientePanel({ dias: '15d', fecha: '' })">15 días</button>
+                        <button type="button" class="customer-filter-btn" data-compra-dias="30d" onclick="filtrarComprasClientePanel({ dias: '30d', fecha: '' })">30 días</button>
+                        <div class="customer-filter-date-wrap">
+                            <i class="far fa-calendar-alt"></i>
+                            <input type="date" id="cliente-compras-fecha-input" class="customer-filter-date-input" onchange="filtrarComprasClientePanel({ dias: this.value ? 'fecha' : 'todos', fecha: this.value })" aria-label="Filtrar compras por día exacto" title="Elegir un día exacto">
+                            <button type="button" id="cliente-compras-fecha-clear" class="customer-filter-clear-btn" onclick="filtrarComprasClientePanel({ dias: 'todos', fecha: '' })" title="Quitar día" style="display:none;">&times;</button>
                         </div>
-                    ` : (typeof window.ordenarListadoVentas === 'function' ? window.ordenarListadoVentas(ventasCliente, 'fecha', 'desc') : ventasCliente.slice().sort((a,b) => new Date(b.fecha || 0) - new Date(a.fecha || 0))).map(v => {
-                        const totalUSD = Number(v.total || 0);
-                        const tasaVenta = Number(v.tasa || tasa || 1);
-                        const totalVES = tasaVenta > 0 ? (totalUSD * tasaVenta) : (tasa > 0 ? totalUSD * tasa : 0);
-                        const esCredito = v.tipo === 'Crédito' || 
-                                          v.tipo === 'credito' || 
-                                          v.tipoPago === 'Crédito' || 
-                                          v.tipoPago === 'credito' || 
-                                          v.metodoPago === 'Crédito' || 
-                                          v.metodoPago === 'credito' || 
-                                          v.modalidad === 'CREDITO' || 
-                                          String(v.id || '').toUpperCase().startsWith('CRE_') || 
-                                          v.referencia === 'CRÉDITO-REGISTRADO' || 
-                                          String(v.referencia || '').toLowerCase().includes('crédito') || 
-                                          String(v.metodoDetalle || '').toLowerCase().includes('crédito') ||
-                                          v.esCargoManual === true ||
-                                          v.esCredito === true;
-                        const esPendiente = v.estado === 'PENDIENTE_CONFIRMACION';
-                        const itemsCount = (v.items || []).reduce((acc, it) => acc + (Number(it.cantidad) || 1), 0);
-                        const itemsDesc = (v.items || []).map(i => `${i.cantidad}x ${i.nombre}`).join(', ') || 'Compra de productos';
-
-                        let badgeClass = 'badge-approved';
-                        let badgeText = 'Contado';
-                        let badgeIcon = 'fa-check';
-
-                        if (esPendiente) {
-                            badgeClass = 'badge-pending';
-                            badgeText = 'Por Confirmar';
-                            badgeIcon = 'fa-hourglass-half';
-                        } else if (esCredito) {
-                            if (saldoDeudaUSD > 0) {
-                                badgeClass = 'badge-pending';
-                                badgeText = 'Pendiente';
-                                badgeIcon = 'fa-clock';
-                            } else {
-                                badgeClass = 'badge-settled';
-                                badgeText = 'Liquidado';
-                                badgeIcon = 'fa-circle-check';
-                            }
-                        }
-
-                        // Motivo explicativo de la deuda ("¿Por qué debo esto?")
-                        let motivoIcon = 'fa-hand-holding-dollar';
-                        let motivoColor = '#2563eb';
-                        let motivoBg = '#eff6ff';
-                        let motivoTitulo = 'Compra a Crédito (Fiado) en Tienda';
-                        let motivoDesc = `Esta compra fue registrada a crédito (fiado) en caja el ${v.fecha || 'la fecha indicada'}. Retiraste los productos detallados abajo sin pago de contado inmediato, cargándose el importe de $${totalUSD.toFixed(2)} USD a tu cuenta pendiente de pago.`;
-
-                        if (v.esCargoManual || (v.items && v.items.some(i => i.productoId === 'CARGO_MANUAL')) || String(v.id).startsWith('CARGO_')) {
-                            motivoIcon = 'fa-hand-holding-dollar';
-                            motivoColor = '#dc2626';
-                            motivoBg = '#fef2f2';
-                            motivoTitulo = 'Préstamo de Dinero / Cargo Manual a Cuenta';
-                            motivoDesc = `Se registró un préstamo o cargo directo a tu cuenta de $${totalUSD.toFixed(2)} USD el ${v.fecha || 'la fecha indicada'}. Motivo registrado: "${v.motivo || v.referencia || 'Préstamo de dinero en efectivo'}". Este importe fue sumado a tu cuenta sin retiro de productos de inventario.`;
-                        } else if (v.id && String(v.id).startsWith('V_FIADO_')) {
-                            motivoIcon = 'fa-book-bookmark';
-                            motivoColor = '#b45309';
-                            motivoBg = '#fef3c7';
-                            motivoTitulo = 'Saldo Deudor de Libreta Fiada Histórica';
-                            motivoDesc = `Este importe de $${totalUSD.toFixed(2)} USD proviene de la libreta física de cuentas fiadas de la bodega, transferida por la administración (Josna). Corresponde a compras previas pendientes de pago.`;
-                        } else if (v.origen === 'Kiosco' || String(v.id).startsWith('PED_')) {
-                            motivoIcon = 'fa-store';
-                            motivoColor = '#7c3aed';
-                            motivoBg = '#f5f3ff';
-                            motivoTitulo = 'Pedido a Crédito en Auto-servicio';
-                            motivoDesc = `Pedido solicitado a través de la plataforma de Auto-servicio con modalidad de pago a crédito/fiado pendiente de liquidación.`;
-                        } else if (!esCredito) {
-                            motivoIcon = 'fa-circle-check';
-                            motivoColor = '#15803d';
-                            motivoBg = '#f0fdf4';
-                            motivoTitulo = 'Compra de Contado (Saldada)';
-                            motivoDesc = `Esta compra fue cobrada y pagada en su totalidad de contado al momento de la entrega de la mercancía. No genera deuda pendiente.`;
-                        }
-
-                        // Filas de la tabla de artículos ("¿Qué debo exactamente?")
-                        const tieneItems = Array.isArray(v.items) && v.items.length > 0;
-                        const itemsRowsHtml = tieneItems ? v.items.map(it => {
-                            const cant = Number(it.cantidad) || 1;
-                            const pUSD = Number(it.precio || it.precioUSD || 0);
-                            const subUSD = Number(it.subtotal || (cant * pUSD));
-                            const pVES = tasaVenta > 0 ? (pUSD * tasaVenta) : 0;
-                            const subVES = tasaVenta > 0 ? (subUSD * tasaVenta) : 0;
-                            return `
-                                <tr>
-                                    <td>
-                                        <div style="font-weight:700; color:#0f172a;">${it.nombre || 'Producto'}</div>
-                                    </td>
-                                    <td style="text-align:center;">
-                                        <span class="tx-item-qty">${cant}x</span>
-                                    </td>
-                                    <td style="text-align:right;">
-                                        <div>$${pUSD.toFixed(2)}</div>
-                                        <div style="font-size:0.68rem; color:#64748b;">Bs. ${formatVES(pVES)}</div>
-                                    </td>
-                                    <td style="text-align:right; font-weight:700;">
-                                        <div>$${subUSD.toFixed(2)}</div>
-                                        <div style="font-size:0.68rem; color:#2563eb;">Bs. ${formatVES(subVES)}</div>
-                                    </td>
-                                </tr>
-                            `;
-                        }).join('') : `
-                            <tr>
-                                <td>
-                                    <div style="font-weight:700; color:#0f172a;">${v.referencia || 'Compra de productos'}</div>
-                                </td>
-                                <td style="text-align:center;"><span class="tx-item-qty">1x</span></td>
-                                <td style="text-align:right;">$${totalUSD.toFixed(2)}</td>
-                                <td style="text-align:right; font-weight:700;">$${totalUSD.toFixed(2)}</td>
-                            </tr>
-                        `;
-
-                        return `
-                            <div class="transaction-card tx-card-expandable" id="tx-card-${v.id}" onclick="toggleDesgloseVentaCliente('${v.id}')" role="button" tabindex="0" title="Toca para desglosar qué debes exactamente y por qué">
-                                <div class="tx-card-main-row">
-                                    <div class="tx-left">
-                                        <div class="tx-icon-pill ${esCredito ? 'tx-icon-credit' : 'tx-icon-sale'}">
-                                            <i class="fas ${esCredito ? 'fa-hand-holding-dollar' : 'fa-cart-shopping'}"></i>
-                                        </div>
-                                        <div class="tx-details">
-                                            <div class="tx-ref">
-                                                <span>#${v.id}</span>
-                                                <span class="tx-type-tag">${esCredito ? 'Crédito' : (v.tipo || 'Contado')}</span>
-                                            </div>
-                                            <span class="tx-desc" title="${itemsDesc}">
-                                                ${itemsCount > 0 ? `${itemsCount} art. • ` : ''}${itemsDesc}
-                                            </span>
-                                            <span class="tx-date">
-                                                <i class="far fa-calendar-alt"></i> ${(typeof formatearFechaLegible === 'function') ? formatearFechaLegible(v.fecha) : (v.fecha || 'Fecha N/A')}
-                                            </span>
-                                        </div>
-                                    </div>
-                                    <div class="tx-right">
-                                        <span class="tx-amount">$${totalUSD.toFixed(2)}</span>
-                                        <span class="tx-amount-ves">Bs. ${formatVES(totalVES)}</span>
-                                        <div style="display:flex; align-items:center; gap:6px;">
-                                            <span class="tx-status-badge ${badgeClass}">
-                                                <i class="fas ${badgeIcon}"></i>
-                                                ${badgeText}
-                                            </span>
-                                            <span class="tx-chevron-wrap" id="chevron-wrap-${v.id}">
-                                                <i class="fas fa-chevron-down tx-chevron" id="chevron-${v.id}"></i>
-                                            </span>
-                                        </div>
-                                    </div>
-                                </div>
-
-                                <div class="tx-expand-bar">
-                                    <span class="tx-expand-hint">
-                                        <i class="fas fa-list-check"></i> Toca para saber qué debes exactamente y por qué
-                                    </span>
-                                    <span style="font-size:0.7rem; color:#94a3b8;">
-                                        ${itemsCount} ${itemsCount === 1 ? 'artículo' : 'artículos'}
-                                    </span>
-                                </div>
-
-                                <!-- Panel Desplegable de Desglose Exacto -->
-                                <div class="tx-desglose-panel" id="desglose-${v.id}" style="display:none;" onclick="event.stopPropagation()">
-                                    <!-- 1. Explicación de la Deuda (Por qué debo esto) -->
-                                    <div class="tx-desglose-motivo-box" style="background:${motivoBg}; border:1px solid ${motivoColor}33;">
-                                        <div class="tx-desglose-motivo-icon" style="color:${motivoColor};">
-                                            <i class="fas ${motivoIcon}"></i>
-                                        </div>
-                                        <div class="tx-desglose-motivo-content">
-                                            <h4 class="tx-desglose-motivo-title" style="color:${motivoColor};">
-                                                ¿Por qué debo esto? — ${motivoTitulo}
-                                            </h4>
-                                            <p class="tx-desglose-motivo-desc">
-                                                ${motivoDesc}
-                                            </p>
-                                        </div>
-                                    </div>
-
-                                    <!-- 2. Desglose Ítem por Ítem (Qué debo exactamente) -->
-                                    <div style="font-size:0.78rem; font-weight:800; color:#1e293b; margin-bottom:6px; display:flex; align-items:center; gap:6px;">
-                                        <i class="fas fa-list-check" style="color:#2563eb;"></i>
-                                        <span>Artículos Adquiridos en esta Operación:</span>
-                                    </div>
-
-                                    <div class="tx-items-table-wrapper">
-                                        <table class="tx-items-table">
-                                            <thead>
-                                                <tr>
-                                                    <th>Producto / Concepto</th>
-                                                    <th style="text-align:center;">Cant.</th>
-                                                    <th style="text-align:right;">Precio Unit.</th>
-                                                    <th style="text-align:right;">Subtotal</th>
-                                                </tr>
-                                            </thead>
-                                            <tbody>
-                                                ${itemsRowsHtml}
-                                            </tbody>
-                                        </table>
-                                    </div>
-
-                                    <!-- 3. Resumen Financiero y Estado de Deuda de esta Compra -->
-                                    <div class="tx-desglose-totales-box">
-                                        <div class="tx-totales-row">
-                                            <span>Subtotal Artículos:</span>
-                                            <strong>$${totalUSD.toFixed(2)} USD</strong>
-                                        </div>
-                                        <div class="tx-totales-row">
-                                            <span>Tasa de Cambio Referencial:</span>
-                                            <span>Bs. ${formatVES(tasaVenta)} / USD</span>
-                                        </div>
-                                        <div class="tx-totales-row highlight">
-                                            <span>Total de la Compra:</span>
-                                            <span style="color:#2563eb;">$${totalUSD.toFixed(2)} USD ≈ Bs. ${formatVES(totalVES)}</span>
-                                        </div>
-                                        <div class="tx-totales-row" style="margin-top:4px;">
-                                            <span>Estado Financiero:</span>
-                                            <span>
-                                                ${esCredito 
-                                                    ? (saldoDeudaUSD > 0.01 
-                                                        ? `<strong style="color:#b45309;"><i class="fas fa-clock"></i> Pendiente por Pagar: $${totalUSD.toFixed(2)} USD</strong>`
-                                                        : `<strong style="color:#16a34a;"><i class="fas fa-circle-check"></i> Totalmente Liquidado</strong>`
-                                                      )
-                                                    : `<strong style="color:#16a34a;"><i class="fas fa-check"></i> Pagado de Contado</strong>`
-                                                }
-                                            </span>
-                                        </div>
-                                    </div>
-
-                                    <!-- 4. Botones de Acción -->
-                                    <div class="tx-desglose-actions">
-                                        ${(esCredito && saldoDeudaUSD > 0.01) ? `
-                                            <button type="button" class="btn-desglose-pagar" onclick="abrirModalReportarPagoCliente({ referenciaCompra: '${v.id}', montoUSD: ${totalUSD} })">
-                                                <i class="fas fa-credit-card"></i> Pagar / Abonar a esta Compra
-                                            </button>
-                                        ` : ''}
-                                        <button type="button" class="btn-desglose-cerrar" onclick="toggleDesgloseVentaCliente('${v.id}')">
-                                            <i class="fas fa-chevron-up"></i> Ocultar Desglose
-                                        </button>
-                                    </div>
-                                </div>
-                            </div>
-                        `;
-                    }).join('')}
+                    </div>
                 </div>
+
+                <div class="cards-list-wrapper" id="cliente-compras-list-wrapper"></div>
             </section>
 
             <!-- Sección B: Mis Pagos y Abonos Registrados -->
-            <section class="customer-section">
+            <section class="customer-section" id="cliente-sec-pagos">
                 <div class="customer-section-header">
                     <h3 class="customer-section-title">
                         <i class="fas fa-money-bill-wave" style="color:#16a34a;"></i>
                         <span>Mis Pagos y Abonos</span>
                     </h3>
                     <div style="display:flex; align-items:center; gap:8px;">
-                        <span class="customer-section-badge">${todosAbonosCliente.length} abonos</span>
+                        <span class="customer-section-badge" id="cliente-pagos-badge">${pagosOrdenados.length} abonos</span>
                         <button type="button" class="customer-section-action-btn" onclick="abrirModalReportarPagoCliente({ saldoUSD: ${saldoDeudaUSD}, saldoVES: ${saldoDeudaVES} })">
                             <i class="fas fa-plus"></i> Reportar
                         </button>
                     </div>
                 </div>
 
-                <div class="cards-list-wrapper">
-                    ${todosAbonosCliente.length === 0 ? `
-                        <div class="empty-cards-state">
-                            <i class="fas fa-receipt"></i>
-                            <p>Sin pagos reportados todavía. Presiona "Reportar" para registrar tu comprobante.</p>
+                <!-- Filtros de Pagos y Abonos (Estado + Días + Día exacto) -->
+                <div class="customer-filter-bar" id="cliente-pagos-filtros">
+                    <div class="customer-filter-row" role="group" aria-label="Filtrar pagos por estado">
+                        <button type="button" class="customer-filter-btn active" data-pago-estado="todos" onclick="filtrarPagosClientePanel({ estado: 'todos' })">Todos</button>
+                        <button type="button" class="customer-filter-btn" data-pago-estado="aprobado" onclick="filtrarPagosClientePanel({ estado: 'aprobado' })"><i class="fas fa-check-circle"></i> Aprobados</button>
+                        <button type="button" class="customer-filter-btn" data-pago-estado="pendiente" onclick="filtrarPagosClientePanel({ estado: 'pendiente' })"><i class="fas fa-hourglass-half"></i> En verificación</button>
+                    </div>
+                    <div class="customer-filter-row" role="group" aria-label="Filtrar pagos por días">
+                        <button type="button" class="customer-filter-btn active" data-pago-dias="todos" onclick="filtrarPagosClientePanel({ dias: 'todos', fecha: '' })">Todos los días</button>
+                        <button type="button" class="customer-filter-btn" data-pago-dias="hoy" onclick="filtrarPagosClientePanel({ dias: 'hoy', fecha: '' })">Hoy</button>
+                        <button type="button" class="customer-filter-btn" data-pago-dias="7d" onclick="filtrarPagosClientePanel({ dias: '7d', fecha: '' })">7 días</button>
+                        <button type="button" class="customer-filter-btn" data-pago-dias="15d" onclick="filtrarPagosClientePanel({ dias: '15d', fecha: '' })">15 días</button>
+                        <button type="button" class="customer-filter-btn" data-pago-dias="30d" onclick="filtrarPagosClientePanel({ dias: '30d', fecha: '' })">30 días</button>
+                        <div class="customer-filter-date-wrap">
+                            <i class="far fa-calendar-alt"></i>
+                            <input type="date" id="cliente-pagos-fecha-input" class="customer-filter-date-input" onchange="filtrarPagosClientePanel({ dias: this.value ? 'fecha' : 'todos', fecha: this.value })" aria-label="Filtrar pagos por día exacto" title="Elegir un día exacto">
+                            <button type="button" id="cliente-pagos-fecha-clear" class="customer-filter-clear-btn" onclick="filtrarPagosClientePanel({ dias: 'todos', fecha: '' })" title="Quitar día" style="display:none;">&times;</button>
                         </div>
-                    ` : todosAbonosCliente.slice().reverse().map(a => {
-                        const esPendiente = a.estado === 'PENDIENTE_CONFIRMACION';
-                        const esRechazado = a.estado === 'RECHAZADO';
-                        const tasaAbono = Number(a.tasaMomento || AppState.tasaActiva || AppState.tasaUSD_BCV || 0);
-
-                        const { esDivisa, montoUSD: usdVal, montoVES: vesVal } = typeof sanitizarAbonoMonedas === 'function'
-                            ? sanitizarAbonoMonedas(a, tasaAbono)
-                            : { esDivisa: false, montoUSD: Number(a.montoUSD || 0), montoVES: Number(a.montoVES || 0) };
-
-                        const montoPrincipal = esDivisa
-                            ? `$${usdVal.toFixed(2)} USD`
-                            : `Bs. ${formatVES(vesVal)}`;
-                        const montoSecundario = esDivisa
-                            ? (vesVal > 0 ? `Bs. ${formatVES(vesVal)}` : '')
-                            : (usdVal > 0 ? `$${usdVal.toFixed(2)} USD` : '');
-
-                        const metodoTxt = a.formaPago || a.metodo || 'Pago Móvil';
-
-                        let statusClass = 'badge-approved';
-                        let statusText = 'Aprobado';
-                        let statusIcon = 'fa-check';
-
-                        if (esPendiente) {
-                            statusClass = 'badge-pending';
-                            statusText = 'En Verificación';
-                            statusIcon = 'fa-hourglass-half';
-                        } else if (esRechazado) {
-                            statusClass = 'badge-rejected';
-                            statusText = 'Rechazado';
-                            statusIcon = 'fa-times-circle';
-                        }
-
-                        return `
-                            <div class="transaction-card">
-                                <div class="tx-left">
-                                    <div class="tx-icon-pill ${esDivisa ? 'tx-icon-pago' : 'tx-icon-ves'}">
-                                        <i class="fas ${esDivisa ? 'fa-dollar-sign' : 'fa-mobile-screen'}"></i>
-                                    </div>
-                                    <div class="tx-details">
-                                        <div class="tx-ref">
-                                            <span>Ref: ${a.referencia || 'S/R'}</span>
-                                            <span class="tx-type-tag">${metodoTxt}</span>
-                                        </div>
-                                        <span class="tx-desc">
-                                            ${a.nota ? `Nota: ${a.nota}` : metodoTxt}
-                                        </span>
-                                        <span class="tx-date">
-                                            <i class="far fa-calendar-alt"></i> ${(typeof formatearFechaLegible === 'function') ? formatearFechaLegible(a.fecha) : (a.fecha || 'Fecha N/A')}
-                                        </span>
-                                    </div>
-                                </div>
-                                <div class="tx-right">
-                                    <span class="tx-amount" style="color:${esPendiente ? '#d97706' : (esRechazado ? '#dc2626' : '#16a34a')};">
-                                        ${montoPrincipal}
-                                    </span>
-                                    ${montoSecundario ? `<span class="tx-amount-ves">${montoSecundario}</span>` : ''}
-                                    <span class="tx-status-badge ${statusClass}">
-                                        <i class="fas ${statusIcon}"></i>
-                                        ${statusText}
-                                    </span>
-                                </div>
-                            </div>
-                        `;
-                    }).join('')}
+                    </div>
                 </div>
+
+                <div class="cards-list-wrapper" id="cliente-pagos-list-wrapper"></div>
             </section>
         </div>
     `;
+
+    renderizarListasCuentaCliente();
 }
+
+function _extraerFechaISOClienteCuenta(item) {
+    const raw = item ? (item.fecha || '') : '';
+    const str = String(raw || '').trim();
+    const isoMatch = str.match(/^(\d{4})-(\d{2})-(\d{2})/);
+    if (isoMatch) return `${isoMatch[1]}-${isoMatch[2]}-${isoMatch[3]}`;
+    const dmyMatch = str.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})/);
+    if (dmyMatch) {
+        return `${dmyMatch[3]}-${String(dmyMatch[2]).padStart(2, '0')}-${String(dmyMatch[1]).padStart(2, '0')}`;
+    }
+    const ts = Number(item?.timestamp || item?.createdAt || 0);
+    const d = ts > 0 ? new Date(ts) : (str ? new Date(str) : null);
+    if (d && !isNaN(d.getTime())) {
+        return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    }
+    return '';
+}
+
+function _coincideFiltroDiasCuenta(item, modoDias, fechaExacta) {
+    if (!modoDias || modoDias === 'todos') return true;
+    const iso = _extraerFechaISOClienteCuenta(item);
+    if (!iso) return false;
+    if (modoDias === 'fecha' && fechaExacta) {
+        return iso === fechaExacta;
+    }
+    const ahora = new Date();
+    const hoyISO = `${ahora.getFullYear()}-${String(ahora.getMonth() + 1).padStart(2, '0')}-${String(ahora.getDate()).padStart(2, '0')}`;
+    if (modoDias === 'hoy') return iso === hoyISO;
+    const diasNum = modoDias === '7d' ? 7 : (modoDias === '15d' ? 15 : 30);
+    const inicioHoy = new Date(ahora.getFullYear(), ahora.getMonth(), ahora.getDate(), 0, 0, 0, 0).getTime();
+    const desdeDate = new Date(inicioHoy - ((diasNum - 1) * 86400000));
+    const desdeISO = `${desdeDate.getFullYear()}-${String(desdeDate.getMonth() + 1).padStart(2, '0')}-${String(desdeDate.getDate()).padStart(2, '0')}`;
+    return iso >= desdeISO;
+}
+
+function _esVentaCreditoClienteCuenta(v) {
+    if (!v) return false;
+    return v.tipo === 'Crédito' ||
+        v.tipo === 'credito' ||
+        v.tipoPago === 'Crédito' ||
+        v.tipoPago === 'credito' ||
+        v.metodoPago === 'Crédito' ||
+        v.metodoPago === 'credito' ||
+        v.modalidad === 'CREDITO' ||
+        String(v.id || '').toUpperCase().startsWith('CRE_') ||
+        v.referencia === 'CRÉDITO-REGISTRADO' ||
+        String(v.referencia || '').toLowerCase().includes('crédito') ||
+        String(v.metodoDetalle || '').toLowerCase().includes('crédito') ||
+        v.esCargoManual === true ||
+        v.esCredito === true;
+}
+
+function renderizarListasCuentaCliente() {
+    const ctx = window._clienteCuentaCtx;
+    const f = window._clienteCuentaFiltros;
+    if (!ctx || !f) return;
+
+    const { tasa, saldoDeudaUSD, comprasOrdenadas, pagosOrdenados } = ctx;
+    const formatVES = (val) => Number(val || 0).toLocaleString('es-VE', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+    // 1. Mostrar/ocultar secciones según pestaña activa (Compras y Deudas / Mis Pagos / Ver Todo)
+    const secCompras = document.getElementById('cliente-sec-compras');
+    const secPagos = document.getElementById('cliente-sec-pagos');
+    if (secCompras) secCompras.style.display = (f.vista === 'pagos') ? 'none' : '';
+    if (secPagos) secPagos.style.display = (f.vista === 'compras') ? 'none' : '';
+
+    const tabsWrap = document.getElementById('cliente-cuenta-tabs');
+    if (tabsWrap) {
+        tabsWrap.querySelectorAll('[data-vista-cuenta]').forEach(btn => {
+            btn.classList.toggle('active', btn.getAttribute('data-vista-cuenta') === f.vista);
+        });
+    }
+
+    // 2. Sincronizar estado visual de los botones de filtro de Compras
+    const comprasFiltrosEl = document.getElementById('cliente-compras-filtros');
+    if (comprasFiltrosEl) {
+        comprasFiltrosEl.querySelectorAll('[data-compra-tipo]').forEach(btn => {
+            btn.classList.toggle('active', btn.getAttribute('data-compra-tipo') === f.comprasTipo);
+        });
+        comprasFiltrosEl.querySelectorAll('[data-compra-dias]').forEach(btn => {
+            btn.classList.toggle('active', btn.getAttribute('data-compra-dias') === f.comprasDias);
+        });
+    }
+    const inputFechaC = document.getElementById('cliente-compras-fecha-input');
+    if (inputFechaC && inputFechaC.value !== (f.comprasFecha || '')) inputFechaC.value = f.comprasFecha || '';
+    const clearFechaC = document.getElementById('cliente-compras-fecha-clear');
+    if (clearFechaC) clearFechaC.style.display = f.comprasFecha ? 'inline-flex' : 'none';
+
+    // 3. Filtrar y renderizar Compras y Pedidos
+    const comprasFiltradas = comprasOrdenadas.filter(v => {
+        const esCred = _esVentaCreditoClienteCuenta(v);
+        if (f.comprasTipo === 'credito' && !esCred) return false;
+        if (f.comprasTipo === 'contado' && esCred) return false;
+        return _coincideFiltroDiasCuenta(v, f.comprasDias, f.comprasFecha);
+    });
+
+    const hayFiltroCompras = f.comprasTipo !== 'todas' || f.comprasDias !== 'todos';
+    const comprasBadge = document.getElementById('cliente-compras-badge');
+    if (comprasBadge) {
+        comprasBadge.textContent = (hayFiltroCompras && comprasOrdenadas.length > 0)
+            ? `${comprasFiltradas.length} de ${comprasOrdenadas.length}`
+            : `${comprasOrdenadas.length} compra${comprasOrdenadas.length === 1 ? '' : 's'}`;
+    }
+
+    const comprasListEl = document.getElementById('cliente-compras-list-wrapper');
+    if (comprasListEl) {
+        if (comprasFiltradas.length === 0) {
+            const esFiltroVacio = comprasOrdenadas.length > 0 && hayFiltroCompras;
+            comprasListEl.innerHTML = `
+                <div class="empty-cards-state">
+                    <i class="fas ${esFiltroVacio ? 'fa-filter-circle-xmark' : 'fa-box-open'}"></i>
+                    <p>${esFiltroVacio ? 'No tienes compras o deudas que coincidan con este filtro.' : 'Aún no tienes compras o pedidos registrados en el sistema.'}</p>
+                    ${esFiltroVacio ? `<button type="button" class="customer-filter-btn active" onclick="filtrarComprasClientePanel({ tipo: 'todas', dias: 'todos', fecha: '' })" style="margin-top:8px;">Ver todas mis compras (${comprasOrdenadas.length})</button>` : ''}
+                </div>
+            `;
+        } else {
+            const limiteC = f.comprasLimite || 12;
+            const visiblesC = comprasFiltradas.slice(0, limiteC);
+            const restantesC = Math.max(0, comprasFiltradas.length - visiblesC.length);
+
+            const cardsHtmlC = visiblesC.map(v => {
+                const totalUSD = Number(v.total || 0);
+                const tasaVenta = Number(v.tasa || tasa || 1);
+                const totalVES = tasaVenta > 0 ? (totalUSD * tasaVenta) : (tasa > 0 ? totalUSD * tasa : 0);
+                const esCredito = _esVentaCreditoClienteCuenta(v);
+                const esPendiente = v.estado === 'PENDIENTE_CONFIRMACION';
+                const itemsCount = (v.items || []).reduce((acc, it) => acc + (Number(it.cantidad) || 1), 0);
+                const itemsDesc = (v.items || []).map(i => `${i.cantidad}x ${i.nombre}`).join(', ') || 'Compra de productos';
+
+                let badgeClass = 'badge-approved';
+                let badgeText = 'Contado';
+                let badgeIcon = 'fa-check';
+
+                if (esPendiente) {
+                    badgeClass = 'badge-pending';
+                    badgeText = 'Por Confirmar';
+                    badgeIcon = 'fa-hourglass-half';
+                } else if (esCredito) {
+                    if (saldoDeudaUSD > 0) {
+                        badgeClass = 'badge-pending';
+                        badgeText = 'Pendiente';
+                        badgeIcon = 'fa-clock';
+                    } else {
+                        badgeClass = 'badge-settled';
+                        badgeText = 'Liquidado';
+                        badgeIcon = 'fa-circle-check';
+                    }
+                }
+
+                // Motivo explicativo de la deuda ("¿Por qué debo esto?")
+                let motivoIcon = 'fa-hand-holding-dollar';
+                let motivoColor = '#2563eb';
+                let motivoBg = '#eff6ff';
+                let motivoTitulo = 'Compra a Crédito (Fiado) en Tienda';
+                let motivoDesc = `Esta compra fue registrada a crédito (fiado) en caja el ${v.fecha || 'la fecha indicada'}. Retiraste los productos detallados abajo sin pago de contado inmediato, cargándose el importe de $${totalUSD.toFixed(2)} USD a tu cuenta pendiente de pago.`;
+
+                if (v.esCargoManual || (v.items && v.items.some(i => i.productoId === 'CARGO_MANUAL')) || String(v.id).startsWith('CARGO_')) {
+                    motivoIcon = 'fa-hand-holding-dollar';
+                    motivoColor = '#dc2626';
+                    motivoBg = '#fef2f2';
+                    motivoTitulo = 'Préstamo de Dinero / Cargo Manual a Cuenta';
+                    motivoDesc = `Se registró un préstamo o cargo directo a tu cuenta de $${totalUSD.toFixed(2)} USD el ${v.fecha || 'la fecha indicada'}. Motivo registrado: "${v.motivo || v.referencia || 'Préstamo de dinero en efectivo'}". Este importe fue sumado a tu cuenta sin retiro de productos de inventario.`;
+                } else if (v.id && String(v.id).startsWith('V_FIADO_')) {
+                    motivoIcon = 'fa-book-bookmark';
+                    motivoColor = '#b45309';
+                    motivoBg = '#fef3c7';
+                    motivoTitulo = 'Saldo Deudor de Libreta Fiada Histórica';
+                    motivoDesc = `Este importe de $${totalUSD.toFixed(2)} USD proviene de la libreta física de cuentas fiadas de la bodega, transferida por la administración (Josna). Corresponde a compras previas pendientes de pago.`;
+                } else if (v.origen === 'Kiosco' || String(v.id).startsWith('PED_')) {
+                    motivoIcon = 'fa-store';
+                    motivoColor = '#7c3aed';
+                    motivoBg = '#f5f3ff';
+                    motivoTitulo = 'Pedido a Crédito en Auto-servicio';
+                    motivoDesc = `Pedido solicitado a través de la plataforma de Auto-servicio con modalidad de pago a crédito/fiado pendiente de liquidación.`;
+                } else if (!esCredito) {
+                    motivoIcon = 'fa-circle-check';
+                    motivoColor = '#15803d';
+                    motivoBg = '#f0fdf4';
+                    motivoTitulo = 'Compra de Contado (Saldada)';
+                    motivoDesc = `Esta compra fue cobrada y pagada en su totalidad de contado al momento de la entrega de la mercancía. No genera deuda pendiente.`;
+                }
+
+                // Filas de la tabla de artículos ("¿Qué debo exactamente?")
+                const tieneItems = Array.isArray(v.items) && v.items.length > 0;
+                const itemsRowsHtml = tieneItems ? v.items.map(it => {
+                    const cant = Number(it.cantidad) || 1;
+                    const pUSD = Number(it.precio || it.precioUSD || 0);
+                    const subUSD = Number(it.subtotal || (cant * pUSD));
+                    const pVES = tasaVenta > 0 ? (pUSD * tasaVenta) : 0;
+                    const subVES = tasaVenta > 0 ? (subUSD * tasaVenta) : 0;
+                    return `
+                        <tr>
+                            <td>
+                                <div style="font-weight:700; color:#0f172a;">${it.nombre || 'Producto'}</div>
+                            </td>
+                            <td style="text-align:center;">
+                                <span class="tx-item-qty">${cant}x</span>
+                            </td>
+                            <td style="text-align:right;">
+                                <div>$${pUSD.toFixed(2)}</div>
+                                <div style="font-size:0.68rem; color:#64748b;">Bs. ${formatVES(pVES)}</div>
+                            </td>
+                            <td style="text-align:right; font-weight:700;">
+                                <div>$${subUSD.toFixed(2)}</div>
+                                <div style="font-size:0.68rem; color:#2563eb;">Bs. ${formatVES(subVES)}</div>
+                            </td>
+                        </tr>
+                    `;
+                }).join('') : `
+                    <tr>
+                        <td>
+                            <div style="font-weight:700; color:#0f172a;">${v.referencia || 'Compra de productos'}</div>
+                        </td>
+                        <td style="text-align:center;"><span class="tx-item-qty">1x</span></td>
+                        <td style="text-align:right;">$${totalUSD.toFixed(2)}</td>
+                        <td style="text-align:right; font-weight:700;">$${totalUSD.toFixed(2)}</td>
+                    </tr>
+                `;
+
+                return `
+                    <div class="transaction-card tx-card-expandable" id="tx-card-${v.id}" onclick="toggleDesgloseVentaCliente('${v.id}')" role="button" tabindex="0" title="Toca para desglosar qué debes exactamente y por qué">
+                        <div class="tx-card-main-row">
+                            <div class="tx-left">
+                                <div class="tx-icon-pill ${esCredito ? 'tx-icon-credit' : 'tx-icon-sale'}">
+                                    <i class="fas ${esCredito ? 'fa-hand-holding-dollar' : 'fa-cart-shopping'}"></i>
+                                </div>
+                                <div class="tx-details">
+                                    <div class="tx-ref">
+                                        <span>#${v.id}</span>
+                                        <span class="tx-type-tag">${esCredito ? 'Crédito' : (v.tipo || 'Contado')}</span>
+                                    </div>
+                                    <span class="tx-desc" title="${itemsDesc}">
+                                        ${itemsCount > 0 ? `${itemsCount} art. • ` : ''}${itemsDesc}
+                                    </span>
+                                    <span class="tx-date">
+                                        <i class="far fa-calendar-alt"></i> ${(typeof formatearFechaLegible === 'function') ? formatearFechaLegible(v.fecha) : (v.fecha || 'Fecha N/A')}
+                                    </span>
+                                </div>
+                            </div>
+                            <div class="tx-right">
+                                <span class="tx-amount">$${totalUSD.toFixed(2)}</span>
+                                <span class="tx-amount-ves">Bs. ${formatVES(totalVES)}</span>
+                                <div style="display:flex; align-items:center; gap:6px;">
+                                    <span class="tx-status-badge ${badgeClass}">
+                                        <i class="fas ${badgeIcon}"></i>
+                                        ${badgeText}
+                                    </span>
+                                    <span class="tx-chevron-wrap" id="chevron-wrap-${v.id}">
+                                        <i class="fas fa-chevron-down tx-chevron" id="chevron-${v.id}"></i>
+                                    </span>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="tx-expand-bar">
+                            <span class="tx-expand-hint">
+                                <i class="fas fa-list-check"></i> Toca para saber qué debes exactamente y por qué
+                            </span>
+                            <span style="font-size:0.7rem; color:#94a3b8;">
+                                ${itemsCount} ${itemsCount === 1 ? 'artículo' : 'artículos'}
+                            </span>
+                        </div>
+
+                        <!-- Panel Desplegable de Desglose Exacto -->
+                        <div class="tx-desglose-panel" id="desglose-${v.id}" style="display:none;" onclick="event.stopPropagation()">
+                            <!-- 1. Explicación de la Deuda (Por qué debo esto) -->
+                            <div class="tx-desglose-motivo-box" style="background:${motivoBg}; border:1px solid ${motivoColor}33;">
+                                <div class="tx-desglose-motivo-icon" style="color:${motivoColor};">
+                                    <i class="fas ${motivoIcon}"></i>
+                                </div>
+                                <div class="tx-desglose-motivo-content">
+                                    <h4 class="tx-desglose-motivo-title" style="color:${motivoColor};">
+                                        ¿Por qué debo esto? — ${motivoTitulo}
+                                    </h4>
+                                    <p class="tx-desglose-motivo-desc">
+                                        ${motivoDesc}
+                                    </p>
+                                </div>
+                            </div>
+
+                            <!-- 2. Desglose Ítem por Ítem (Qué debo exactamente) -->
+                            <div style="font-size:0.78rem; font-weight:800; color:#1e293b; margin-bottom:6px; display:flex; align-items:center; gap:6px;">
+                                <i class="fas fa-list-check" style="color:#2563eb;"></i>
+                                <span>Artículos Adquiridos en esta Operación:</span>
+                            </div>
+
+                            <div class="tx-items-table-wrapper">
+                                <table class="tx-items-table">
+                                    <thead>
+                                        <tr>
+                                            <th>Producto / Concepto</th>
+                                            <th style="text-align:center;">Cant.</th>
+                                            <th style="text-align:right;">Precio Unit.</th>
+                                            <th style="text-align:right;">Subtotal</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        ${itemsRowsHtml}
+                                    </tbody>
+                                </table>
+                            </div>
+
+                            <!-- 3. Resumen Financiero y Estado de Deuda de esta Compra -->
+                            <div class="tx-desglose-totales-box">
+                                <div class="tx-totales-row">
+                                    <span>Subtotal Artículos:</span>
+                                    <strong>$${totalUSD.toFixed(2)} USD</strong>
+                                </div>
+                                <div class="tx-totales-row">
+                                    <span>Tasa de Cambio Referencial:</span>
+                                    <span>Bs. ${formatVES(tasaVenta)} / USD</span>
+                                </div>
+                                <div class="tx-totales-row highlight">
+                                    <span>Total de la Compra:</span>
+                                    <span style="color:#2563eb;">$${totalUSD.toFixed(2)} USD ≈ Bs. ${formatVES(totalVES)}</span>
+                                </div>
+                                <div class="tx-totales-row" style="margin-top:4px;">
+                                    <span>Estado Financiero:</span>
+                                    <span>
+                                        ${esCredito 
+                                            ? (saldoDeudaUSD > 0.01 
+                                                ? `<strong style="color:#b45309;"><i class="fas fa-clock"></i> Pendiente por Pagar: $${totalUSD.toFixed(2)} USD</strong>`
+                                                : `<strong style="color:#16a34a;"><i class="fas fa-circle-check"></i> Totalmente Liquidado</strong>`
+                                              )
+                                            : `<strong style="color:#16a34a;"><i class="fas fa-check"></i> Pagado de Contado</strong>`
+                                        }
+                                    </span>
+                                </div>
+                            </div>
+
+                            <!-- 4. Botones de Acción -->
+                            <div class="tx-desglose-actions">
+                                ${(esCredito && saldoDeudaUSD > 0.01) ? `
+                                    <button type="button" class="btn-desglose-pagar" onclick="abrirModalReportarPagoCliente({ referenciaCompra: '${v.id}', montoUSD: ${totalUSD} })">
+                                        <i class="fas fa-credit-card"></i> Pagar / Abonar a esta Compra
+                                    </button>
+                                ` : ''}
+                                <button type="button" class="btn-desglose-cerrar" onclick="toggleDesgloseVentaCliente('${v.id}')">
+                                    <i class="fas fa-chevron-up"></i> Ocultar Desglose
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+
+            const btnVerMasC = restantesC > 0 ? `
+                <button type="button" class="customer-load-more-btn" onclick="verMasComprasClientePanel()">
+                    <i class="fas fa-chevron-down"></i> Mostrar más compras (${restantesC} restantes)
+                </button>
+            ` : '';
+
+            comprasListEl.innerHTML = cardsHtmlC + btnVerMasC;
+        }
+    }
+
+    // 4. Sincronizar estado visual de los botones de filtro de Pagos
+    const pagosFiltrosEl = document.getElementById('cliente-pagos-filtros');
+    if (pagosFiltrosEl) {
+        pagosFiltrosEl.querySelectorAll('[data-pago-estado]').forEach(btn => {
+            btn.classList.toggle('active', btn.getAttribute('data-pago-estado') === f.pagosEstado);
+        });
+        pagosFiltrosEl.querySelectorAll('[data-pago-dias]').forEach(btn => {
+            btn.classList.toggle('active', btn.getAttribute('data-pago-dias') === f.pagosDias);
+        });
+    }
+    const inputFechaP = document.getElementById('cliente-pagos-fecha-input');
+    if (inputFechaP && inputFechaP.value !== (f.pagosFecha || '')) inputFechaP.value = f.pagosFecha || '';
+    const clearFechaP = document.getElementById('cliente-pagos-fecha-clear');
+    if (clearFechaP) clearFechaP.style.display = f.pagosFecha ? 'inline-flex' : 'none';
+
+    // 5. Filtrar y renderizar Pagos y Abonos
+    const pagosFiltrados = pagosOrdenados.filter(a => {
+        const esPend = a.estado === 'PENDIENTE_CONFIRMACION';
+        const esRech = a.estado === 'RECHAZADO';
+        const esAprob = !esPend && !esRech;
+        if (f.pagosEstado === 'aprobado' && !esAprob) return false;
+        if (f.pagosEstado === 'pendiente' && !esPend) return false;
+        return _coincideFiltroDiasCuenta(a, f.pagosDias, f.pagosFecha);
+    });
+
+    const hayFiltroPagos = f.pagosEstado !== 'todos' || f.pagosDias !== 'todos';
+    const pagosBadge = document.getElementById('cliente-pagos-badge');
+    if (pagosBadge) {
+        pagosBadge.textContent = (hayFiltroPagos && pagosOrdenados.length > 0)
+            ? `${pagosFiltrados.length} de ${pagosOrdenados.length}`
+            : `${pagosOrdenados.length} abono${pagosOrdenados.length === 1 ? '' : 's'}`;
+    }
+
+    const pagosListEl = document.getElementById('cliente-pagos-list-wrapper');
+    if (pagosListEl) {
+        if (pagosFiltrados.length === 0) {
+            const esFiltroVacioP = pagosOrdenados.length > 0 && hayFiltroPagos;
+            pagosListEl.innerHTML = `
+                <div class="empty-cards-state">
+                    <i class="fas ${esFiltroVacioP ? 'fa-filter-circle-xmark' : 'fa-receipt'}"></i>
+                    <p>${esFiltroVacioP ? 'No tienes pagos registrados que coincidan con este filtro.' : 'Sin pagos reportados todavía. Presiona "Reportar" para registrar tu comprobante.'}</p>
+                    ${esFiltroVacioP ? `<button type="button" class="customer-filter-btn active" onclick="filtrarPagosClientePanel({ estado: 'todos', dias: 'todos', fecha: '' })" style="margin-top:8px;">Ver todos mis pagos (${pagosOrdenados.length})</button>` : ''}
+                </div>
+            `;
+        } else {
+            const limiteP = f.pagosLimite || 12;
+            const visiblesP = pagosFiltrados.slice(0, limiteP);
+            const restantesP = Math.max(0, pagosFiltrados.length - visiblesP.length);
+
+            const cardsHtmlP = visiblesP.map(a => {
+                const esPendiente = a.estado === 'PENDIENTE_CONFIRMACION';
+                const esRechazado = a.estado === 'RECHAZADO';
+                const tasaAbono = Number(a.tasaMomento || AppState.tasaActiva || AppState.tasaUSD_BCV || 0);
+
+                const { esDivisa, montoUSD: usdVal, montoVES: vesVal } = typeof sanitizarAbonoMonedas === 'function'
+                    ? sanitizarAbonoMonedas(a, tasaAbono)
+                    : { esDivisa: false, montoUSD: Number(a.montoUSD || 0), montoVES: Number(a.montoVES || 0) };
+
+                const montoPrincipal = esDivisa
+                    ? `$${usdVal.toFixed(2)} USD`
+                    : `Bs. ${formatVES(vesVal)}`;
+                const montoSecundario = esDivisa
+                    ? (vesVal > 0 ? `Bs. ${formatVES(vesVal)}` : '')
+                    : (usdVal > 0 ? `$${usdVal.toFixed(2)} USD` : '');
+
+                const metodoTxt = a.formaPago || a.metodo || 'Pago Móvil';
+
+                let statusClass = 'badge-approved';
+                let statusText = 'Aprobado';
+                let statusIcon = 'fa-check';
+
+                if (esPendiente) {
+                    statusClass = 'badge-pending';
+                    statusText = 'En Verificación';
+                    statusIcon = 'fa-hourglass-half';
+                } else if (esRechazado) {
+                    statusClass = 'badge-rejected';
+                    statusText = 'Rechazado';
+                    statusIcon = 'fa-times-circle';
+                }
+
+                return `
+                    <div class="transaction-card">
+                        <div class="tx-left">
+                            <div class="tx-icon-pill ${esDivisa ? 'tx-icon-pago' : 'tx-icon-ves'}">
+                                <i class="fas ${esDivisa ? 'fa-dollar-sign' : 'fa-mobile-screen'}"></i>
+                            </div>
+                            <div class="tx-details">
+                                <div class="tx-ref">
+                                    <span>Ref: ${a.referencia || 'S/R'}</span>
+                                    <span class="tx-type-tag">${metodoTxt}</span>
+                                </div>
+                                <span class="tx-desc">
+                                    ${a.nota ? `Nota: ${a.nota}` : metodoTxt}
+                                </span>
+                                <span class="tx-date">
+                                    <i class="far fa-calendar-alt"></i> ${(typeof formatearFechaLegible === 'function') ? formatearFechaLegible(a.fecha) : (a.fecha || 'Fecha N/A')}
+                                </span>
+                            </div>
+                        </div>
+                        <div class="tx-right">
+                            <span class="tx-amount" style="color:${esPendiente ? '#d97706' : (esRechazado ? '#dc2626' : '#16a34a')};">
+                                ${montoPrincipal}
+                            </span>
+                            ${montoSecundario ? `<span class="tx-amount-ves">${montoSecundario}</span>` : ''}
+                            <span class="tx-status-badge ${statusClass}">
+                                <i class="fas ${statusIcon}"></i>
+                                ${statusText}
+                            </span>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+
+            const btnVerMasP = restantesP > 0 ? `
+                <button type="button" class="customer-load-more-btn" onclick="verMasPagosClientePanel()">
+                    <i class="fas fa-chevron-down"></i> Mostrar más pagos (${restantesP} restantes)
+                </button>
+            ` : '';
+
+            pagosListEl.innerHTML = cardsHtmlP + btnVerMasP;
+        }
+    }
+}
+
+function cambiarVistaCuentaCliente(vista) {
+    if (!window._clienteCuentaFiltros) return;
+    window._clienteCuentaFiltros.vista = vista || 'compras';
+    renderizarListasCuentaCliente();
+}
+window.cambiarVistaCuentaCliente = cambiarVistaCuentaCliente;
+
+function filtrarComprasClientePanel(cambios) {
+    if (!window._clienteCuentaFiltros) return;
+    if (cambios && typeof cambios.tipo === 'string') {
+        window._clienteCuentaFiltros.comprasTipo = cambios.tipo;
+    }
+    if (cambios && typeof cambios.dias === 'string') {
+        window._clienteCuentaFiltros.comprasDias = cambios.dias;
+    }
+    if (cambios && typeof cambios.fecha === 'string') {
+        window._clienteCuentaFiltros.comprasFecha = cambios.fecha;
+    }
+    window._clienteCuentaFiltros.comprasLimite = 12;
+    renderizarListasCuentaCliente();
+}
+window.filtrarComprasClientePanel = filtrarComprasClientePanel;
+
+function verMasComprasClientePanel() {
+    if (!window._clienteCuentaFiltros) return;
+    window._clienteCuentaFiltros.comprasLimite = (window._clienteCuentaFiltros.comprasLimite || 12) + 12;
+    renderizarListasCuentaCliente();
+}
+window.verMasComprasClientePanel = verMasComprasClientePanel;
+
+function filtrarPagosClientePanel(cambios) {
+    if (!window._clienteCuentaFiltros) return;
+    if (cambios && typeof cambios.estado === 'string') {
+        window._clienteCuentaFiltros.pagosEstado = cambios.estado;
+    }
+    if (cambios && typeof cambios.dias === 'string') {
+        window._clienteCuentaFiltros.pagosDias = cambios.dias;
+    }
+    if (cambios && typeof cambios.fecha === 'string') {
+        window._clienteCuentaFiltros.pagosFecha = cambios.fecha;
+    }
+    window._clienteCuentaFiltros.pagosLimite = 12;
+    renderizarListasCuentaCliente();
+}
+window.filtrarPagosClientePanel = filtrarPagosClientePanel;
+
+function verMasPagosClientePanel() {
+    if (!window._clienteCuentaFiltros) return;
+    window._clienteCuentaFiltros.pagosLimite = (window._clienteCuentaFiltros.pagosLimite || 12) + 12;
+    renderizarListasCuentaCliente();
+}
+window.verMasPagosClientePanel = verMasPagosClientePanel;
 
 /**
  * Alterna el panel de desglose detallado de una compra ("¿Qué debo exactamente y por qué?")

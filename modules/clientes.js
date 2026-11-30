@@ -2595,142 +2595,101 @@ function verDetalleCliente(id, abrirModal = true) {
         });
     }
 
-    transacciones.sort((a, b) => new Date(a.fecha) - new Date(b.fecha));
-
-    // Actualizar badge contador
-    const countEl = document.getElementById('det-movimientos-contador');
-    if (countEl) {
-        countEl.textContent = `${transacciones.length} movimiento${transacciones.length === 1 ? '' : 's'}`;
+    function obtenerFechaLocalISO360(fechaObj) {
+        const d = fechaObj instanceof Date ? fechaObj : new Date();
+        const y = d.getFullYear();
+        const m = String(d.getMonth() + 1).padStart(2, '0');
+        const day = String(d.getDate()).padStart(2, '0');
+        return `${y}-${m}-${day}`;
     }
+
+    function parsearFechaMovimiento360(mov) {
+        const raw = mov ? (mov.fecha || '') : '';
+        let ts = 0;
+        let isoDate = '';
+
+        if (mov && typeof mov.timestamp === 'number' && !isNaN(mov.timestamp) && mov.timestamp > 0) {
+            ts = mov.timestamp;
+        } else if (mov && typeof mov.createdAt === 'number' && !isNaN(mov.createdAt) && mov.createdAt > 0) {
+            ts = mov.createdAt;
+        }
+
+        const str = String(raw || '').trim();
+        const isoMatch = str.match(/^(\d{4})-(\d{2})-(\d{2})(?:[T\s](\d{2}):(\d{2})(?::(\d{2}))?)?/);
+        if (isoMatch) {
+            isoDate = `${isoMatch[1]}-${isoMatch[2]}-${isoMatch[3]}`;
+            if (!ts) {
+                const yr = Number(isoMatch[1]);
+                const mo = Number(isoMatch[2]) - 1;
+                const dy = Number(isoMatch[3]);
+                const hh = Number(isoMatch[4] || 0);
+                const mm = Number(isoMatch[5] || 0);
+                const ss = Number(isoMatch[6] || 0);
+                ts = new Date(yr, mo, dy, hh, mm, ss).getTime();
+            }
+        } else {
+            const dmyMatch = str.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})(?:[\s,]+(\d{1,2}):(\d{2}))?/);
+            if (dmyMatch) {
+                const dy = Number(dmyMatch[1]);
+                const mo = Number(dmyMatch[2]);
+                const yr = Number(dmyMatch[3]);
+                isoDate = `${yr}-${String(mo).padStart(2, '0')}-${String(dy).padStart(2, '0')}`;
+                if (!ts) {
+                    ts = new Date(yr, mo - 1, dy, Number(dmyMatch[4] || 0), Number(dmyMatch[5] || 0), 0).getTime();
+                }
+            } else if (str) {
+                const parsed = new Date(str);
+                if (!isNaN(parsed.getTime())) {
+                    if (!ts) ts = parsed.getTime();
+                    isoDate = obtenerFechaLocalISO360(parsed);
+                }
+            }
+        }
+
+        if (!isoDate && ts > 0) {
+            isoDate = obtenerFechaLocalISO360(new Date(ts));
+        }
+
+        return { ts: ts || 0, isoDate };
+    }
+
+    transacciones.forEach((t, idx) => {
+        const info = parsearFechaMovimiento360(t);
+        t._ts360 = info.ts;
+        t._isoDate360 = info.isoDate;
+        t._origIdx360 = idx;
+    });
+
+    // Orden cronológico ascendente para calcular con exactitud matemática el saldo acumulado
+    transacciones.sort((a, b) => (a._ts360 - b._ts360) || (a._origIdx360 - b._origIdx360));
 
     let saldoAcumuladoUSD = 0;
-    const rowsDesktop = [];
-    const cardsMobile = [];
+    const clienteUltimasTransacciones = transacciones.map((t, seq) => {
+        saldoAcumuladoUSD += (t.cargoUSD - t.abonoUSD);
+        const saldoVES = tasa > 0 ? (saldoAcumuladoUSD * tasa) : 0;
+        return {
+            ...t,
+            _seq360: seq,
+            saldoAcumuladoUSD,
+            saldoVES
+        };
+    });
 
-    let clienteUltimasTransacciones = [];
-    if (!transacciones.length) {
-        const mensajeVacio = `
-            <div style="text-align:center; padding:32px 16px; color:var(--text-muted, #64748b);">
-                <i class="fas fa-folder-open" style="font-size:2rem; opacity:0.35; margin-bottom:8px; display:block;"></i>
-                No hay movimientos registrados para este cliente.
-            </div>
-        `;
-        const tbody = document.getElementById('det-historial-body');
-        if (tbody) {
-            tbody.innerHTML = `<tr><td colspan="9" style="text-align:center; padding:32px 16px; color:var(--text-muted);">${mensajeVacio}</td></tr>`;
-        }
-        const mobileContainer = document.getElementById('det-historial-mobile');
-        if (mobileContainer) {
-            mobileContainer.innerHTML = mensajeVacio;
-        }
-    } else {
-        transacciones.forEach(t => {
-            saldoAcumuladoUSD += (t.cargoUSD - t.abonoUSD);
-            const saldoVES = tasa > 0 ? (saldoAcumuladoUSD * tasa) : 0;
-            const saldoEsDeudor = saldoAcumuladoUSD > 0;
-            const esCargo = t.cargoUSD > 0;
-            const esAbono = t.abonoUSD > 0;
-
-            clienteUltimasTransacciones.push({
-                ...t,
-                saldoAcumuladoUSD,
-                saldoVES
-            });
-
-            const esVentaDeshacible = t.esVenta && t.ventaId && !String(t.ventaId).startsWith('V_FIADO_');
-            const esCargoManual = t.esCargoManual;
-            const puedeReciboVenta = Boolean(t.esVenta && t.ventaId);
-            const puedeReciboAbono = Boolean(t.tipoOperacion === 'abono' && t.id && !t.esAjusteAdministrativo);
-            const btnReciboHtml = puedeReciboVenta
-                ? `<button type="button" class="btn btn-sm" onclick="abrirReciboVenta('${t.ventaId}')" title="Ver o enviar recibo digital" style="background:#ecfdf5; color:#047857; border:1px solid #a7f3d0; border-radius:6px; padding:3px 8px; font-size:0.75rem; font-weight:700; cursor:pointer; display:inline-flex; align-items:center; gap:4px;"><i class="fas fa-receipt"></i> Recibo</button>`
-                : (puedeReciboAbono
-                    ? `<button type="button" class="btn btn-sm" onclick="abrirReciboAbono('${t.id}')" title="Ver o enviar comprobante de abono" style="background:#ecfdf5; color:#047857; border:1px solid #a7f3d0; border-radius:6px; padding:3px 8px; font-size:0.75rem; font-weight:700; cursor:pointer; display:inline-flex; align-items:center; gap:4px;"><i class="fas fa-receipt"></i> Recibo</button>`
-                    : '');
-            const btnDeshacerHtml = esVentaDeshacible
-                ? `<button type="button" class="btn btn-sm" onclick="deshacerVentaCompra('${t.ventaId}', '${id}')" title="${esCargoManual ? 'Anular este préstamo o cargo manual' : 'Deshacer / Anular esta compra cargada por error'}" style="background:#fee2e2; color:#b91c1c; border:1px solid #fca5a5; border-radius:6px; padding:3px 8px; font-size:0.75rem; font-weight:700; cursor:pointer; display:inline-flex; align-items:center; gap:4px; transition:all 0.15s ease;"><i class="fas fa-rotate-left"></i> ${esCargoManual ? 'Anular cargo' : 'Deshacer'}</button>`
-                : '';
-            const accionTd = (btnReciboHtml || btnDeshacerHtml)
-                ? `<td style="padding:6px 10px; text-align:center; white-space:nowrap;"><div style="display:inline-flex; align-items:center; gap:5px;">${btnReciboHtml}${btnDeshacerHtml}</div></td>`
-                : `<td style="padding:6px 10px; text-align:center; color:var(--text-muted); font-size:0.8rem;">—</td>`;
-
-            // Fila Desktop
-            rowsDesktop.push(`
-                <tr>
-                    <td style="white-space:nowrap; padding:8px 10px;">${t.fecha}</td>
-                    <td style="padding:8px 10px;">
-                        ${t.concepto}
-                        ${t.pendiente ? `<span class="transaction-badge transaction-pending" style="font-size:0.7rem; margin-left:4px;">Confirmando</span>` : ''}
-                    </td>
-                    <td style="padding:8px 10px; max-width:200px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;" title="${escaparHtmlInventario ? escaparHtmlInventario(t.detalle) : t.detalle}">
-                        ${escaparHtmlInventario ? escaparHtmlInventario(t.detalle) : t.detalle}
-                    </td>
-                    <td class="num" style="padding:8px 10px; color:${esCargo ? '#dc2626' : 'inherit'}; font-weight:${esCargo ? '700' : 'normal'};">
-                        ${esCargo ? `$${t.cargoUSD.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` : '—'}
-                    </td>
-                    <td class="num" style="padding:8px 10px; color:${esAbono ? '#16a34a' : 'inherit'}; font-weight:${esAbono ? '700' : 'normal'};">
-                        ${esAbono ? `$${t.abonoUSD.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` : '—'}
-                    </td>
-                    <td class="num" style="padding:8px 10px;">${t.montoPagoVES}</td>
-                    <td class="num" style="padding:8px 10px; font-weight:bold; color:${saldoEsDeudor ? 'var(--danger, #dc2626)' : '#16a34a'};">
-                        $${saldoAcumuladoUSD.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                    </td>
-                    <td class="num" style="padding:8px 10px; font-weight:bold; color:${saldoEsDeudor ? 'var(--danger, #dc2626)' : '#16a34a'};">
-                        Bs. ${tasa > 0 ? saldoVES.toLocaleString('es-VE', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : '—'}
-                    </td>
-                    ${accionTd}
-                </tr>
-            `);
-
-            // Tarjeta Mobile Ergonómica (sin scroll horizontal)
-            cardsMobile.push(`
-                <div class="det-tx-card">
-                    <div class="det-tx-top">
-                        <div class="det-tx-title-group">
-                            <div class="det-tx-icon ${t.esAjusteAdministrativo ? 'det-tx-icon-abono' : (esAbono ? 'det-tx-icon-abono' : (esCargoManual ? 'det-tx-icon-prestamo' : 'det-tx-icon-cargo'))}">
-                                <i class="fas ${t.esAjusteAdministrativo ? 'fa-scale-balanced' : (esAbono ? 'fa-hand-holding-dollar' : (esCargoManual ? 'fa-hand-holding-dollar' : 'fa-cart-shopping'))}"></i>
-                            </div>
-                            <div style="min-width:0;">
-                                <div class="det-tx-title">${t.concepto}</div>
-                                <div style="font-size:0.72rem; color:#64748b;">${t.fecha}</div>
-                            </div>
-                        </div>
-                        <div class="det-tx-amount ${esAbono ? 'det-tx-amount-abono' : 'det-tx-amount-cargo'}">
-                            ${esCargo ? `+$${t.cargoUSD.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` : ''}
-                            ${esAbono ? `-$${t.abonoUSD.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` : ''}
-                            ${!esCargo && !esAbono ? '$0.00' : ''}
-                        </div>
-                    </div>
-                    ${t.detalle ? `<div class="det-tx-details" style="${esCargoManual ? 'background:#fef2f2; border-left:3px solid #dc2626; padding:6px 8px; border-radius:4px; font-weight:600;' : ''}">${escaparHtmlInventario ? escaparHtmlInventario(t.detalle) : t.detalle}</div>` : ''}
-                    <div class="det-tx-meta">
-                        <span>Saldo resultante:</span>
-                        <span class="det-tx-balance" style="color:${saldoEsDeudor ? '#dc2626' : '#16a34a'};">
-                            <strong>$${saldoAcumuladoUSD.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</strong>
-                            ${tasa > 0 ? `<small style="color:#64748b; margin-left:4px;">(Bs. ${saldoVES.toLocaleString('es-VE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })})</small>` : ''}
-                        </span>
-                    </div>
-                    ${(btnReciboHtml || esVentaDeshacible) ? `
-                        <div style="display:flex; justify-content:flex-end; gap:6px; flex-wrap:wrap; margin-top:8px; padding-top:6px; border-top:1px dashed #e2e8f0;">
-                            ${btnReciboHtml}
-                            ${esVentaDeshacible ? `
-                                <button type="button" class="btn btn-sm" onclick="deshacerVentaCompra('${t.ventaId}', '${id}')" style="background:#fee2e2; color:#b91c1c; border:1px solid #fca5a5; border-radius:6px; padding:4px 10px; font-size:0.75rem; font-weight:700; cursor:pointer; display:inline-flex; align-items:center; gap:5px;">
-                                    <i class="fas fa-rotate-left"></i> ${esCargoManual ? 'Anular este cargo / préstamo' : 'Deshacer esta compra'}
-                                </button>
-                            ` : ''}
-                        </div>
-                    ` : ''}
-                </div>
-            `);
-        });
-
-        const tbody = document.getElementById('det-historial-body');
-        if (tbody) tbody.innerHTML = rowsDesktop.join('');
-
-        const mobileContainer = document.getElementById('det-historial-mobile');
-        if (mobileContainer) mobileContainer.innerHTML = cardsMobile.join('');
+    // Si se abre otro cliente distinto, reiniciar el filtro de días y mantener orden "Más recientes primero"
+    const cambioDeCliente = window._cliente360RenderMeta && window._cliente360RenderMeta.id !== id;
+    if (!window._cliente360FiltroDias || cambioDeCliente) {
+        window._cliente360FiltroDias = 'todos';
+        window._cliente360FiltroFechaExacta = '';
+    }
+    if (!window._cliente360OrdenMovs || cambioDeCliente) {
+        window._cliente360OrdenMovs = 'desc';
     }
 
-    // Almacenar transacciones del cliente seleccionado en memoria para exportación/envío
+    // Almacenar transacciones del cliente seleccionado en memoria para exportación/envío y filtrado instantáneo
     window._cliente360Transacciones = clienteUltimasTransacciones;
+    window._cliente360RenderMeta = { id, tasa };
+
+    renderizarMovimientosCliente360();
 
     // Abrir modal si abrirModal es verdadero
     const modal = document.getElementById('modal-cliente-detalle');
@@ -2740,6 +2699,236 @@ function verDetalleCliente(id, abrirModal = true) {
     }
 }
 window.verDetalleCliente = verDetalleCliente;
+
+function renderizarMovimientosCliente360() {
+    const meta = window._cliente360RenderMeta || { id: clienteSeleccionadoId, tasa: 0 };
+    const id = meta.id;
+    const tasa = meta.tasa || 0;
+    const todas = Array.isArray(window._cliente360Transacciones) ? window._cliente360Transacciones : [];
+    const filtroDias = window._cliente360FiltroDias || 'todos';
+    const fechaExacta = window._cliente360FiltroFechaExacta || '';
+    const orden = window._cliente360OrdenMovs || 'desc';
+
+    // Sincronizar estado visual de botones de filtro y selector de fecha
+    const filtroBar = document.getElementById('det-movimientos-filtros');
+    if (filtroBar) {
+        filtroBar.querySelectorAll('[data-filtro-dias]').forEach(btn => {
+            const val = btn.getAttribute('data-filtro-dias');
+            btn.classList.toggle('active', filtroDias === val);
+        });
+    }
+    const inputFecha = document.getElementById('det-filtro-fecha-dia');
+    if (inputFecha && inputFecha.value !== fechaExacta) {
+        inputFecha.value = fechaExacta;
+    }
+    const btnClearFecha = document.getElementById('det-filtro-fecha-clear');
+    if (btnClearFecha) {
+        btnClearFecha.style.display = fechaExacta ? 'inline-flex' : 'none';
+    }
+    const btnOrden = document.getElementById('det-btn-orden-movs');
+    if (btnOrden) {
+        btnOrden.innerHTML = orden === 'desc'
+            ? '<i class="fas fa-arrow-down-wide-short"></i> Más recientes'
+            : '<i class="fas fa-arrow-up-short-wide"></i> Más antiguos';
+    }
+
+    // Calcular fecha local de hoy (YYYY-MM-DD) y límite según días seleccionados
+    const ahora = new Date();
+    const hoyISO = `${ahora.getFullYear()}-${String(ahora.getMonth() + 1).padStart(2, '0')}-${String(ahora.getDate()).padStart(2, '0')}`;
+    const inicioHoyMs = new Date(ahora.getFullYear(), ahora.getMonth(), ahora.getDate(), 0, 0, 0, 0).getTime();
+
+    let filtradas = todas;
+    if (filtroDias === 'fecha' && fechaExacta) {
+        filtradas = todas.filter(t => t._isoDate360 === fechaExacta);
+    } else if (filtroDias === 'hoy') {
+        filtradas = todas.filter(t => t._isoDate360 === hoyISO);
+    } else if (filtroDias === '7d' || filtroDias === '15d' || filtroDias === '30d') {
+        const diasNum = filtroDias === '7d' ? 7 : (filtroDias === '15d' ? 15 : 30);
+        const desdeMs = inicioHoyMs - ((diasNum - 1) * 86400000);
+        const desdeDate = new Date(desdeMs);
+        const desdeISO = `${desdeDate.getFullYear()}-${String(desdeDate.getMonth() + 1).padStart(2, '0')}-${String(desdeDate.getDate()).padStart(2, '0')}`;
+        filtradas = todas.filter(t => {
+            if (t._isoDate360) return t._isoDate360 >= desdeISO;
+            return (t._ts360 || 0) >= desdeMs;
+        });
+    }
+
+    // Ordenar según preferencia (Más recientes primero por defecto para ver lo último sin hacer scroll)
+    const listaMostrar = filtradas.slice();
+    if (orden === 'desc') {
+        listaMostrar.sort((a, b) => (b._seq360 - a._seq360));
+    } else {
+        listaMostrar.sort((a, b) => (a._seq360 - b._seq360));
+    }
+
+    // Actualizar badge contador
+    const countEl = document.getElementById('det-movimientos-contador');
+    if (countEl) {
+        const hayFiltroActivo = filtroDias !== 'todos';
+        if (hayFiltroActivo && todas.length > 0) {
+            countEl.textContent = `${listaMostrar.length} de ${todas.length} movimiento${todas.length === 1 ? '' : 's'}`;
+        } else {
+            countEl.textContent = `${todas.length} movimiento${todas.length === 1 ? '' : 's'}`;
+        }
+    }
+
+    const tbody = document.getElementById('det-historial-body');
+    const mobileContainer = document.getElementById('det-historial-mobile');
+
+    if (!listaMostrar.length) {
+        const esFiltroVacio = todas.length > 0 && filtroDias !== 'todos';
+        const textoVacio = esFiltroVacio
+            ? 'No hay movimientos en el rango de días seleccionado.'
+            : 'No hay movimientos registrados para este cliente.';
+        const botonVerTodos = esFiltroVacio
+            ? `<div style="margin-top:10px;"><button type="button" class="btn btn-sm btn-outline" onclick="aplicarFiltroDiasCliente360('todos')" style="font-weight:700;">Ver todos los movimientos (${todas.length})</button></div>`
+            : '';
+        const mensajeVacio = `
+            <div style="text-align:center; padding:28px 16px; color:var(--text-muted, #64748b);">
+                <i class="fas ${esFiltroVacio ? 'fa-calendar-xmark' : 'fa-folder-open'}" style="font-size:1.9rem; opacity:0.38; margin-bottom:8px; display:block;"></i>
+                ${textoVacio}
+                ${botonVerTodos}
+            </div>
+        `;
+        if (tbody) {
+            tbody.innerHTML = `<tr><td colspan="9" style="text-align:center; padding:24px 16px; color:var(--text-muted);">${mensajeVacio}</td></tr>`;
+        }
+        if (mobileContainer) {
+            mobileContainer.innerHTML = mensajeVacio;
+        }
+        return;
+    }
+
+    const rowsDesktop = [];
+    const cardsMobile = [];
+
+    listaMostrar.forEach(t => {
+        const saldoAcumuladoUSD = Number(t.saldoAcumuladoUSD || 0);
+        const saldoVES = Number(t.saldoVES || 0);
+        const saldoEsDeudor = saldoAcumuladoUSD > 0;
+        const esCargo = t.cargoUSD > 0;
+        const esAbono = t.abonoUSD > 0;
+
+        const esVentaDeshacible = t.esVenta && t.ventaId && !String(t.ventaId).startsWith('V_FIADO_');
+        const esCargoManual = t.esCargoManual;
+        const puedeReciboVenta = Boolean(t.esVenta && t.ventaId);
+        const puedeReciboAbono = Boolean(t.tipoOperacion === 'abono' && t.id && !t.esAjusteAdministrativo);
+        const btnReciboHtml = puedeReciboVenta
+            ? `<button type="button" class="btn btn-sm" onclick="abrirReciboVenta('${t.ventaId}')" title="Ver o enviar recibo digital" style="background:#ecfdf5; color:#047857; border:1px solid #a7f3d0; border-radius:6px; padding:3px 8px; font-size:0.75rem; font-weight:700; cursor:pointer; display:inline-flex; align-items:center; gap:4px;"><i class="fas fa-receipt"></i> Recibo</button>`
+            : (puedeReciboAbono
+                ? `<button type="button" class="btn btn-sm" onclick="abrirReciboAbono('${t.id}')" title="Ver o enviar comprobante de abono" style="background:#ecfdf5; color:#047857; border:1px solid #a7f3d0; border-radius:6px; padding:3px 8px; font-size:0.75rem; font-weight:700; cursor:pointer; display:inline-flex; align-items:center; gap:4px;"><i class="fas fa-receipt"></i> Recibo</button>`
+                : '');
+        const btnDeshacerHtml = esVentaDeshacible
+            ? `<button type="button" class="btn btn-sm" onclick="deshacerVentaCompra('${t.ventaId}', '${id}')" title="${esCargoManual ? 'Anular este préstamo o cargo manual' : 'Deshacer / Anular esta compra cargada por error'}" style="background:#fee2e2; color:#b91c1c; border:1px solid #fca5a5; border-radius:6px; padding:3px 8px; font-size:0.75rem; font-weight:700; cursor:pointer; display:inline-flex; align-items:center; gap:4px; transition:all 0.15s ease;"><i class="fas fa-rotate-left"></i> ${esCargoManual ? 'Anular cargo' : 'Deshacer'}</button>`
+            : '';
+        const accionTd = (btnReciboHtml || btnDeshacerHtml)
+            ? `<td style="padding:6px 10px; text-align:center; white-space:nowrap;"><div style="display:inline-flex; align-items:center; gap:5px;">${btnReciboHtml}${btnDeshacerHtml}</div></td>`
+            : `<td style="padding:6px 10px; text-align:center; color:var(--text-muted); font-size:0.8rem;">—</td>`;
+
+        // Fila Desktop
+        rowsDesktop.push(`
+            <tr>
+                <td style="white-space:nowrap; padding:8px 10px;">${t.fecha}</td>
+                <td style="padding:8px 10px;">
+                    ${t.concepto}
+                    ${t.pendiente ? `<span class="transaction-badge transaction-pending" style="font-size:0.7rem; margin-left:4px;">Confirmando</span>` : ''}
+                </td>
+                <td style="padding:8px 10px; max-width:200px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;" title="${escaparHtmlInventario ? escaparHtmlInventario(t.detalle) : t.detalle}">
+                    ${escaparHtmlInventario ? escaparHtmlInventario(t.detalle) : t.detalle}
+                </td>
+                <td class="num" style="padding:8px 10px; color:${esCargo ? '#dc2626' : 'inherit'}; font-weight:${esCargo ? '700' : 'normal'};">
+                    ${esCargo ? `$${t.cargoUSD.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` : '—'}
+                </td>
+                <td class="num" style="padding:8px 10px; color:${esAbono ? '#16a34a' : 'inherit'}; font-weight:${esAbono ? '700' : 'normal'};">
+                    ${esAbono ? `$${t.abonoUSD.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` : '—'}
+                </td>
+                <td class="num" style="padding:8px 10px;">${t.montoPagoVES}</td>
+                <td class="num" style="padding:8px 10px; font-weight:bold; color:${saldoEsDeudor ? 'var(--danger, #dc2626)' : '#16a34a'};">
+                    $${saldoAcumuladoUSD.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                </td>
+                <td class="num" style="padding:8px 10px; font-weight:bold; color:${saldoEsDeudor ? 'var(--danger, #dc2626)' : '#16a34a'};">
+                    Bs. ${tasa > 0 ? saldoVES.toLocaleString('es-VE', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : '—'}
+                </td>
+                ${accionTd}
+            </tr>
+        `);
+
+        // Tarjeta Mobile Ergonómica (sin scroll horizontal)
+        cardsMobile.push(`
+            <div class="det-tx-card">
+                <div class="det-tx-top">
+                    <div class="det-tx-title-group">
+                        <div class="det-tx-icon ${t.esAjusteAdministrativo ? 'det-tx-icon-abono' : (esAbono ? 'det-tx-icon-abono' : (esCargoManual ? 'det-tx-icon-prestamo' : 'det-tx-icon-cargo'))}">
+                            <i class="fas ${t.esAjusteAdministrativo ? 'fa-scale-balanced' : (esAbono ? 'fa-hand-holding-dollar' : (esCargoManual ? 'fa-hand-holding-dollar' : 'fa-cart-shopping'))}"></i>
+                        </div>
+                        <div style="min-width:0;">
+                            <div class="det-tx-title">${t.concepto}</div>
+                            <div style="font-size:0.72rem; color:#64748b;">${t.fecha}</div>
+                        </div>
+                    </div>
+                    <div class="det-tx-amount ${esAbono ? 'det-tx-amount-abono' : 'det-tx-amount-cargo'}">
+                        ${esCargo ? `+$${t.cargoUSD.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` : ''}
+                        ${esAbono ? `-$${t.abonoUSD.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` : ''}
+                        ${!esCargo && !esAbono ? '$0.00' : ''}
+                    </div>
+                </div>
+                ${t.detalle ? `<div class="det-tx-details" style="${esCargoManual ? 'background:#fef2f2; border-left:3px solid #dc2626; padding:6px 8px; border-radius:4px; font-weight:600;' : ''}">${escaparHtmlInventario ? escaparHtmlInventario(t.detalle) : t.detalle}</div>` : ''}
+                <div class="det-tx-meta">
+                    <span>Saldo resultante:</span>
+                    <span class="det-tx-balance" style="color:${saldoEsDeudor ? '#dc2626' : '#16a34a'};">
+                        <strong>$${saldoAcumuladoUSD.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</strong>
+                        ${tasa > 0 ? `<small style="color:#64748b; margin-left:4px;">(Bs. ${saldoVES.toLocaleString('es-VE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })})</small>` : ''}
+                    </span>
+                </div>
+                ${(btnReciboHtml || esVentaDeshacible) ? `
+                    <div style="display:flex; justify-content:flex-end; gap:6px; flex-wrap:wrap; margin-top:8px; padding-top:6px; border-top:1px dashed #e2e8f0;">
+                        ${btnReciboHtml}
+                        ${esVentaDeshacible ? `
+                            <button type="button" class="btn btn-sm" onclick="deshacerVentaCompra('${t.ventaId}', '${id}')" style="background:#fee2e2; color:#b91c1c; border:1px solid #fca5a5; border-radius:6px; padding:4px 10px; font-size:0.75rem; font-weight:700; cursor:pointer; display:inline-flex; align-items:center; gap:5px;">
+                                <i class="fas fa-rotate-left"></i> ${esCargoManual ? 'Anular este cargo / préstamo' : 'Deshacer esta compra'}
+                            </button>
+                        ` : ''}
+                    </div>
+                ` : ''}
+            </div>
+        `);
+    });
+
+    if (tbody) tbody.innerHTML = rowsDesktop.join('');
+    if (mobileContainer) mobileContainer.innerHTML = cardsMobile.join('');
+}
+
+function aplicarFiltroDiasCliente360(rango) {
+    window._cliente360FiltroDias = rango || 'todos';
+    window._cliente360FiltroFechaExacta = '';
+    renderizarMovimientosCliente360();
+}
+window.aplicarFiltroDiasCliente360 = aplicarFiltroDiasCliente360;
+
+function aplicarFiltroFechaExactaCliente360(fechaISO) {
+    const limpia = String(fechaISO || '').trim();
+    if (!limpia) {
+        limpiarFiltroFechaCliente360();
+        return;
+    }
+    window._cliente360FiltroFechaExacta = limpia;
+    window._cliente360FiltroDias = 'fecha';
+    renderizarMovimientosCliente360();
+}
+window.aplicarFiltroFechaExactaCliente360 = aplicarFiltroFechaExactaCliente360;
+
+function limpiarFiltroFechaCliente360() {
+    window._cliente360FiltroFechaExacta = '';
+    window._cliente360FiltroDias = 'todos';
+    renderizarMovimientosCliente360();
+}
+window.limpiarFiltroFechaCliente360 = limpiarFiltroFechaCliente360;
+
+function alternarOrdenMovimientosCliente360() {
+    window._cliente360OrdenMovs = (window._cliente360OrdenMovs === 'asc') ? 'desc' : 'asc';
+    renderizarMovimientosCliente360();
+}
+window.alternarOrdenMovimientosCliente360 = alternarOrdenMovimientosCliente360;
 
 function cerrarModalDetalleCliente() {
     const modal = document.getElementById('modal-cliente-detalle');
