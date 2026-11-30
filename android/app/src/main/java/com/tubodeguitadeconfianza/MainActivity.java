@@ -7,6 +7,9 @@ import android.content.Intent;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
+import android.net.ConnectivityManager;
+import android.net.Network;
+import android.net.NetworkCapabilities;
 import android.net.Uri;
 import android.os.Bundle;
 import android.os.Handler;
@@ -15,6 +18,7 @@ import android.provider.MediaStore;
 import android.util.Log;
 import android.view.Gravity;
 import android.view.View;
+import android.view.ViewGroup;
 import android.view.Window;
 import android.view.animation.AccelerateDecelerateInterpolator;
 import android.webkit.CookieManager;
@@ -38,20 +42,44 @@ import androidx.activity.result.contract.ActivityResultContracts;
 import android.Manifest;
 import android.content.pm.PackageManager;
 import android.webkit.PermissionRequest;
+import android.content.Context;
+import android.content.SharedPreferences;
+import android.os.Build;
+import android.security.keystore.KeyGenParameterSpec;
+import android.security.keystore.KeyProperties;
+import android.util.Base64;
+import android.webkit.JavascriptInterface;
 import androidx.core.content.ContextCompat;
 import androidx.core.content.FileProvider;
 
+import org.json.JSONObject;
+
 import java.io.File;
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.security.KeyStore;
+
+import javax.crypto.Cipher;
+import javax.crypto.KeyGenerator;
+import javax.crypto.SecretKey;
+import javax.crypto.spec.GCMParameterSpec;
 
 public class MainActivity extends ComponentActivity {
     private static final String APP_URL = "https://tubodeguitadeconfianza.vercel.app/";
     private static final String LOCAL_URL = "file:///android_asset/www/index.html";
 
+    private static final String PREFS_NAME = "bodeguita_auth_vault_v1";
+    private static final String KEY_CRED_USER = "cred_user";
+    private static final String KEY_CRED_PASS = "cred_pass";
+    private static final String KEY_SESSION_JSON = "session_json";
+    private static final String KEYSTORE_ALIAS = "bodeguita_auth_aes_key";
+
     private WebView webView;
     private View splashView;
     private boolean localFallbackShown = false;
     private boolean pageReady = false;
+    private boolean splashDismissed = false;
+    private volatile String currentPageUrl = APP_URL;
     private final Handler splashHandler = new Handler(Looper.getMainLooper());
 
     private ValueCallback<Uri[]> uploadMessage;
@@ -133,8 +161,8 @@ public class MainActivity extends ComponentActivity {
 
         webView.loadUrl(APP_URL);
 
-        // Evita que una conexión lenta deje la pantalla de bienvenida indefinidamente.
-        splashHandler.postDelayed(this::hideSplash, 6500);
+        // Límite de seguridad reducido para que una red lenta nunca bloquee el acceso.
+        splashHandler.postDelayed(this::hideSplash, 3500);
 
         OnBackPressedDispatcher dispatcher = getOnBackPressedDispatcher();
         dispatcher.addCallback(this, new OnBackPressedCallback(true) {
@@ -150,12 +178,44 @@ public class MainActivity extends ComponentActivity {
         });
     }
 
-    @SuppressLint("SetJavaScriptEnabled")
+    private boolean isNetworkAvailable() {
+        try {
+            ConnectivityManager cm = (ConnectivityManager) getSystemService(Context.CONNECTIVITY_SERVICE);
+            if (cm == null) return true;
+            Network active = cm.getActiveNetwork();
+            if (active == null) return false;
+            NetworkCapabilities caps = cm.getNetworkCapabilities(active);
+            return caps != null && caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET);
+        } catch (Exception e) {
+            return true;
+        }
+    }
+
+    private void flushCookiesAsync() {
+        new Thread(() -> {
+            try {
+                CookieManager.getInstance().flush();
+            } catch (Exception ignored) {}
+        }, "cookie-flush").start();
+    }
+
+    @SuppressLint({"SetJavaScriptEnabled", "JavascriptInterface"})
+    @SuppressWarnings("deprecation")
     private void configureWebView() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            webView.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_YES);
+            webView.setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_IMPORTANT, false);
+        }
+
+        webView.setBackgroundColor(Color.rgb(8, 18, 35));
+        webView.setLayerType(View.LAYER_TYPE_HARDWARE, null);
+        webView.setOverScrollMode(View.OVER_SCROLL_NEVER);
+
         WebSettings s = webView.getSettings();
         s.setJavaScriptEnabled(true);
         s.setDomStorageEnabled(true);
         s.setDatabaseEnabled(true);
+        s.setSaveFormData(true);
         s.setAllowFileAccess(true);
         s.setAllowContentAccess(true);
         s.setSupportZoom(false);
@@ -164,10 +224,16 @@ public class MainActivity extends ComponentActivity {
         s.setMediaPlaybackRequiresUserGesture(false);
         s.setJavaScriptCanOpenWindowsAutomatically(true);
         s.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
-        s.setCacheMode(WebSettings.LOAD_DEFAULT);
+        s.setOffscreenPreRaster(true);
+        s.setNeedInitialFocus(false);
+        s.setCacheMode(isNetworkAvailable()
+                ? WebSettings.LOAD_DEFAULT
+                : WebSettings.LOAD_CACHE_ELSE_NETWORK);
 
         CookieManager.getInstance().setAcceptCookie(true);
         CookieManager.getInstance().setAcceptThirdPartyCookies(webView, true);
+
+        webView.addJavascriptInterface(new AndroidAuthBridge(), "AndroidAuthBridge");
 
         webView.setWebChromeClient(new WebChromeClient() {
             @Override
@@ -278,12 +344,32 @@ public class MainActivity extends ComponentActivity {
             }
 
             @Override
+            public void onPageStarted(WebView view, String url, android.graphics.Bitmap favicon) {
+                super.onPageStarted(view, url, favicon);
+                if (url != null) {
+                    currentPageUrl = url;
+                }
+            }
+
+            @Override
+            public void onPageCommitVisible(WebView view, String url) {
+                super.onPageCommitVisible(view, url);
+                if (url != null) {
+                    currentPageUrl = url;
+                }
+                // En cuanto el primer cuadro visible está listo en GPU, retirar el splash sin demoras artificiales
+                splashHandler.postDelayed(MainActivity.this::hideSplash, 60);
+            }
+
+            @Override
             public void onPageFinished(WebView view, String url) {
                 super.onPageFinished(view, url);
+                if (url != null) {
+                    currentPageUrl = url;
+                }
                 pageReady = true;
-                // Una pequeña pausa permite que el contenido termine de pintarse
-                // antes de retirar la identidad visual de bienvenida.
-                splashHandler.postDelayed(MainActivity.this::hideSplash, 500);
+                flushCookiesAsync();
+                hideSplash();
             }
 
             @Override
@@ -292,6 +378,7 @@ public class MainActivity extends ComponentActivity {
                 if (request.isForMainFrame() && !localFallbackShown) {
                     localFallbackShown = true;
                     pageReady = false;
+                    currentPageUrl = LOCAL_URL;
                     view.loadUrl(LOCAL_URL);
                 }
             }
@@ -457,15 +544,22 @@ public class MainActivity extends ComponentActivity {
     }
 
     private void hideSplash() {
-        if (splashView == null || splashView.getVisibility() != View.VISIBLE) return;
+        if (splashDismissed || splashView == null) return;
+        splashDismissed = true;
+        splashHandler.removeCallbacksAndMessages(null);
 
-        splashView.animate()
+        final View target = splashView;
+        splashView = null;
+
+        target.animate()
                 .alpha(0f)
-                .setDuration(280)
+                .setDuration(160)
                 .setInterpolator(new AccelerateDecelerateInterpolator())
                 .withEndAction(() -> {
-                    splashView.setVisibility(View.GONE);
-                    splashView = null;
+                    target.setVisibility(View.GONE);
+                    if (target.getParent() instanceof ViewGroup) {
+                        ((ViewGroup) target.getParent()).removeView(target);
+                    }
                 })
                 .start();
     }
@@ -474,9 +568,194 @@ public class MainActivity extends ComponentActivity {
         return Math.round(value * getResources().getDisplayMetrics().density);
     }
 
+    private boolean isTrustedAuthOrigin() {
+        String url = currentPageUrl;
+        if (url == null) return false;
+        return url.startsWith("https://tubodeguitadeconfianza.vercel.app")
+                || url.startsWith("file:///android_asset/www/");
+    }
+
+    private SecretKey getOrCreateVaultKey() throws Exception {
+        KeyStore ks = KeyStore.getInstance("AndroidKeyStore");
+        ks.load(null);
+        if (ks.containsAlias(KEYSTORE_ALIAS)) {
+            KeyStore.Entry entry = ks.getEntry(KEYSTORE_ALIAS, null);
+            if (entry instanceof KeyStore.SecretKeyEntry) {
+                return ((KeyStore.SecretKeyEntry) entry).getSecretKey();
+            }
+        }
+        KeyGenerator keyGen = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore");
+        KeyGenParameterSpec spec = new KeyGenParameterSpec.Builder(
+                KEYSTORE_ALIAS,
+                KeyProperties.PURPOSE_ENCRYPT | KeyProperties.PURPOSE_DECRYPT
+        )
+                .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
+                .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
+                .setKeySize(256)
+                .build();
+        keyGen.init(spec);
+        return keyGen.generateKey();
+    }
+
+    private String encryptVaultValue(String plain) {
+        if (plain == null || plain.isEmpty()) return "";
+        try {
+            SecretKey key = getOrCreateVaultKey();
+            Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
+            cipher.init(Cipher.ENCRYPT_MODE, key);
+            byte[] iv = cipher.getIV();
+            byte[] encrypted = cipher.doFinal(plain.getBytes(StandardCharsets.UTF_8));
+            byte[] combined = new byte[iv.length + encrypted.length];
+            System.arraycopy(iv, 0, combined, 0, iv.length);
+            System.arraycopy(encrypted, 0, combined, iv.length, encrypted.length);
+            return "v1:" + Base64.encodeToString(combined, Base64.NO_WRAP);
+        } catch (Exception e) {
+            Log.w("MainActivity", "KeyStore fallback en cifrado de credenciales", e);
+            return "b64:" + Base64.encodeToString(plain.getBytes(StandardCharsets.UTF_8), Base64.NO_WRAP);
+        }
+    }
+
+    private String decryptVaultValue(String stored) {
+        if (stored == null || stored.isEmpty()) return "";
+        try {
+            if (stored.startsWith("v1:")) {
+                byte[] combined = Base64.decode(stored.substring(3), Base64.NO_WRAP);
+                if (combined.length <= 12) return "";
+                byte[] iv = new byte[12];
+                byte[] cipherText = new byte[combined.length - 12];
+                System.arraycopy(combined, 0, iv, 0, 12);
+                System.arraycopy(combined, 12, cipherText, 0, cipherText.length);
+                SecretKey key = getOrCreateVaultKey();
+                Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
+                cipher.init(Cipher.DECRYPT_MODE, key, new GCMParameterSpec(128, iv));
+                byte[] plain = cipher.doFinal(cipherText);
+                return new String(plain, StandardCharsets.UTF_8);
+            }
+            if (stored.startsWith("b64:")) {
+                byte[] plain = Base64.decode(stored.substring(4), Base64.NO_WRAP);
+                return new String(plain, StandardCharsets.UTF_8);
+            }
+        } catch (Exception e) {
+            Log.w("MainActivity", "Error descifrando dato guardado", e);
+        }
+        return "";
+    }
+
+    private class AndroidAuthBridge {
+        @JavascriptInterface
+        public boolean saveCredentials(String userId, String password) {
+            if (!isTrustedAuthOrigin()) return false;
+            try {
+                SharedPreferences prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
+                prefs.edit()
+                        .putString(KEY_CRED_USER, encryptVaultValue(userId != null ? userId.trim() : ""))
+                        .putString(KEY_CRED_PASS, encryptVaultValue(password != null ? password : ""))
+                        .apply();
+                return true;
+            } catch (Exception e) {
+                Log.w("MainActivity", "Error guardando credenciales", e);
+                return false;
+            }
+        }
+
+        @JavascriptInterface
+        public String getCredentials() {
+            if (!isTrustedAuthOrigin()) return "";
+            try {
+                SharedPreferences prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
+                String u = decryptVaultValue(prefs.getString(KEY_CRED_USER, ""));
+                String p = decryptVaultValue(prefs.getString(KEY_CRED_PASS, ""));
+                if (u.isEmpty() && p.isEmpty()) return "";
+                JSONObject obj = new JSONObject();
+                obj.put("id", u);
+                obj.put("pass", p);
+                return obj.toString();
+            } catch (Exception e) {
+                Log.w("MainActivity", "Error leyendo credenciales", e);
+                return "";
+            }
+        }
+
+        @JavascriptInterface
+        public boolean clearCredentials() {
+            if (!isTrustedAuthOrigin()) return false;
+            try {
+                SharedPreferences prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
+                prefs.edit().remove(KEY_CRED_USER).remove(KEY_CRED_PASS).apply();
+                return true;
+            } catch (Exception e) {
+                return false;
+            }
+        }
+
+        @JavascriptInterface
+        public boolean saveSession(String sessionJson) {
+            if (!isTrustedAuthOrigin()) return false;
+            try {
+                SharedPreferences prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
+                if (sessionJson == null || sessionJson.isEmpty()) {
+                    prefs.edit().remove(KEY_SESSION_JSON).apply();
+                } else {
+                    prefs.edit().putString(KEY_SESSION_JSON, encryptVaultValue(sessionJson)).apply();
+                }
+                return true;
+            } catch (Exception e) {
+                return false;
+            }
+        }
+
+        @JavascriptInterface
+        public String getSession() {
+            if (!isTrustedAuthOrigin()) return "";
+            try {
+                SharedPreferences prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
+                return decryptVaultValue(prefs.getString(KEY_SESSION_JSON, ""));
+            } catch (Exception e) {
+                return "";
+            }
+        }
+
+        @JavascriptInterface
+        public boolean clearSession() {
+            if (!isTrustedAuthOrigin()) return false;
+            try {
+                SharedPreferences prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
+                prefs.edit().remove(KEY_SESSION_JSON).apply();
+                return true;
+            } catch (Exception e) {
+                return false;
+            }
+        }
+
+        @JavascriptInterface
+        public void notifyAppReady() {
+            if (!isTrustedAuthOrigin()) return;
+            runOnUiThread(MainActivity.this::hideSplash);
+        }
+    }
+
+    @Override
+    protected void onPause() {
+        super.onPause();
+        try {
+            CookieManager.getInstance().flush();
+        } catch (Exception ignored) {}
+    }
+
+    @Override
+    protected void onStop() {
+        super.onStop();
+        try {
+            CookieManager.getInstance().flush();
+        } catch (Exception ignored) {}
+    }
+
     @Override
     protected void onDestroy() {
         splashHandler.removeCallbacksAndMessages(null);
+        try {
+            CookieManager.getInstance().flush();
+        } catch (Exception ignored) {}
         if (webView != null) {
             webView.stopLoading();
             webView.destroy();

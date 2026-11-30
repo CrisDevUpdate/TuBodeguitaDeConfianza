@@ -10,6 +10,8 @@ let filtroHistorialEstado = 'TODOS';
 // Estado de ordenamiento predeterminado: DE LA MÁS NUEVA A LA MÁS VIEJA
 let ordenHistorialCampo = 'fecha'; // 'fecha' | 'id' | 'total' | 'cliente'
 let ordenHistorialDireccion = 'desc'; // 'desc' (más nueva a más vieja) | 'asc' (más vieja a más nueva)
+const HISTORIAL_GENERAL_PASO = 60;
+let historialGeneralLimite = HISTORIAL_GENERAL_PASO;
 
 /**
  * Extrae un valor numérico en milisegundos a partir de cualquier propiedad de fecha o timestamp de una venta
@@ -630,82 +632,106 @@ function renderizarHistorialVentasAdmin() {
             `;
         }
 
-        if (filtradas.length === 0) {
-            tbodyGeneral.innerHTML = `
-                <tr>
-                    <td colspan="8" style="text-align:center; padding:30px; color:var(--text-muted);">
-                        <i class="fas fa-search" style="font-size:2rem; margin-bottom:8px; opacity:0.4; display:block;"></i>
-                        No se encontraron registros de ventas con los filtros aplicados.
-                    </td>
-                </tr>
-            `;
-        } else {
-            // Ordenar rigurosamente de la más nueva a la más vieja (o según orden activo)
-            const ordenadas = ordenarListadoVentas(filtradas, ordenHistorialCampo, ordenHistorialDireccion);
-            tbodyGeneral.innerHTML = ordenadas.map(v => {
-                const totalUSD = Number(v.total || 0);
-                const totalVES = Number(v.totalVES || 0) || (tasa > 0 ? (totalUSD * tasa) : 0);
-                const fechaRaw = v.fecha || '—';
-                const fechaFmt = (typeof formatearFechaLegible === 'function') ? formatearFechaLegible(fechaRaw) : fechaRaw;
-                const itemsCount = Array.isArray(v.items) ? v.items.reduce((s, i) => s + Number(i.cantidad || 1), 0) : 1;
-                const esCredito = Boolean(v.tipo === 'Crédito' || v.tipo === 'credito' || v.tipoPago === 'Crédito' || v.tipoPago === 'credito' || v.metodoPago === 'Crédito' || v.modalidad === 'CREDITO' || v.esCredito === true || String(v.id || '').toUpperCase().startsWith('CRE_') || v.referencia === 'CRÉDITO-REGISTRADO' || String(v.referencia || '').toLowerCase().includes('crédito') || String(v.metodoDetalle || '').toLowerCase().includes('crédito'));
-                const metodo = esCredito ? 'Crédito' : (v.tipo || v.tipoPago || 'Contado');
-                
-                const badgeMetodo = esCredito
-                    ? '<span class="badge-status-pill badge-warning" style="font-weight:700;"><i class="fas fa-hand-holding-dollar"></i> Crédito</span>'
-                    : `<span class="badge-status-pill badge-success" style="font-weight:700;">${metodo}</span>`;
+        const esMovilViewport = window.innerWidth <= 768;
+        const mapaClientesNombre = new Map();
+        (AppState.clientes || []).forEach(c => {
+            if (c && c.id) mapaClientesNombre.set(c.id, c.nombre || c.id);
+        });
 
-                const clienteNom = v.clienteNombre || (v.clienteId ? (AppState.clientes.find(c => c.id === v.clienteId)?.nombre || v.clienteId) : 'Cliente General');
+        const ordenadas = filtradas.length > 0
+            ? ordenarListadoVentas(filtradas, ordenHistorialCampo, ordenHistorialDireccion)
+            : [];
+        const visibles = ordenadas.slice(0, historialGeneralLimite);
+        const restantes = Math.max(0, ordenadas.length - visibles.length);
 
-                const esConf = typeof window.esVentaOTransaccionConfirmada === 'function'
-                    ? window.esVentaOTransaccionConfirmada(v)
-                    : (v.confirmada === true || (!['PENDIENTE', 'PENDIENTE_CONFIRMACION', 'PENDIENTE_VERIFICACION', 'CONFIRMANDO', 'FALLIDO'].includes(String(v.estado || '').toUpperCase())));
-
-                return `
+        if (tbodyGeneral && (!esMovilViewport || !mobileListGeneral)) {
+            if (filtradas.length === 0) {
+                tbodyGeneral.innerHTML = `
                     <tr>
-                        <td style="font-weight:700; color:var(--primary-accent);">#${v.id}</td>
-                        <td style="font-size:0.85rem; color:var(--text-muted); font-weight:600; white-space:nowrap;">
-                            <i class="far fa-calendar-alt" style="margin-right:4px; opacity:0.7;"></i>${fechaFmt}
-                        </td>
-                        <td>
-                            <div style="font-weight:600;">${clienteNom}</div>
-                            <small style="color:var(--text-muted); font-size:0.75rem;">ID: ${v.clienteId || 'N/A'}</small>
-                        </td>
-                        <td>${itemsCount} unid.</td>
-                        <td>${badgeMetodo}</td>
-                        <td class="num" style="font-weight:700;">$${totalUSD.toFixed(2)}</td>
-                        <td class="num" style="color:#16a34a; font-weight:600;">Bs. ${totalVES.toFixed(2)}</td>
-                        <td style="text-align:center;">
-                            <div style="display:inline-flex; align-items:center; gap:6px; justify-content:center;">
-                                ${esConf ? `
-                                    <span class="badge-status-pill badge-success" style="font-size:0.72rem; padding:3px 8px; font-weight:700;" title="Transacción confirmada">
-                                        <i class="fas fa-check-circle"></i> Confirmado
-                                    </span>
-                                ` : `
-                                    <span class="badge-status-pill badge-warning" style="font-size:0.72rem; padding:3px 8px; font-weight:700;" title="Pendiente de validación en Usuarios & Aprobación">
-                                        <i class="fas fa-clock"></i> Pendiente
-                                    </span>
-                                `}
-                                <button type="button" class="btn btn-sm" onclick="abrirReciboVenta('${v.id}')" title="Ver o enviar recibo digital por WhatsApp" style="background:#ecfdf5; color:#047857; border:1px solid #a7f3d0; padding:4px 8px; border-radius:6px;">
-                                    <i class="fas fa-receipt"></i>
-                                </button>
-                                <button type="button" class="btn btn-sm btn-outline" onclick="abrirModalDetalleVenta('${v.id}')" title="Ver detalle de la venta">
-                                    <i class="fas fa-eye"></i>
-                                </button>
-                                ${!String(v.id).startsWith('V_FIADO_') ? `
-                                    <button type="button" class="btn btn-sm btn-outline-danger" onclick="deshacerVentaCompra('${v.id}', '${v.clienteId}')" title="Deshacer / Anular esta compra" style="color:#dc2626; border-color:#fca5a5; background:#fef2f2; padding:4px 8px; border-radius:6px;">
-                                        <i class="fas fa-rotate-left"></i>
-                                    </button>
-                                ` : ''}
-                            </div>
+                        <td colspan="8" style="text-align:center; padding:30px; color:var(--text-muted);">
+                            <i class="fas fa-search" style="font-size:2rem; margin-bottom:8px; opacity:0.4; display:block;"></i>
+                            No se encontraron registros de ventas con los filtros aplicados.
                         </td>
                     </tr>
                 `;
-            }).join('');
+            } else {
+                const filasHtml = visibles.map(v => {
+                    const totalUSD = Number(v.total || 0);
+                    const totalVES = Number(v.totalVES || 0) || (tasa > 0 ? (totalUSD * tasa) : 0);
+                    const fechaRaw = v.fecha || '—';
+                    const fechaFmt = (typeof formatearFechaLegible === 'function') ? formatearFechaLegible(fechaRaw) : fechaRaw;
+                    const itemsCount = Array.isArray(v.items) ? v.items.reduce((s, i) => s + Number(i.cantidad || 1), 0) : 1;
+                    const esCredito = Boolean(v.tipo === 'Crédito' || v.tipo === 'credito' || v.tipoPago === 'Crédito' || v.tipoPago === 'credito' || v.metodoPago === 'Crédito' || v.modalidad === 'CREDITO' || v.esCredito === true || String(v.id || '').toUpperCase().startsWith('CRE_') || v.referencia === 'CRÉDITO-REGISTRADO' || String(v.referencia || '').toLowerCase().includes('crédito') || String(v.metodoDetalle || '').toLowerCase().includes('crédito'));
+                    const metodo = esCredito ? 'Crédito' : (v.tipo || v.tipoPago || 'Contado');
+
+                    const badgeMetodo = esCredito
+                        ? '<span class="badge-status-pill badge-warning" style="font-weight:700;"><i class="fas fa-hand-holding-dollar"></i> Crédito</span>'
+                        : `<span class="badge-status-pill badge-success" style="font-weight:700;">${metodo}</span>`;
+
+                    const clienteNom = v.clienteNombre || (v.clienteId ? (mapaClientesNombre.get(v.clienteId) || v.clienteId) : 'Cliente General');
+
+                    const esConf = typeof window.esVentaOTransaccionConfirmada === 'function'
+                        ? window.esVentaOTransaccionConfirmada(v)
+                        : (v.confirmada === true || (!['PENDIENTE', 'PENDIENTE_CONFIRMACION', 'PENDIENTE_VERIFICACION', 'CONFIRMANDO', 'FALLIDO'].includes(String(v.estado || '').toUpperCase())));
+
+                    return `
+                        <tr>
+                            <td style="font-weight:700; color:var(--primary-accent);">#${v.id}</td>
+                            <td style="font-size:0.85rem; color:var(--text-muted); font-weight:600; white-space:nowrap;">
+                                <i class="far fa-calendar-alt" style="margin-right:4px; opacity:0.7;"></i>${fechaFmt}
+                            </td>
+                            <td>
+                                <div style="font-weight:600;">${clienteNom}</div>
+                                <small style="color:var(--text-muted); font-size:0.75rem;">ID: ${v.clienteId || 'N/A'}</small>
+                            </td>
+                            <td>${itemsCount} unid.</td>
+                            <td>${badgeMetodo}</td>
+                            <td class="num" style="font-weight:700;">$${totalUSD.toFixed(2)}</td>
+                            <td class="num" style="color:#16a34a; font-weight:600;">Bs. ${totalVES.toFixed(2)}</td>
+                            <td style="text-align:center;">
+                                <div style="display:inline-flex; align-items:center; gap:6px; justify-content:center;">
+                                    ${esConf ? `
+                                        <span class="badge-status-pill badge-success" style="font-size:0.72rem; padding:3px 8px; font-weight:700;" title="Transacción confirmada">
+                                            <i class="fas fa-check-circle"></i> Confirmado
+                                        </span>
+                                    ` : `
+                                        <span class="badge-status-pill badge-warning" style="font-size:0.72rem; padding:3px 8px; font-weight:700;" title="Pendiente de validación en Usuarios & Aprobación">
+                                            <i class="fas fa-clock"></i> Pendiente
+                                        </span>
+                                    `}
+                                    <button type="button" class="btn btn-sm" onclick="abrirReciboVenta('${v.id}')" title="Ver o enviar recibo digital por WhatsApp" style="background:#ecfdf5; color:#047857; border:1px solid #a7f3d0; padding:4px 8px; border-radius:6px;">
+                                        <i class="fas fa-receipt"></i>
+                                    </button>
+                                    <button type="button" class="btn btn-sm btn-outline" onclick="abrirModalDetalleVenta('${v.id}')" title="Ver detalle de la venta">
+                                        <i class="fas fa-eye"></i>
+                                    </button>
+                                    ${!String(v.id).startsWith('V_FIADO_') ? `
+                                        <button type="button" class="btn btn-sm btn-outline-danger" onclick="deshacerVentaCompra('${v.id}', '${v.clienteId}')" title="Deshacer / Anular esta compra" style="color:#dc2626; border-color:#fca5a5; background:#fef2f2; padding:4px 8px; border-radius:6px;">
+                                            <i class="fas fa-rotate-left"></i>
+                                        </button>
+                                    ` : ''}
+                                </div>
+                            </td>
+                        </tr>
+                    `;
+                }).join('');
+
+                const filaVerMas = restantes > 0 ? `
+                    <tr>
+                        <td colspan="8" style="text-align:center; padding:14px;">
+                            <button type="button" class="btn btn-outline" onclick="verMasHistorialVentasGeneral()" style="font-weight:700;">
+                                <i class="fas fa-chevron-down"></i> Mostrar más ventas (${restantes} restantes)
+                            </button>
+                        </td>
+                    </tr>
+                ` : '';
+
+                tbodyGeneral.innerHTML = filasHtml + filaVerMas;
+            }
         }
 
-        // Renderizar mobile list de historial general
-        if (mobileListGeneral) {
+        // Renderizar mobile list de historial general (solo cuando está en vista móvil)
+        if (mobileListGeneral && esMovilViewport) {
             if (filtradas.length === 0) {
                 mobileListGeneral.innerHTML = `
                     <div class="card" style="text-align:center; padding:30px 16px; color:var(--text-muted);">
@@ -714,8 +740,7 @@ function renderizarHistorialVentasAdmin() {
                     </div>
                 `;
             } else {
-                const ordenadas = ordenarListadoVentas(filtradas, ordenHistorialCampo, ordenHistorialDireccion);
-                mobileListGeneral.innerHTML = ordenadas.map(v => {
+                const cardsHtml = visibles.map(v => {
                     const totalUSD = Number(v.total || 0);
                     const totalVES = Number(v.totalVES || 0) || (tasa > 0 ? (totalUSD * tasa) : 0);
                     const fechaRaw = v.fecha || '—';
@@ -727,14 +752,14 @@ function renderizarHistorialVentasAdmin() {
                         ? '<span class="badge-status-pill badge-warning" style="font-size:0.72rem;"><i class="fas fa-hand-holding-dollar"></i> Crédito</span>'
                         : `<span class="badge-status-pill badge-success" style="font-size:0.72rem;">${metodo}</span>`;
 
-                    const clienteNom = v.clienteNombre || (v.clienteId ? (AppState.clientes.find(c => c.id === v.clienteId)?.nombre || v.clienteId) : 'Cliente General');
+                    const clienteNom = v.clienteNombre || (v.clienteId ? (mapaClientesNombre.get(v.clienteId) || v.clienteId) : 'Cliente General');
 
                     const esConf = typeof window.esVentaOTransaccionConfirmada === 'function'
                         ? window.esVentaOTransaccionConfirmada(v)
                         : (v.confirmada === true || (!['PENDIENTE', 'PENDIENTE_CONFIRMACION', 'PENDIENTE_VERIFICACION', 'CONFIRMANDO', 'FALLIDO'].includes(String(v.estado || '').toUpperCase())));
 
                     return `
-                        <div class="ventas-item-card">
+                        <div class="ventas-item-card venta-card">
                             <div class="ventas-item-top">
                                 <div class="ventas-item-id-time">
                                     <span class="ventas-item-id">#${v.id}</span>
@@ -785,6 +810,16 @@ function renderizarHistorialVentasAdmin() {
                         </div>
                     `;
                 }).join('');
+
+                const btnVerMasMovil = restantes > 0 ? `
+                    <div style="text-align:center; padding:12px 0 4px;">
+                        <button type="button" class="btn btn-outline" onclick="verMasHistorialVentasGeneral()" style="width:100%; font-weight:700;">
+                            <i class="fas fa-chevron-down"></i> Mostrar más ventas (${restantes} restantes)
+                        </button>
+                    </div>
+                ` : '';
+
+                mobileListGeneral.innerHTML = cardsHtml + btnVerMasMovil;
             }
         }
 
@@ -793,27 +828,41 @@ function renderizarHistorialVentasAdmin() {
     }
 }
 
+function verMasHistorialVentasGeneral() {
+    historialGeneralLimite += HISTORIAL_GENERAL_PASO;
+    renderizarHistorialVentasAdmin();
+}
+window.verMasHistorialVentasGeneral = verMasHistorialVentasGeneral;
+
 /**
- * Filtra el historial general por búsqueda en vivo
+ * Filtra el historial general por búsqueda en vivo (con debounce para fluidez en móvil)
  */
 function filtrarHistorialGeneralPorCliente(query) {
     filtroHistorialCliente = query || '';
-    renderizarHistorialVentasAdmin();
+    historialGeneralLimite = HISTORIAL_GENERAL_PASO;
+    if (typeof programarFiltroFluido === 'function') {
+        programarFiltroFluido('historial-cliente-search', renderizarHistorialVentasAdmin, query ? 110 : 0);
+    } else {
+        renderizarHistorialVentasAdmin();
+    }
 }
 
 function filtrarHistorialGeneralPorFechas(desde, hasta) {
     filtroHistorialFechaDesde = desde || '';
     filtroHistorialFechaHasta = hasta || '';
+    historialGeneralLimite = HISTORIAL_GENERAL_PASO;
     renderizarHistorialVentasAdmin();
 }
 
 function filtrarHistorialGeneralPorMetodo(metodo) {
     filtroHistorialMetodo = metodo || 'TODOS';
+    historialGeneralLimite = HISTORIAL_GENERAL_PASO;
     renderizarHistorialVentasAdmin();
 }
 
 function filtrarHistorialGeneralPorEstado(estado) {
     filtroHistorialEstado = estado || 'TODOS';
+    historialGeneralLimite = HISTORIAL_GENERAL_PASO;
     renderizarHistorialVentasAdmin();
 }
 

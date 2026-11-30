@@ -50,21 +50,35 @@
             } catch(e) {}
         })();
     </script>
-    <!-- Google Fonts para el estilo exacto de Tu Bodeguita de Confianza -->
-    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Caveat:wght@700&family=Plus+Jakarta+Sans:wght@400;600;700;800&display=swap">
-    <!-- Font Awesome para los íconos del BCV -->
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <!-- Preconexiones para acelerar recursos externos sin bloquear el primer pintado -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link rel="preconnect" href="https://cdnjs.cloudflare.com" crossorigin>
+    <link rel="preconnect" href="https://www.gstatic.com" crossorigin>
+    <!-- Google Fonts y Font Awesome diferidos (no bloquean el arranque en red lenta o sin conexión) -->
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Caveat:wght@700&family=Plus+Jakarta+Sans:wght@400;600;700;800&display=swap" media="print" onload="this.media='all'">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" media="print" onload="this.media='all'">
     <!-- SheetJS (xlsx.bundle.js) ahora se carga bajo demanda solo al exportar/importar Excel -->
-    <link rel="stylesheet" href="styles.css?v=20261129_modal_fix">
-    <link rel="stylesheet" href="styles/fluid-scroll.css?v=20260916_v2">
+    <!-- CSS crítico de arranque -->
+    <link rel="stylesheet" href="styles.css?v=20261130_perf_v3">
+    <link rel="stylesheet" href="styles/fluid-scroll.css?v=20261130_perf_v3">
     <link rel="stylesheet" href="styles/themeEngine.css?v=20260916_v2">
-    <link rel="stylesheet" href="styles/auditDashboard.css?v=20260916_v2">
-    <link rel="stylesheet" href="styles/rewardConfig.css?v=20260916_v2">
     <link rel="stylesheet" href="styles/customerAccountMobile.css?v=20260916_v2">
     <link rel="stylesheet" href="styles/mobileGlobal.css?v=20261129_modal_fix">
     <link rel="stylesheet" href="styles/nativeComponents.css?v=20260916_v2">
-    <link rel="stylesheet" href="styles/posMobile.css?v=20260916_v2">
-    <link rel="stylesheet" href="styles/terminosPrivacidad.css?v=20260927_v1">
+    <!-- CSS secundario diferido (se aplica inmediatamente sin bloquear el primer render) -->
+    <link rel="stylesheet" href="styles/auditDashboard.css?v=20260916_v2" media="print" onload="this.media='all'">
+    <link rel="stylesheet" href="styles/rewardConfig.css?v=20260916_v2" media="print" onload="this.media='all'">
+    <link rel="stylesheet" href="styles/posMobile.css?v=20261130_perf_v3" media="print" onload="this.media='all'">
+    <link rel="stylesheet" href="styles/terminosPrivacidad.css?v=20260927_v1" media="print" onload="this.media='all'">
+    <noscript>
+        <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Caveat:wght@700&family=Plus+Jakarta+Sans:wght@400;600;700;800&display=swap">
+        <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+        <link rel="stylesheet" href="styles/auditDashboard.css?v=20260916_v2">
+        <link rel="stylesheet" href="styles/rewardConfig.css?v=20260916_v2">
+        <link rel="stylesheet" href="styles/posMobile.css?v=20261130_perf_v3">
+        <link rel="stylesheet" href="styles/terminosPrivacidad.css?v=20260927_v1">
+    </noscript>
     <style id="mobile-frase-priority-style">
         /* El apartado de frases y curiosidades está disponible para todos los usuarios */
         #cliente-frase-sabiduria-card {
@@ -2660,15 +2674,19 @@
 
             <!-- Subvista: Iniciar Sesión -->
             <div id="gw-view-login">
-                <form onsubmit="procesarLoginGatewall(event)">
+                <form method="post" action="javascript:void(0)" autocomplete="on" onsubmit="procesarLoginGatewall(event)">
                     <div class="form-group" style="margin-bottom:12px;">
                         <label for="gw-login-id">Cédula, RIF o Correo Electrónico <span style="color:var(--danger);">*</span></label>
-                        <input type="text" id="gw-login-id" required placeholder="Ej: V-12345678 o usuario@correo.com" autocomplete="username">
+                        <input type="text" id="gw-login-id" name="username" required placeholder="Ej: V-12345678 o usuario@correo.com" autocomplete="username">
                     </div>
                     <div class="form-group" style="margin-bottom:14px;">
                         <label for="gw-login-pass">Contraseña de Acceso <span style="color:var(--danger);">*</span></label>
-                        <input type="password" id="gw-login-pass" required placeholder="••••••••" autocomplete="current-password">
-                        <div style="display:flex; justify-content:flex-end; margin-top:7px;">
+                        <input type="password" id="gw-login-pass" name="password" required placeholder="••••••••" autocomplete="current-password">
+                        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-top:8px;">
+                            <label for="gw-login-remember" style="display:inline-flex; align-items:center; gap:6px; margin:0; font-size:0.82rem; font-weight:600; color:var(--text-main); cursor:pointer; user-select:none;">
+                                <input type="checkbox" id="gw-login-remember" checked style="width:16px; height:16px; margin:0; accent-color:var(--primary-accent); cursor:pointer;">
+                                <span>Recordar mis datos</span>
+                            </label>
                             <a href="javascript:void(0)" onclick="mostrarRecuperarPasswordGatewall()" style="font-size:0.82rem; font-weight:600; color:var(--primary-accent); text-decoration:none; display:inline-flex; align-items:center; gap:5px;">
                                 <i class="fas fa-unlock-keyhole"></i> ¿Olvidaste tu contraseña?
                             </a>
@@ -5633,7 +5651,7 @@
             <!-- Barra de Búsqueda y Pestañas de Filtro -->
             <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin:16px 0 12px 0;">
                 <div style="flex:1; min-width:240px;">
-                    <input type="text" id="usuarios-search" placeholder="Buscar por Cédula, Nombre, Correo o Teléfono..." oninput="renderizarUsuarios(this.value)" style="width:100%;">
+                    <input type="text" id="usuarios-search" placeholder="Buscar por Cédula, Nombre, Correo o Teléfono..." oninput="filtrarUsuariosTexto(this.value)" style="width:100%;">
                 </div>
                 <div class="user-filter-tabs">
                     <button type="button" class="filter-btn-user active" data-status="TODOS" onclick="filtrarUsuariosPorEstado('TODOS')">
@@ -7682,15 +7700,19 @@
 
         <!-- Subtab 1: Login -->
         <div id="auth-subview-login">
-            <form onsubmit="procesarLoginUsuario(event)">
+            <form method="post" action="javascript:void(0)" autocomplete="on" onsubmit="procesarLoginUsuario(event)">
                 <div class="form-group" style="margin-bottom:12px;">
                     <label for="login-identificador">Cédula, RIF o Correo Electrónico <span style="color:var(--danger);">*</span></label>
-                    <input type="text" id="login-identificador" required placeholder="Ingresa tu usuario, documento o correo" autocomplete="username">
+                    <input type="text" id="login-identificador" name="username" required placeholder="Ingresa tu usuario, documento o correo" autocomplete="username">
                 </div>
                 <div class="form-group" style="margin-bottom:14px;">
                     <label for="login-password">Contraseña <span style="color:var(--danger);">*</span></label>
-                    <input type="password" id="login-password" required placeholder="Ingresa tu contraseña" autocomplete="current-password">
-                    <div style="display:flex; justify-content:flex-end; margin-top:6px;">
+                    <input type="password" id="login-password" name="password" required placeholder="Ingresa tu contraseña" autocomplete="current-password">
+                    <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-top:7px;">
+                        <label for="modal-login-remember" style="display:inline-flex; align-items:center; gap:6px; margin:0; font-size:0.8rem; font-weight:600; color:var(--text-main); cursor:pointer; user-select:none;">
+                            <input type="checkbox" id="modal-login-remember" checked style="width:15px; height:15px; margin:0; accent-color:var(--primary-accent); cursor:pointer;">
+                            <span>Recordar mis datos</span>
+                        </label>
                         <a href="javascript:void(0)" onclick="mostrarRecuperarPasswordModal()" style="font-size:0.8rem; font-weight:600; color:var(--primary-accent); text-decoration:none; display:inline-flex; align-items:center; gap:5px;">
                             <i class="fas fa-unlock-keyhole"></i> ¿Olvidaste tu contraseña?
                         </a>
@@ -8191,15 +8213,14 @@
     </div>
 </div>
 
-<!-- Firebase SDK Compat (Firestore + Auth + Analytics) -->
+<!-- SDK Compat de Base de Datos y Autenticación -->
 <script src="https://www.gstatic.com/firebasejs/10.13.1/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.13.1/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.13.1/firebase-firestore-compat.js"></script>
-<script src="https://www.gstatic.com/firebasejs/10.13.1/firebase-analytics-compat.js"></script>
 
-<!-- Scripts de Arquitectura Núcleo (Carga Inicial Ligera; Admin/Kiosco/Excel/Escáner cargan bajo demanda vía core/module-loader.js) -->
+<!-- Scripts de Arquitectura Núcleo (Carga Inicial Ligera; Módulos Secundarios cargan bajo demanda vía core/module-loader.js) -->
 <script src="core/helpers.js?v=20261124_pedidos_v1"></script>
-<script src="core/module-loader.js?v=20261126_recibo_v1"></script>
+<script src="core/module-loader.js?v=20261130_perf_v4"></script>
 <script src="core/image-cache-service.js?v=4.5.0_anti_dup"></script>
 <script src="data/inventario-oficial.js?v=20260923_v1"></script>
 <script src="data/clientes-oficiales.js?v=20260923_v1"></script>
@@ -8207,23 +8228,17 @@
 <script src="core/app-state.js?v=20261124_pedidos_v1"></script>
 <script src="core/modal.js?v=4.5.0_anti_dup"></script>
 <script src="core/firebase-service.js?v=20261126_pedidos_fix"></script>
-<script src="core/persistence.js?v=20261124_lazy_v1"></script>
+<script src="core/persistence.js?v=20261130_perf_v4"></script>
 <script src="core/bcv.js?v=4.5.0_anti_dup"></script>
 <script src="components/ThemeSelector.js?v=4.5.0_anti_dup"></script>
 <script src="components/Checkout.js?v=20261126_pedidos_fix"></script>
 <script src="components/Catalog.js?v=20261121_cliente_scan"></script>
-<script src="components/TreeGamification.js?v=4.5.0_anti_dup"></script>
-<script src="components/TerminosPrivacidad.js?v=20260927_v1"></script>
 <script src="modules/clientes.js?v=20261126_recibo_v1"></script>
 <script src="modules/premio-mes.js?v=20261126_clean_copy"></script>
-<script src="data/banco-frases.js?v=20261123_frases_curadas_v2"></script>
 <script src="modules/cliente-view.js?v=20261129_modal_fix"></script>
 <script src="modules/pedidos-adelantados.js?v=20261126_pedidos_fix"></script>
-<script src="modules/resenas-sugerencias.js?v=20261126_clean_copy"></script>
-<script src="modules/usuarios.js?v=20261126_clean_copy"></script>
-<script src="modules/notificaciones.js?v=20260915_v5"></script>
-<script src="core/pwa-push-manager.js?v=20261123_icon_v6"></script>
-<script src="app.js?v=20261124_lazy_v1"></script>
+<script src="modules/usuarios.js?v=20261130_perf_v4"></script>
+<script src="app.js?v=20261130_perf_v2"></script>
 </body>
 </html>
 

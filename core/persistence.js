@@ -176,18 +176,146 @@ window.InventoryApp = window.InventoryApp || {};
         }
     }
 
+    // Estado interno para evitar micro-congelamientos por escrituras síncronas repetitivas en localStorage
+    let ultimaSesionPersistida = null;
+    let cacheFlushTimer = null;
+    let cacheFlushIdleId = null;
+    let cacheSliceTimer = null;
+    let cacheFlushPendiente = false;
+    let cacheSliceQueue = [];
+
+    function construirTareasCacheLocal() {
+        const tareas = [];
+        if (Array.isArray(AppState.productos) && AppState.productos.length > 0) {
+            tareas.push(() => {
+                const prodJson = JSON.stringify(AppState.productos);
+                localStorage.setItem('bodeguita_client_cache_prods_v2', prodJson);
+                localStorage.setItem('bodeguita_cache_productos', prodJson);
+            });
+        }
+        if (Array.isArray(AppState.ventas) && AppState.ventas.length > 0) {
+            tareas.push(() => localStorage.setItem(CACHE_VENTAS_KEY, JSON.stringify(AppState.ventas)));
+        }
+        if (Array.isArray(AppState.clientes) && AppState.clientes.length > 0) {
+            tareas.push(() => localStorage.setItem(CACHE_CLIENTES_KEY, JSON.stringify(AppState.clientes)));
+        }
+        if (Array.isArray(AppState.clientesEliminados) && AppState.clientesEliminados.length > 0) {
+            tareas.push(() => localStorage.setItem(CACHE_CLIENTES_ELIMINADOS_KEY, JSON.stringify(AppState.clientesEliminados)));
+        }
+        if (Array.isArray(AppState.abonos)) {
+            tareas.push(() => localStorage.setItem(CACHE_ABONOS_KEY, JSON.stringify(AppState.abonos)));
+        }
+        if (Array.isArray(AppState.transacciones)) {
+            tareas.push(() => localStorage.setItem(CACHE_TX_KEY, JSON.stringify(AppState.transacciones)));
+        }
+        if (Array.isArray(AppState.usuarios) && AppState.usuarios.length > 0) {
+            tareas.push(() => localStorage.setItem(CACHE_USUARIOS_KEY, JSON.stringify(AppState.usuarios)));
+        }
+        if (Array.isArray(AppState.notificaciones) && AppState.notificaciones.length > 0) {
+            tareas.push(() => localStorage.setItem('bodeguita_cache_notificaciones_v1', JSON.stringify(AppState.notificaciones)));
+        }
+        if (Array.isArray(AppState.resenasSugerencias)) {
+            tareas.push(() => localStorage.setItem('bodeguita_cache_resenas_v1', JSON.stringify(AppState.resenasSugerencias)));
+        }
+        if (Array.isArray(AppState.sesionesConteo)) {
+            tareas.push(() => localStorage.setItem('bodeguita_sesiones_conteo_v1', JSON.stringify(AppState.sesionesConteo)));
+        }
+        return tareas;
+    }
+
+    function cancelarProgramacionCacheLocal() {
+        if (cacheFlushTimer) {
+            clearTimeout(cacheFlushTimer);
+            cacheFlushTimer = null;
+        }
+        if (cacheFlushIdleId && typeof window.cancelIdleCallback === 'function') {
+            try { window.cancelIdleCallback(cacheFlushIdleId); } catch (_) {}
+            cacheFlushIdleId = null;
+        }
+        if (cacheSliceTimer) {
+            clearTimeout(cacheSliceTimer);
+            cacheSliceTimer = null;
+        }
+    }
+
+    function ejecutarVolcadoCacheLocalSincrono() {
+        cancelarProgramacionCacheLocal();
+        cacheFlushPendiente = false;
+        cacheSliceQueue = [];
+        const tareas = construirTareasCacheLocal();
+        for (let i = 0; i < tareas.length; i++) {
+            try { tareas[i](); } catch (_) {}
+        }
+    }
+
+    function drenarSiguienteLoteCache(deadline) {
+        cacheFlushIdleId = null;
+        cacheSliceTimer = null;
+
+        let ejecutadas = 0;
+        const maxPorLote = 2;
+        while (cacheSliceQueue.length > 0 && ejecutadas < maxPorLote) {
+            if (deadline && typeof deadline.timeRemaining === 'function' && ejecutadas > 0 && deadline.timeRemaining() < 6) {
+                break;
+            }
+            const tarea = cacheSliceQueue.shift();
+            try { tarea(); } catch (_) {}
+            ejecutadas++;
+        }
+
+        if (cacheSliceQueue.length > 0) {
+            if (typeof window.requestIdleCallback === 'function') {
+                cacheFlushIdleId = window.requestIdleCallback(drenarSiguienteLoteCache, { timeout: 600 });
+            } else {
+                cacheSliceTimer = setTimeout(() => drenarSiguienteLoteCache(null), 16);
+            }
+        } else {
+            cacheFlushPendiente = false;
+        }
+    }
+
+    function programarVolcadoCacheLocal() {
+        cacheFlushPendiente = true;
+        cancelarProgramacionCacheLocal();
+        cacheFlushTimer = setTimeout(() => {
+            cacheFlushTimer = null;
+            cacheSliceQueue = construirTareasCacheLocal();
+            if (typeof window.requestIdleCallback === 'function') {
+                cacheFlushIdleId = window.requestIdleCallback(drenarSiguienteLoteCache, { timeout: 1000 });
+            } else {
+                cacheSliceTimer = setTimeout(() => drenarSiguienteLoteCache(null), 16);
+            }
+        }, 420);
+    }
+
+    // Garantizar volcado inmediato al ocultar o cerrar la app para no perder nunca cambios recientes
+    if (typeof window !== 'undefined') {
+        window.addEventListener('pagehide', () => {
+            if (cacheFlushPendiente || cacheSliceQueue.length > 0) {
+                ejecutarVolcadoCacheLocalSincrono();
+            }
+        });
+    }
+    if (typeof document !== 'undefined') {
+        document.addEventListener('visibilitychange', () => {
+            if (document.visibilityState === 'hidden' && (cacheFlushPendiente || cacheSliceQueue.length > 0)) {
+                ejecutarVolcadoCacheLocalSincrono();
+            }
+        });
+    }
+
     /**
-     * Persiste ÚNICAMENTE la sesión del usuario para futuros inicios de sesión.
-     * Ningún dato de negocio (ventas, abonos, productos, clientes, transacciones) se almacena en localStorage.
+     * Persiste la sesión del usuario inmediatamente (sin repetir cifrado innecesario)
+     * y agrupa el respaldo en caché local en tiempos inactivos para evitar micro-congelamientos.
      */
     function guardar(force = false) {
         try {
-            // 1. Persistir o actualizar la sesión del usuario activo
+            // 1. Persistir o actualizar la sesión del usuario activo (inmediato y deduplicado)
             if (AppState.usuarioActual) {
-                const esSuper = typeof esUsuarioAdmin === 'function' 
+                const esSuper = typeof esUsuarioAdmin === 'function'
                     ? esUsuarioAdmin(AppState.usuarioActual)
                     : ((AppState.usuarioActual.id || '').toUpperCase() === 'SUPERADMIN' || (AppState.usuarioActual.cedula || '').toUpperCase() === 'SUPERADMIN');
-                
+
                 const sesionMinima = {
                     id: AppState.usuarioActual.id || AppState.usuarioActual.cedula,
                     cedula: AppState.usuarioActual.cedula || AppState.usuarioActual.id,
@@ -199,69 +327,30 @@ window.InventoryApp = window.InventoryApp || {};
                     password: AppState.usuarioActual.password || '',
                     avatar: AppState.usuarioActual.avatar || ''
                 };
-                localStorage.setItem(SESSION_KEY, JSON.stringify(sesionMinima));
+                const sesionStr = JSON.stringify(sesionMinima);
+                if (force || sesionStr !== ultimaSesionPersistida) {
+                    ultimaSesionPersistida = sesionStr;
+                    localStorage.setItem(SESSION_KEY, sesionStr);
+                    if (window.AndroidAuthBridge && typeof window.AndroidAuthBridge.saveSession === 'function') {
+                        try { window.AndroidAuthBridge.saveSession(sesionStr); } catch {}
+                    }
+                }
             } else {
-                localStorage.removeItem(SESSION_KEY);
+                if (force || ultimaSesionPersistida !== '') {
+                    ultimaSesionPersistida = '';
+                    localStorage.removeItem(SESSION_KEY);
+                    if (window.AndroidAuthBridge && typeof window.AndroidAuthBridge.clearSession === 'function') {
+                        try { window.AndroidAuthBridge.clearSession(); } catch {}
+                    }
+                }
             }
 
-            // Preservar catálogo de productos con sus imágenes en caché local
-            if (Array.isArray(AppState.productos) && AppState.productos.length > 0) {
-                try {
-                    localStorage.setItem('bodeguita_client_cache_prods_v2', JSON.stringify(AppState.productos));
-                    localStorage.setItem('bodeguita_cache_productos', JSON.stringify(AppState.productos));
-                } catch (cacheErr) {}
+            // 2. Persistir caché local: inmediato solo si force === true, agrupado/en lotes si es guardado rutinario
+            if (force === true) {
+                ejecutarVolcadoCacheLocalSincrono();
+            } else {
+                programarVolcadoCacheLocal();
             }
-
-            // Preservar ventas, clientes, abonos y transacciones para garantizar supervivencia tras recarga
-            if (Array.isArray(AppState.ventas) && AppState.ventas.length > 0) {
-                try {
-                    localStorage.setItem(CACHE_VENTAS_KEY, JSON.stringify(AppState.ventas));
-                } catch (vErr) {}
-            }
-            if (Array.isArray(AppState.clientes) && AppState.clientes.length > 0) {
-                try {
-                    localStorage.setItem(CACHE_CLIENTES_KEY, JSON.stringify(AppState.clientes));
-                } catch (cErr) {}
-            }
-            if (Array.isArray(AppState.clientesEliminados) && AppState.clientesEliminados.length > 0) {
-                try {
-                    localStorage.setItem(CACHE_CLIENTES_ELIMINADOS_KEY, JSON.stringify(AppState.clientesEliminados));
-                } catch (ceErr) {}
-            }
-            if (Array.isArray(AppState.abonos)) {
-                try {
-                    localStorage.setItem(CACHE_ABONOS_KEY, JSON.stringify(AppState.abonos));
-                } catch (aErr) {}
-            }
-            if (Array.isArray(AppState.transacciones)) {
-                try {
-                    localStorage.setItem(CACHE_TX_KEY, JSON.stringify(AppState.transacciones));
-                } catch (tErr) {}
-            }
-            if (Array.isArray(AppState.usuarios) && AppState.usuarios.length > 0) {
-                try {
-                    localStorage.setItem(CACHE_USUARIOS_KEY, JSON.stringify(AppState.usuarios));
-                } catch (uErr) {}
-            }
-            if (Array.isArray(AppState.notificaciones) && AppState.notificaciones.length > 0) {
-                try {
-                    localStorage.setItem('bodeguita_cache_notificaciones_v1', JSON.stringify(AppState.notificaciones));
-                } catch (nErr) {}
-            }
-            if (Array.isArray(AppState.resenasSugerencias)) {
-                try {
-                    localStorage.setItem('bodeguita_cache_resenas_v1', JSON.stringify(AppState.resenasSugerencias));
-                } catch (rErr) {}
-            }
-
-            if (Array.isArray(AppState.sesionesConteo)) {
-                try {
-                    localStorage.setItem('bodeguita_sesiones_conteo_v1', JSON.stringify(AppState.sesionesConteo));
-                } catch (scErr) {}
-            }
-
-            // 2. Purgar cualquier residuo de entidades o cachés locales obsoletas
-            purgarResiduosEntidadesLocalStorage();
         } catch (e) {
             console.warn('[Persistence] Error guardando sesión y estado en localStorage:', e);
         }
@@ -278,9 +367,18 @@ window.InventoryApp = window.InventoryApp || {};
         // 1. Purgar cualquier dato residual previo de entidades obsoletas en localStorage
         purgarResiduosEntidadesLocalStorage();
 
-        // 2. Restaurar la sesión del usuario guardado
+        // 2. Restaurar la sesión del usuario guardado (localStorage o bóveda nativa del APK)
         try {
-            const sesionGuardada = localStorage.getItem(SESSION_KEY);
+            let sesionGuardada = localStorage.getItem(SESSION_KEY);
+            if (!sesionGuardada && window.AndroidAuthBridge && typeof window.AndroidAuthBridge.getSession === 'function') {
+                try {
+                    const sesionNativa = window.AndroidAuthBridge.getSession();
+                    if (sesionNativa && sesionNativa.trim().startsWith('{')) {
+                        sesionGuardada = sesionNativa;
+                        localStorage.setItem(SESSION_KEY, sesionGuardada);
+                    }
+                } catch {}
+            }
             if (sesionGuardada) {
                 const usuarioSesion = JSON.parse(sesionGuardada);
                 if (usuarioSesion && (usuarioSesion.cedula || usuarioSesion.id)) {
@@ -369,10 +467,13 @@ window.InventoryApp = window.InventoryApp || {};
                     }
                 }
             });
-            try {
-                localStorage.setItem('bodeguita_client_cache_prods_v2', JSON.stringify(AppState.productos));
-                localStorage.setItem('bodeguita_cache_productos', JSON.stringify(AppState.productos));
-            } catch (e) {}
+            if (actualizoFotos) {
+                try {
+                    const prodJson = JSON.stringify(AppState.productos);
+                    localStorage.setItem('bodeguita_client_cache_prods_v2', prodJson);
+                    localStorage.setItem('bodeguita_cache_productos', prodJson);
+                } catch (e) {}
+            }
         }
 
         // Reconciliación automática de inventario físico auditado: PROD-009 (Piruetas)
@@ -906,6 +1007,7 @@ window.InventoryApp = window.InventoryApp || {};
     window.InventoryApp.Persistence = {
         cargar,
         guardar,
+        flushPendiente: ejecutarVolcadoCacheLocalSincrono,
         iniciar,
         limpiarTodo,
         limpiarBaseDeDatosVirgen,

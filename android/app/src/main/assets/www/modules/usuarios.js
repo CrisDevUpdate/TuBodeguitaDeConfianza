@@ -9,6 +9,102 @@ window.InventoryApp = window.InventoryApp || {};
 let filtroEstadoUsuarioActual = 'TODOS';
 let usuarioSeleccionadoParaRechazo = null;
 
+const CREDENCIALES_RECORDADAS_KEY = 'bodeguita_cred_recordadas_v1';
+
+function codificarCredencialesLocal(obj) {
+    try {
+        const json = JSON.stringify(obj);
+        return btoa(unescape(encodeURIComponent(json)));
+    } catch {
+        return '';
+    }
+}
+
+function decodificarCredencialesLocal(raw) {
+    if (!raw) return null;
+    try {
+        const json = decodeURIComponent(escape(atob(raw)));
+        const parsed = JSON.parse(json);
+        if (parsed && typeof parsed === 'object') return parsed;
+    } catch {}
+    return null;
+}
+
+function guardarCredencialesRecordadas(id, pass, recordar = true) {
+    const cleanId = String(id || '').trim();
+    const cleanPass = String(pass || '');
+
+    if (!recordar || !cleanId) {
+        try { localStorage.removeItem(CREDENCIALES_RECORDADAS_KEY); } catch {}
+        if (window.AndroidAuthBridge && typeof window.AndroidAuthBridge.clearCredentials === 'function') {
+            try { window.AndroidAuthBridge.clearCredentials(); } catch {}
+        }
+        return;
+    }
+
+    if (window.AndroidAuthBridge && typeof window.AndroidAuthBridge.saveCredentials === 'function') {
+        try { window.AndroidAuthBridge.saveCredentials(cleanId, cleanPass); } catch {}
+    }
+
+    try {
+        const encoded = codificarCredencialesLocal({ id: cleanId, pass: cleanPass });
+        if (encoded) localStorage.setItem(CREDENCIALES_RECORDADAS_KEY, encoded);
+    } catch {}
+
+    // Notificar al gestor de contraseñas nativo del navegador / Android Autofill si está disponible
+    try {
+        if (typeof window.PasswordCredential === 'function' && navigator.credentials && typeof navigator.credentials.store === 'function') {
+            const cred = new window.PasswordCredential({ id: cleanId, password: cleanPass, name: cleanId });
+            navigator.credentials.store(cred).catch(() => {});
+        }
+    } catch {}
+}
+
+function obtenerCredencialesRecordadas() {
+    if (window.AndroidAuthBridge && typeof window.AndroidAuthBridge.getCredentials === 'function') {
+        try {
+            const rawNative = window.AndroidAuthBridge.getCredentials();
+            if (rawNative && rawNative.trim().startsWith('{')) {
+                const parsed = JSON.parse(rawNative);
+                if (parsed && (parsed.id || parsed.pass)) {
+                    return { id: String(parsed.id || ''), pass: String(parsed.pass || '') };
+                }
+            }
+        } catch {}
+    }
+
+    try {
+        const rawLocal = localStorage.getItem(CREDENCIALES_RECORDADAS_KEY);
+        const parsed = decodificarCredencialesLocal(rawLocal);
+        if (parsed && (parsed.id || parsed.pass)) {
+            return { id: String(parsed.id || ''), pass: String(parsed.pass || '') };
+        }
+    } catch {}
+
+    return null;
+}
+
+function prellenarFormulariosLogin(forzar = false) {
+    const creds = obtenerCredencialesRecordadas();
+    const gwId = document.getElementById('gw-login-id');
+    const gwPass = document.getElementById('gw-login-pass');
+    const gwRem = document.getElementById('gw-login-remember');
+
+    const modId = document.getElementById('login-identificador');
+    const modPass = document.getElementById('login-password');
+    const modRem = document.getElementById('modal-login-remember');
+
+    if (creds && creds.id) {
+        if (gwId && (forzar || !gwId.value)) gwId.value = creds.id;
+        if (gwPass && (forzar || !gwPass.value)) gwPass.value = creds.pass || '';
+        if (gwRem) gwRem.checked = true;
+
+        if (modId && (forzar || !modId.value)) modId.value = creds.id;
+        if (modPass && (forzar || !modPass.value)) modPass.value = creds.pass || '';
+        if (modRem) modRem.checked = true;
+    }
+}
+
 /**
  * Gatewall de Autenticación Absoluta:
  * Verifica el estado del usuario actual y controla el aislamiento total de la aplicación.
@@ -79,6 +175,7 @@ function verificarGatewall() {
             if (cardPending) cardPending.style.display = 'none';
             if (cardRejected) cardRejected.style.display = 'none';
             if (cardAuth) cardAuth.style.display = 'block';
+            prellenarFormulariosLogin(false);
         }
         return;
     }
@@ -989,6 +1086,10 @@ async function procesarLoginGatewall(e) {
     }
 
     // Autenticado
+    const chkRememberGw = document.getElementById('gw-login-remember');
+    const debeRecordar = chkRememberGw ? Boolean(chkRememberGw.checked) : true;
+    guardarCredencialesRecordadas(id, pass, debeRecordar);
+
     AppState.usuarioActual = usuario;
 
     if (typeof asegurarSincronizacionUsuariosAClientes === 'function') {
@@ -2772,6 +2873,7 @@ function cerrarSesionUsuario() {
     }
     if (window.InventoryApp.Persistence) window.InventoryApp.Persistence.guardar(true);
     verificarGatewall();
+    prellenarFormulariosLogin(true);
 }
 
 /**
@@ -2912,6 +3014,15 @@ function filtrarUsuariosPorEstado(estado) {
 /**
  * Renderiza la tabla de usuarios en la vista de Administrador
  */
+function filtrarUsuariosTexto(busqueda = '') {
+    if (typeof programarFiltroFluido === 'function') {
+        programarFiltroFluido('usuarios-search', () => renderizarUsuarios(busqueda), busqueda ? 110 : 0);
+    } else {
+        renderizarUsuarios(busqueda);
+    }
+}
+window.filtrarUsuariosTexto = filtrarUsuariosTexto;
+
 function renderizarUsuarios(busqueda = '') {
     actualizarSelectClientesParaVincular();
 
@@ -3483,6 +3594,10 @@ async function procesarLoginUsuario(e) {
         return false;
     }
 
+    const chkRememberMod = document.getElementById('modal-login-remember');
+    const debeRecordarMod = chkRememberMod ? Boolean(chkRememberMod.checked) : true;
+    guardarCredencialesRecordadas(id, pass, debeRecordarMod);
+
     AppState.usuarioActual = usuario;
     if (window.InventoryApp.Persistence) window.InventoryApp.Persistence.guardar(true);
     cerrarModalAuth();
@@ -3496,6 +3611,7 @@ function abrirModalAuth() {
     const subReset = document.getElementById('auth-subview-reset');
     if (subReset) subReset.style.display = 'none';
     if (subLogin) subLogin.style.display = 'block';
+    prellenarFormulariosLogin(false);
     if (modal) modal.classList.add('active');
 }
 
@@ -3547,10 +3663,16 @@ window.actualizarSelectClientesParaVincular = actualizarSelectClientesParaVincul
 window.alSeleccionarClienteVinculado = alSeleccionarClienteVinculado;
 window.alSeleccionarClienteVinculadoGatewall = alSeleccionarClienteVinculadoGatewall;
 
+window.prellenarFormulariosLogin = prellenarFormulariosLogin;
+window.guardarCredencialesRecordadas = guardarCredencialesRecordadas;
+window.obtenerCredencialesRecordadas = obtenerCredencialesRecordadas;
+
 if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', () => {
+        prellenarFormulariosLogin(false);
         setTimeout(actualizarSelectClientesParaVincular, 400);
     });
 } else {
+    prellenarFormulariosLogin(false);
     setTimeout(actualizarSelectClientesParaVincular, 400);
 }

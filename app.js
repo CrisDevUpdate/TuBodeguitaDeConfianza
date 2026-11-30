@@ -43,6 +43,15 @@
         if (typeof verificarGatewall === 'function') {
             verificarGatewall();
         }
+
+        // Avisar al contenedor Android apenas esté pintado el primer cuadro interactivo
+        requestAnimationFrame(() => {
+            try {
+                if (window.AndroidAuthBridge && typeof window.AndroidAuthBridge.notifyAppReady === 'function') {
+                    window.AndroidAuthBridge.notifyAppReady();
+                }
+            } catch (_) {}
+        });
     });
 
     // Cloud Modal Handlers & Tools (Exclusivo Administrador)

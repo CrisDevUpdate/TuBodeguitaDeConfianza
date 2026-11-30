@@ -1496,9 +1496,14 @@ function renderizarTransacciones(filtro = null) {
         return;
     }
 
-    // RENDERIZAR TABLA DE ESCRITORIO
-    if (tbody) {
-        tbody.innerHTML = listaFiltrada.map(t => {
+    const esMovilViewport = window.innerWidth <= 768;
+    const limiteActual = window._transaccionesLimiteRender || 60;
+    const listaVisible = listaFiltrada.slice(0, limiteActual);
+    const restantesTx = Math.max(0, listaFiltrada.length - listaVisible.length);
+
+    // RENDERIZAR TABLA DE ESCRITORIO (solo en escritorio o si no existe contenedor móvil)
+    if (tbody && (!esMovilViewport || !mobileList)) {
+        const filasTx = listaVisible.map(t => {
             const cliente = typeof escaparHtmlInventario === 'function'
                 ? escaparHtmlInventario(obtenerNombreClienteTransaccion(t.clienteId, t))
                 : obtenerNombreClienteTransaccion(t.clienteId, t);
@@ -1534,11 +1539,23 @@ function renderizarTransacciones(filtro = null) {
                 <td>${accion}</td>
             </tr>`;
         }).join('');
+
+        const filaMasTx = restantesTx > 0 ? `
+            <tr>
+                <td colspan="8" style="text-align:center; padding:14px;">
+                    <button type="button" class="btn btn-outline" onclick="verMasTransacciones()" style="font-weight:700;">
+                        <i class="fas fa-chevron-down"></i> Mostrar más transacciones (${restantesTx} restantes)
+                    </button>
+                </td>
+            </tr>
+        ` : '';
+
+        tbody.innerHTML = filasTx + filaMasTx;
     }
 
-    // RENDERIZAR LISTA MÓVIL
-    if (mobileList) {
-        mobileList.innerHTML = listaFiltrada.map(t => {
+    // RENDERIZAR LISTA MÓVIL (solo en vista móvil)
+    if (mobileList && esMovilViewport) {
+        const cardsTx = listaVisible.map(t => {
             const cliente = typeof escaparHtmlInventario === 'function'
                 ? escaparHtmlInventario(obtenerNombreClienteTransaccion(t.clienteId, t))
                 : obtenerNombreClienteTransaccion(t.clienteId, t);
@@ -1559,7 +1576,7 @@ function renderizarTransacciones(filtro = null) {
             else if (t.estado === 'Fallido' || t.estado === 'Rechazado') statusIcon = '<i class="fas fa-circle-xmark" style="color:#dc2626;"></i>';
 
             return `
-                <div class="transacciones-item-card ${estadoClass}">
+                <div class="transacciones-item-card tx-card ${estadoClass}">
                     <div class="transacciones-item-header">
                         <div class="transacciones-item-client">
                             <span class="status-indicator">${statusIcon}</span>
@@ -1596,11 +1613,32 @@ function renderizarTransacciones(filtro = null) {
                 </div>
             `;
         }).join('');
+
+        const btnMasMovilTx = restantesTx > 0 ? `
+            <div style="text-align:center; padding:12px 0 4px;">
+                <button type="button" class="btn btn-outline" onclick="verMasTransacciones()" style="width:100%; font-weight:700;">
+                    <i class="fas fa-chevron-down"></i> Mostrar más transacciones (${restantesTx} restantes)
+                </button>
+            </div>
+        ` : '';
+
+        mobileList.innerHTML = cardsTx + btnMasMovilTx;
     }
 }
 
-function filtrarTransacciones() {
+function verMasTransacciones() {
+    window._transaccionesLimiteRender = (window._transaccionesLimiteRender || 60) + 60;
     renderizarTransacciones();
+}
+window.verMasTransacciones = verMasTransacciones;
+
+function filtrarTransacciones() {
+    window._transaccionesLimiteRender = 60;
+    if (typeof programarFiltroFluido === 'function') {
+        programarFiltroFluido('tx-search', renderizarTransacciones, 110);
+    } else {
+        renderizarTransacciones();
+    }
 }
 
 

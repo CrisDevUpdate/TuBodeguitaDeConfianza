@@ -4,8 +4,9 @@
 // 3. Shell PWA (Network-First): Resiliencia offline para la interfaz.
 // 4. Web Push API: Recepción y apertura de notificaciones incluso con la pantalla bloqueada.
 
-const SHELL_CACHE_NAME = 'bodeguita-shell-v7';
+const SHELL_CACHE_NAME = 'bodeguita-shell-v8';
 const IMAGE_CACHE_NAME = 'bodeguita-images-v1';
+const STATIC_CACHE_NAME = 'bodeguita-static-v1';
 const APP_SHELL = [
   '/',
   '/manifest.json?v=6',
@@ -28,7 +29,7 @@ self.addEventListener('activate', (event) => {
       caches.keys().then((keys) =>
         Promise.all(
           keys
-            .filter((k) => k !== SHELL_CACHE_NAME && k !== IMAGE_CACHE_NAME)
+            .filter((k) => k !== SHELL_CACHE_NAME && k !== IMAGE_CACHE_NAME && k !== STATIC_CACHE_NAME)
             .map((k) => caches.delete(k))
         )
       ),
@@ -118,11 +119,66 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Regla 3: SHELL PWA (Red primero con fallback a caché local y navegación offline a '/')
+  // Regla 2B: FUENTES E ÍCONOS EXTERNOS (Cache-First para arranque instantáneo en móvil/APK)
+  const esFuenteExterna =
+    url.hostname === 'fonts.googleapis.com' ||
+    url.hostname === 'fonts.gstatic.com' ||
+    url.hostname === 'cdnjs.cloudflare.com';
+
+  if (esFuenteExterna) {
+    event.respondWith(
+      caches.open(STATIC_CACHE_NAME).then(async (cache) => {
+        const cached = await cache.match(event.request);
+        if (cached) return cached;
+        try {
+          const net = await fetch(event.request);
+          if (net && (net.ok || net.type === 'opaque')) {
+            cache.put(event.request, net.clone()).catch(() => {});
+          }
+          return net;
+        } catch {
+          return cached || new Response('', { status: 504 });
+        }
+      })
+    );
+    return;
+  }
+
   if (url.origin !== self.location.origin) {
     return;
   }
 
+  // Regla 3A: RECURSOS ESTÁTICOS JS/CSS (Stale-While-Revalidate: apertura inmediata desde caché + actualización en segundo plano)
+  const esRecursoEstatico =
+    !esIconoOManifiestoApp &&
+    url.pathname !== '/service-worker.js' &&
+    /\.(js|css|woff2?|ttf)(\?.*)?$/i.test(url.pathname);
+
+  if (esRecursoEstatico) {
+    event.respondWith(
+      caches.open(STATIC_CACHE_NAME).then(async (cache) => {
+        const cached = await cache.match(event.request);
+        const networkPromise = fetch(event.request)
+          .then((response) => {
+            if (response && response.ok && response.type === 'basic') {
+              cache.put(event.request, response.clone()).catch(() => {});
+            }
+            return response;
+          })
+          .catch(() => null);
+
+        if (cached) {
+          event.waitUntil(networkPromise);
+          return cached;
+        }
+        const netResp = await networkPromise;
+        return netResp || new Response('', { status: 503, statusText: 'Offline' });
+      })
+    );
+    return;
+  }
+
+  // Regla 3B: SHELL HTML / MANIFIESTO (Red primero con fallback a caché local y navegación offline a '/')
   event.respondWith(
     fetch(event.request)
       .then((response) => {

@@ -36,7 +36,7 @@
             'modules/caja-turnos.js?v=20261123_caja_opcional'
         ],
         historial: [
-            'modules/historial-ventas.js?v=20261126_recibo_v1'
+            'modules/historial-ventas.js?v=20261130_perf_v4'
         ],
         inventario: [
             'modules/productos.js?v=20261126_clean_copy',
@@ -44,7 +44,7 @@
             `modules/reposicion-compras.js?v=${VERSION_LAZY}`
         ],
         transacciones: [
-            'modules/pagos-transacciones.js?v=20261126_recibo_v1'
+            'modules/pagos-transacciones.js?v=20261130_perf_v4'
         ],
         facturas: [
             'modules/facturas.js?v=20261126_clean_copy'
@@ -62,13 +62,41 @@
         ],
         reciboDigital: [
             'modules/recibo-digital.js?v=20261126_recibo_v1'
+        ],
+        notificaciones: [
+            'modules/notificaciones.js?v=20260915_v5'
+        ],
+        resenas: [
+            'modules/resenas-sugerencias.js?v=20261126_clean_copy'
+        ],
+        gamificacion: [
+            'components/TreeGamification.js?v=4.5.0_anti_dup'
+        ],
+        frases: [
+            'data/banco-frases.js?v=20261123_frases_curadas_v2'
+        ],
+        terminos: [
+            'components/TerminosPrivacidad.js?v=20260927_v1'
+        ],
+        pwaPush: [
+            'core/pwa-push-manager.js?v=20261130_perf_v1'
         ]
     };
+
+    // Capturar evento temprano de instalación PWA antes de que cargue core/pwa-push-manager.js
+    if (!window.__pwaPromptListenerBound) {
+        window.__pwaPromptListenerBound = true;
+        window.addEventListener('beforeinstallprompt', (e) => {
+            e.preventDefault();
+            window.__deferredPwaInstallPrompt = e;
+        });
+    }
 
     const scriptPromises = new Map();
     const scriptsCargados = new Set();
     const bundlesCargados = new Set();
     let adminPrefetchProgramado = false;
+    let idlePrefetchProgramado = false;
 
     function normalizarClave(src) {
         return String(src || '').split('?')[0].replace(/^\//, '');
@@ -161,10 +189,18 @@
                 return ['auditoria'];
             case 'historial-ventas':
                 return ['historial'];
+            case 'notificaciones':
+                return ['notificaciones'];
+            case 'admin-resenas':
+            case 'cliente-resenas':
+                return ['resenas'];
+            case 'cliente-premio':
+            case 'premio-mes-admin':
+                return ['gamificacion'];
             case 'configuracion':
                 return ['configuracion'];
             case 'kiosco-view':
-                return ['kiosco'];
+                return ['kiosco', 'frases'];
             default:
                 return [];
         }
@@ -187,11 +223,34 @@
         return true;
     }
 
+    function programarPrefetchIdleLigero() {
+        if (idlePrefetchProgramado) return;
+        idlePrefetchProgramado = true;
+        const cola = ['pwaPush', 'frases'];
+        const ejecutar = () => {
+            if (!cola.length) return;
+            const sig = cola.shift();
+            if (bundlesCargados.has(sig)) {
+                ejecutar();
+                return;
+            }
+            cargarBundle(sig)
+                .catch(() => {})
+                .finally(() => setTimeout(ejecutar, 800));
+        };
+        const iniciar = () => setTimeout(ejecutar, 3200);
+        if (typeof window.requestIdleCallback === 'function') {
+            window.requestIdleCallback(iniciar, { timeout: 4500 });
+        } else {
+            setTimeout(iniciar, 3500);
+        }
+    }
+
     function programarPrefetchAdmin() {
         if (adminPrefetchProgramado) return;
         adminPrefetchProgramado = true;
 
-        const cola = ['inventario', 'auditoria', 'facturas', 'configuracion'];
+        const cola = ['notificaciones', 'resenas', 'inventario', 'auditoria', 'facturas', 'configuracion', 'pwaPush', 'frases'];
         const ejecutarSiguiente = () => {
             if (!cola.length) {
                 if (window.InventoryApp?.GoogleDrive?.init) {
@@ -205,17 +264,25 @@
                 return;
             }
             cargarBundle(siguiente)
+                .then(() => {
+                    if (siguiente === 'notificaciones' && typeof window.actualizarBadgesNotificaciones === 'function') {
+                        try { window.actualizarBadgesNotificaciones(); } catch {}
+                    }
+                    if (siguiente === 'resenas' && typeof window.actualizarBadgeResenasAdmin === 'function') {
+                        try { window.actualizarBadgeResenasAdmin(); } catch {}
+                    }
+                })
                 .catch(() => {})
                 .finally(() => {
-                    setTimeout(ejecutarSiguiente, 350);
+                    setTimeout(ejecutarSiguiente, 450);
                 });
         };
 
-        const iniciar = () => setTimeout(ejecutarSiguiente, 1200);
+        const iniciar = () => setTimeout(ejecutarSiguiente, 1400);
         if (typeof window.requestIdleCallback === 'function') {
-            window.requestIdleCallback(iniciar, { timeout: 2500 });
+            window.requestIdleCallback(iniciar, { timeout: 2800 });
         } else {
-            setTimeout(iniciar, 1500);
+            setTimeout(iniciar, 1600);
         }
     }
 
@@ -232,13 +299,15 @@
             const iniciales = ['pos', 'historial'];
             if (window.AppState?.moduloCajaActivo) iniciales.push('caja');
             await cargarBundles(iniciales);
+            programarPrefetchIdleLigero();
             return true;
         }
         if (r === 'kiosco' || r === 'autoservicio') {
-            await cargarBundle('kiosco');
+            await cargarBundles(['kiosco', 'frases']);
             return true;
         }
-        // Rol cliente: 0 bytes adicionales al iniciar
+        // Rol cliente: 0 bytes adicionales en el arranque; extras ligeros en segundo plano inactivo
+        programarPrefetchIdleLigero();
         return false;
     }
 
@@ -380,6 +449,76 @@
             }
         };
         window.abrirReciboAbono = stubReciboAbono;
+    }
+
+    if (typeof window.abrirModalTerminosCondiciones !== 'function') {
+        const stubTerminos = async function (...args) {
+            try {
+                await cargarBundle('terminos');
+                if (typeof window.abrirModalTerminosCondiciones === 'function' && window.abrirModalTerminosCondiciones !== stubTerminos) {
+                    return window.abrirModalTerminosCondiciones(...args);
+                }
+            } catch (err) {
+                console.warn('[ModuleLoader] Error cargando términos y privacidad:', err);
+                notificarCarga('No se pudo abrir Términos y Privacidad. Revisa tu conexión.', 'warning', 3000);
+            }
+        };
+        window.abrirModalTerminosCondiciones = stubTerminos;
+    }
+
+    if (typeof window.registrarNotificacion !== 'function') {
+        const stubRegistrarNotif = async function (...args) {
+            try {
+                await cargarBundle('notificaciones');
+                if (typeof window.registrarNotificacion === 'function' && window.registrarNotificacion !== stubRegistrarNotif) {
+                    return window.registrarNotificacion(...args);
+                }
+            } catch (err) {
+                console.warn('[ModuleLoader] Error cargando notificaciones:', err);
+            }
+        };
+        window.registrarNotificacion = stubRegistrarNotif;
+    }
+
+    if (!window.InventoryApp.PWAPush) {
+        const pwaPushStub = {
+            _esStub: true,
+            async abrirModal(...args) {
+                try {
+                    await cargarBundle('pwaPush');
+                    if (window.InventoryApp.PWAPush && !window.InventoryApp.PWAPush._esStub) {
+                        return window.InventoryApp.PWAPush.abrirModal(...args);
+                    }
+                } catch (err) {
+                    console.warn('[ModuleLoader] Error cargando módulo PWA/Push:', err);
+                }
+            },
+            async instalarApp(...args) {
+                try {
+                    await cargarBundle('pwaPush');
+                    if (window.InventoryApp.PWAPush && !window.InventoryApp.PWAPush._esStub) {
+                        return window.InventoryApp.PWAPush.instalarApp(...args);
+                    }
+                } catch {}
+            },
+            async sincronizarSuscripcionUsuario(...args) {
+                try {
+                    await cargarBundle('pwaPush');
+                    if (window.InventoryApp.PWAPush && !window.InventoryApp.PWAPush._esStub && typeof window.InventoryApp.PWAPush.sincronizarSuscripcionUsuario === 'function') {
+                        return window.InventoryApp.PWAPush.sincronizarSuscripcionUsuario(...args);
+                    }
+                } catch {}
+            },
+            async despacharPushEvento(...args) {
+                try {
+                    await cargarBundle('pwaPush');
+                    if (window.InventoryApp.PWAPush && !window.InventoryApp.PWAPush._esStub && typeof window.InventoryApp.PWAPush.despacharPushEvento === 'function') {
+                        return window.InventoryApp.PWAPush.despacharPushEvento(...args);
+                    }
+                } catch {}
+            }
+        };
+        window.InventoryApp.PWAPush = pwaPushStub;
     }
 
     window.InventoryApp.ModuleLoader = {

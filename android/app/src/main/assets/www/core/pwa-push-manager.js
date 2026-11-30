@@ -687,9 +687,15 @@
     function init() {
         detectarEntorno();
 
+        if (window.__deferredPwaInstallPrompt) {
+            deferredInstallPrompt = window.__deferredPwaInstallPrompt;
+            actualizarUIPWAPush();
+        }
+
         window.addEventListener('beforeinstallprompt', (e) => {
             e.preventDefault();
             deferredInstallPrompt = e;
+            window.__deferredPwaInstallPrompt = e;
             actualizarUIPWAPush();
         });
 
