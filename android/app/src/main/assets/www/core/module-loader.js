@@ -51,7 +51,7 @@
         ],
         auditoria: [
             'modules/auditoria.js?v=20261130_ciclo_auto',
-            'modules/perdidas.js?v=20261130_ciclo_auto'
+            'modules/perdidas.js?v=20261201_auditoria_pro_v2'
         ],
         configuracion: [
             'core/google-drive-service.js?v=4.5.0_anti_dup',
@@ -383,19 +383,46 @@
         window.abrirModalMovimientosStock = stubMovimientos;
     }
 
-    if (typeof window.descargarInformeRecuperacionExcel !== 'function') {
-        const stubInformeRec = async function (...args) {
-            try {
-                await cargarBundle('auditoria');
-                if (typeof window.descargarInformeRecuperacionExcel === 'function' && window.descargarInformeRecuperacionExcel !== stubInformeRec) {
-                    return window.descargarInformeRecuperacionExcel(...args);
+    [
+        'descargarInformeRecuperacionExcel',
+        'filtrarPorTarjetaKpiAuditoria',
+        'cambiarAlcanceTopFugas',
+        'filtrarMovimientosPorProductoFuga',
+        'alBuscarMovimientosRecuperacion',
+        'limpiarBusquedaMovimientosRecuperacion',
+        'abrirEditorNotaCiclo',
+        'cerrarEditorNotaCiclo',
+        'guardarNotaCicloActual',
+        'abrirModalPerdidaRapida',
+        'cerrarModalPerdidaRapida',
+        'cambiarModoPerdidaRapida',
+        'filtrarSelectProductosPerdidaRapida',
+        'actualizarPreviewPerdidaRapida',
+        'guardarPerdidaRapida',
+        'establecerFiltroFechaRecuperacion',
+        'aplicarRangoPersonalizadoRecuperacion',
+        'cambiarCicloRecuperacion',
+        'cambiarTabMovimientosRecuperacion',
+        'solicitarReinicioCicloRecuperacion',
+        'abrirModalInformeRecuperacion',
+        'cerrarModalInformeRecuperacion',
+        'confirmarReinicioCiclo',
+        'imprimirReporteAuditoria'
+    ].forEach(fnName => {
+        if (typeof window[fnName] !== 'function') {
+            const stubAuditoriaFn = async function (...args) {
+                try {
+                    await cargarBundle('auditoria');
+                    if (typeof window[fnName] === 'function' && window[fnName] !== stubAuditoriaFn) {
+                        return window[fnName](...args);
+                    }
+                } catch (err) {
+                    console.warn(`[ModuleLoader] Error cargando auditoría para ${fnName}:`, err);
                 }
-            } catch (err) {
-                console.warn('[ModuleLoader] Error cargando auditoría/pérdidas:', err);
-            }
-        };
-        window.descargarInformeRecuperacionExcel = stubInformeRec;
-    }
+            };
+            window[fnName] = stubAuditoriaFn;
+        }
+    });
 
     if (typeof window.abrirModalCierreDiario !== 'function') {
         const stubCierreDiario = async function (...args) {

@@ -256,29 +256,61 @@ function estaEnRangoDeFechas(fechaItem, desde, hasta) {
     return true;
 }
 
+function escaparHtmlAuditoria(valor) {
+    if (typeof escaparHtmlInventario === 'function') return escaparHtmlInventario(valor);
+    return String(valor ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#039;');
+}
+
+function obtenerTasaBcvAuditoria() {
+    if (typeof window.obtenerTasaBCVDelDia === 'function') {
+        const t = Number(window.obtenerTasaBCVDelDia());
+        if (Number.isFinite(t) && t > 0) return t;
+    }
+    const st = window.AppState || {};
+    const t = Number(st.tasaDolar || st.tasaBCV || st.tasaCambio || 0);
+    return Number.isFinite(t) && t > 0 ? t : 0;
+}
+
+function formatearBsAuditoria(montoUSD) {
+    const tasa = obtenerTasaBcvAuditoria();
+    if (!tasa) return '';
+    const bs = Math.abs(Number(montoUSD) || 0) * tasa;
+    const signo = Number(montoUSD) < 0 ? '-' : '';
+    return `${signo}Bs. ${bs.toLocaleString('es-VE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+}
+
+function calcularGananciaNetaDeVenta(venta) {
+    if (!venta) return { gananciaNeta: 0, margenBruto: 0, descuentoUSD: 0 };
+    const margenBruto = (venta.items || []).reduce((sum, item) => {
+        const costo = obtenerCostoHistoricoProducto(item.productoId, item);
+        const precio = Number(item.precio || 0);
+        const cantidad = Number(item.cantidad || 0);
+        return sum + ((precio - costo) * cantidad);
+    }, 0);
+    const descuentoUSD = Math.max(0, Number(venta.descuentoUSD) || 0);
+    const gananciaNeta = Math.max(0, margenBruto - descuentoUSD);
+    return { gananciaNeta, margenBruto, descuentoUSD };
+}
+
 function calcularGananciaGeneradaVentas(limiteDesde = null, limiteHasta = null) {
     const listadoVentas = Array.isArray(window.AppState?.ventas)
         ? window.AppState.ventas
         : (typeof ventas !== 'undefined' && Array.isArray(ventas) ? ventas : []);
 
     return listadoVentas.reduce((total, venta) => {
-        // Solo acumula ganancias si la transacción ha sido confirmada
         if (!esVentaOTransaccionConfirmada(venta)) {
             return total;
         }
-
-        // Filtro de fecha
         if (!estaEnRangoDeFechas(venta.fecha || venta.fechaISO, limiteDesde, limiteHasta)) {
             return total;
         }
-
-        const gananciaVenta = (venta.items || []).reduce((sum, item) => {
-            const costo = obtenerCostoHistoricoProducto(item.productoId, item);
-            const precio = Number(item.precio || 0);
-            const cantidad = Number(item.cantidad || 0);
-            return sum + ((precio - costo) * cantidad);
-        }, 0);
-        return total + gananciaVenta;
+        const { gananciaNeta } = calcularGananciaNetaDeVenta(venta);
+        return total + gananciaNeta;
     }, 0);
 }
 
@@ -305,6 +337,7 @@ function calcularResumenPerdidasEconomicas(opciones = {}) {
             fechaInicio: fechaInicioCiclo,
             estado: 'ACTIVO',
             auditoriaTitulo: cicloAct.auditoriaTitulo || '',
+            notaCierre: cicloAct.notaCierre || '',
             label: `Ciclo #${cicloAct.numero || 1} (En Curso${sufijoAud})`
         };
     } else {
@@ -326,6 +359,7 @@ function calcularResumenPerdidasEconomicas(opciones = {}) {
                 estado: 'CERRADO',
                 motivoCierre: cicloHist.motivoCierre || 'MANUAL_100',
                 auditoriaTitulo: cicloHist.auditoriaTitulo || '',
+                notaCierre: cicloHist.notaCierre || '',
                 label: `Ciclo #${cicloHist.numero || 1} (Cerrado - ${estadoTxt})`
             };
         }
@@ -404,8 +438,9 @@ function calcularResumenPerdidasEconomicas(opciones = {}) {
         }
     });
 
-    // 3. Faltantes y Ajustes en Conteo Físico (Auditorías Aplicadas)
+    // 3. Faltantes y Sobrantes en Conteo Físico (Auditorías Aplicadas)
     let perdidaFaltantes = 0;
+    let sobrantesConteoUSD = 0;
     listAud.forEach(a => {
         if (!a || typeof a !== 'object') return;
         if (a.modulo === 'TRANSACCIONES' || a.accion === 'ELIMINAR_TRANSACCION') return;
@@ -435,6 +470,10 @@ function calcularResumenPerdidasEconomicas(opciones = {}) {
                     fecha: a.fechaAplicacionISO || a.fecha || new Date().toISOString(),
                     tipo: 'faltante',
                     tipoLabel: 'Faltante en Conteo',
+                    productoId: a.productoId || '',
+                    productoNombre: nom,
+                    productoCodigo: cod,
+                    unidades: Math.abs(dif),
                     concepto: `${cod ? `[${cod}] ` : ''}${nom}`,
                     detalle: `Stock Digital: ${a.stockAnterior || 0} → Físico: ${a.stockFisico || 0} (Faltante: ${dif} un.) · Costo: $${costo.toFixed(2)}/u`,
                     perdidaUSD: monto,
@@ -443,11 +482,16 @@ function calcularResumenPerdidasEconomicas(opciones = {}) {
                 });
             } else if (dif > 0) { // Sobrante de stock
                 const monto = dif * costo;
+                sobrantesConteoUSD += monto;
                 movimientos.push({
                     id: a.id || `aud_${Math.random()}`,
                     fecha: a.fechaAplicacionISO || a.fecha || new Date().toISOString(),
                     tipo: 'faltante',
                     tipoLabel: 'Sobrante en Conteo',
+                    productoId: a.productoId || '',
+                    productoNombre: nom,
+                    productoCodigo: cod,
+                    unidades: dif,
                     concepto: `${cod ? `[${cod}] ` : ''}${nom}`,
                     detalle: `Stock Digital: ${a.stockAnterior || 0} → Físico: ${a.stockFisico || 0} (Sobrante: +${dif} un.) · Costo: $${costo.toFixed(2)}/u`,
                     perdidaUSD: 0,
@@ -461,29 +505,29 @@ function calcularResumenPerdidasEconomicas(opciones = {}) {
     // Los conteos físicos borrador en captura (conteosFisicos) NO afectan las pérdidas económicas
     // hasta que el administrador confirme y aplique formalmente el ajuste en AppState.auditorias.
 
-    // 4. Ganancia Generada por Ventas Confirmadas (Amortización)
+    // 4. Ganancia Generada por Ventas Confirmadas (descontando descuentos rápidos del POS)
     let gananciaGenerada = 0;
+    let descuentosAplicadosUSD = 0;
+    let cantidadVentasConfirmadas = 0;
     listVentas.forEach(v => {
         if (esVentaOTransaccionConfirmada(v) && estaEnRangoDeFechas(v.fecha || v.fechaISO, desde, hasta)) {
-            const gananciaVenta = (v.items || []).reduce((sum, item) => {
-                const costo = obtenerCostoHistoricoProducto(item.productoId, item);
-                const precio = Number(item.precio || 0);
-                const cantidad = Number(item.cantidad || 0);
-                return sum + ((precio - costo) * cantidad);
-            }, 0);
+            const { gananciaNeta, descuentoUSD } = calcularGananciaNetaDeVenta(v);
+            if (descuentoUSD > 0) descuentosAplicadosUSD += descuentoUSD;
 
-            if (gananciaVenta > 0) {
-                gananciaGenerada += gananciaVenta;
+            if (gananciaNeta > 0 || descuentoUSD > 0) {
+                cantidadVentasConfirmadas += 1;
+                gananciaGenerada += gananciaNeta;
+                const descTexto = descuentoUSD > 0 ? ` · Desc. POS -$${descuentoUSD.toFixed(2)}` : '';
                 movimientos.push({
                     id: v.id || `venta_${Math.random()}`,
                     fecha: v.fecha || v.fechaISO || new Date().toISOString(),
                     tipo: 'venta',
                     tipoLabel: 'Ganancia Venta',
                     concepto: `Venta #${(v.id || '').substring(0, 8)} - ${v.clienteNombre || 'Cliente mostrador'}`,
-                    detalle: `Total venta: $${Number(v.totalUSD || 0).toFixed(2)} | Margen neto aplicado a recuperación`,
+                    detalle: `Total venta: $${Number(v.totalUSD || 0).toFixed(2)}${descTexto} | Margen neto aplicado a recuperación`,
                     perdidaUSD: 0,
-                    gananciaUSD: gananciaVenta,
-                    impacto: gananciaVenta
+                    gananciaUSD: gananciaNeta,
+                    impacto: gananciaNeta
                 });
             }
         }
@@ -504,13 +548,14 @@ function calcularResumenPerdidasEconomicas(opciones = {}) {
     });
 
     const perdidaBruta = perdidaProductos + deudaClientesEliminados + perdidaFaltantes;
-    const perdidaPendiente = Math.max(0, perdidaBruta - gananciaGenerada);
-    const excedente = Math.max(0, gananciaGenerada - perdidaBruta);
+    const recuperacionTotal = gananciaGenerada + sobrantesConteoUSD;
+    const perdidaPendiente = Math.max(0, perdidaBruta - recuperacionTotal);
+    const excedente = Math.max(0, recuperacionTotal - perdidaBruta);
 
     let ratioRecuperacion = 0;
     if (perdidaBruta > 0) {
-        ratioRecuperacion = Math.min(100, Math.max(0, Math.round((gananciaGenerada / perdidaBruta) * 100)));
-    } else if (gananciaGenerada > 0 || (perdidaProductos === 0 && deudaClientesEliminados === 0 && perdidaFaltantes === 0)) {
+        ratioRecuperacion = Math.min(100, Math.max(0, Math.round((recuperacionTotal / perdidaBruta) * 100)));
+    } else if (recuperacionTotal > 0 || (perdidaProductos === 0 && deudaClientesEliminados === 0 && perdidaFaltantes === 0)) {
         ratioRecuperacion = 100;
     } else {
         ratioRecuperacion = 0;
@@ -532,8 +577,12 @@ function calcularResumenPerdidasEconomicas(opciones = {}) {
         perdidaProductos,
         deudaClientesEliminados,
         perdidaFaltantes,
+        sobrantesConteoUSD,
         perdidaBruta,
         gananciaGenerada,
+        descuentosAplicadosUSD,
+        cantidadVentasConfirmadas,
+        recuperacionTotal,
         perdidaPendiente,
         ratioRecuperacion,
         excedente,
@@ -546,9 +595,412 @@ function calcularResumenPerdidasEconomicas(opciones = {}) {
     };
 }
 
+// Calcula proyección estimada de recuperación con base en el ritmo de ventas confirmadas
+function calcularProyeccionRecuperacion(r) {
+    if (!r || r.perdidaPendiente <= 0) return null;
+    const ahora = new Date();
+    const listVentas = Array.isArray(window.AppState?.ventas)
+        ? window.AppState.ventas
+        : (typeof ventas !== 'undefined' && Array.isArray(ventas) ? ventas : []);
+
+    let gananciaRef = r.gananciaGenerada;
+    let ventasRef = r.cantidadVentasConfirmadas || 0;
+    let diasTranscurridos = 1;
+
+    if (r.cicloInfo?.fechaInicio) {
+        const ini = parsearFechaAvanzada(r.cicloInfo.fechaInicio);
+        if (ini) {
+            diasTranscurridos = Math.max(1, (ahora.getTime() - ini.getTime()) / (1000 * 60 * 60 * 24));
+        }
+    }
+
+    // Si en el ciclo actual aún no hay suficiente historial de ventas, usar ritmo de los últimos 14 días
+    let fuente = 'del ciclo';
+    if (gananciaRef <= 0.01 || ventasRef === 0) {
+        const hace14 = new Date(ahora.getTime() - (14 * 24 * 60 * 60 * 1000));
+        let g14 = 0;
+        let v14 = 0;
+        listVentas.forEach(v => {
+            if (!esVentaOTransaccionConfirmada(v)) return;
+            if (!estaEnRangoDeFechas(v.fecha || v.fechaISO, hace14, ahora)) return;
+            const { gananciaNeta } = calcularGananciaNetaDeVenta(v);
+            if (gananciaNeta > 0) {
+                g14 += gananciaNeta;
+                v14 += 1;
+            }
+        });
+        if (g14 > 0.01 && v14 > 0) {
+            gananciaRef = g14;
+            ventasRef = v14;
+            diasTranscurridos = 14;
+            fuente = 'de los últimos 14 días';
+        }
+    }
+
+    if (gananciaRef <= 0.01 || ventasRef === 0) return null;
+
+    const gananciaDiaria = gananciaRef / Math.max(1, diasTranscurridos);
+    const gananciaPorVenta = gananciaRef / ventasRef;
+    const diasEstimados = Math.max(1, Math.ceil(r.perdidaPendiente / Math.max(0.01, gananciaDiaria)));
+    const ventasEstimadas = Math.max(1, Math.ceil(r.perdidaPendiente / Math.max(0.01, gananciaPorVenta)));
+
+    return {
+        gananciaDiaria,
+        gananciaPorVenta,
+        diasEstimados,
+        ventasEstimadas,
+        fuente
+    };
+}
+
+function renderizarNotaCicloAuditoria(r) {
+    const bar = document.getElementById('audit-cycle-note-bar');
+    const textEl = document.getElementById('audit-cycle-note-text');
+    const editBtn = document.getElementById('audit-cycle-note-edit-btn');
+    const viewEl = document.getElementById('audit-cycle-note-view');
+    const editorEl = document.getElementById('audit-cycle-note-editor');
+    if (!bar || !textEl) return;
+
+    if (viewEl) viewEl.style.display = 'flex';
+    if (editorEl) editorEl.style.display = 'none';
+
+    const nota = String(r.cicloInfo?.notaCierre || '').trim();
+    if (nota) {
+        bar.classList.add('has-note');
+        textEl.innerHTML = `<i class="fas fa-note-sticky"></i> <span><strong>Nota del Ciclo #${r.cicloInfo?.numero || 1}:</strong> ${escaparHtmlAuditoria(nota)}</span>`;
+        if (editBtn) editBtn.innerHTML = '<i class="fas fa-pen"></i> <span>Editar nota</span>';
+    } else {
+        bar.classList.remove('has-note');
+        textEl.innerHTML = `<i class="fas fa-note-sticky" style="opacity:0.65;"></i> <span style="opacity:0.85;">Sin nota registrada para el Ciclo #${r.cicloInfo?.numero || 1}.</span>`;
+        if (editBtn) editBtn.innerHTML = '<i class="fas fa-pen"></i> <span>Agregar nota</span>';
+    }
+}
+
+function abrirEditorNotaCiclo() {
+    const r = calcularResumenPerdidasEconomicas();
+    const viewEl = document.getElementById('audit-cycle-note-view');
+    const editorEl = document.getElementById('audit-cycle-note-editor');
+    const inputEl = document.getElementById('audit-cycle-note-input');
+    if (!viewEl || !editorEl || !inputEl) return;
+    inputEl.value = String(r.cicloInfo?.notaCierre || '').trim();
+    viewEl.style.display = 'none';
+    editorEl.style.display = 'flex';
+    inputEl.focus();
+}
+window.abrirEditorNotaCiclo = abrirEditorNotaCiclo;
+
+function cerrarEditorNotaCiclo() {
+    const viewEl = document.getElementById('audit-cycle-note-view');
+    const editorEl = document.getElementById('audit-cycle-note-editor');
+    if (viewEl) viewEl.style.display = 'flex';
+    if (editorEl) editorEl.style.display = 'none';
+}
+window.cerrarEditorNotaCiclo = cerrarEditorNotaCiclo;
+
+function guardarNotaCicloActual() {
+    const state = window.AppState || {};
+    const inputEl = document.getElementById('audit-cycle-note-input');
+    if (!inputEl) return;
+    const nota = String(inputEl.value || '').trim().slice(0, 280);
+    const cicloSelId = state.cicloSeleccionadoRecuperacion || 'actual';
+
+    if (cicloSelId === 'actual') {
+        if (!state.cicloRecuperacionActual) {
+            state.cicloRecuperacionActual = { id: 'ciclo_actual', numero: 1, fechaInicio: null, estado: 'ACTIVO' };
+        }
+        state.cicloRecuperacionActual.notaCierre = nota;
+    } else {
+        const idx = (state.ciclosRecuperacion || []).findIndex(c => c.id === cicloSelId);
+        if (idx >= 0) {
+            state.ciclosRecuperacion[idx].notaCierre = nota;
+        }
+    }
+
+    guardarCiclosRecuperacion();
+    if (window.InventoryApp?.Persistence?.guardar) {
+        window.InventoryApp.Persistence.guardar(true);
+    }
+
+    cerrarEditorNotaCiclo();
+    renderizarResumenPerdidasEconomicas();
+    if (window.InventoryApp?.showToast) {
+        window.InventoryApp.showToast(nota ? 'Nota del ciclo guardada' : 'Nota del ciclo eliminada', 'success', 2600);
+    }
+}
+window.guardarNotaCicloActual = guardarNotaCicloActual;
+
+function formatearDeltaComparativa(actual, anterior, menorEsMejor = true) {
+    const a = Number(actual) || 0;
+    const b = Number(anterior) || 0;
+    if (Math.abs(a - b) < 0.005) {
+        return { texto: 'Igual que el anterior', clase: 'neutral', icono: 'fa-equals' };
+    }
+    if (b <= 0.005 && a > 0.005) {
+        const clase = menorEsMejor ? 'bad' : 'good';
+        const icono = menorEsMejor ? 'fa-arrow-up' : 'fa-arrow-up';
+        return { texto: `+$${a.toFixed(2)} vs $0.00`, clase, icono };
+    }
+    const pct = Math.round(((a - b) / b) * 100);
+    const subio = a > b;
+    const esBueno = menorEsMejor ? !subio : subio;
+    const prefijo = pct > 0 ? `+${pct}%` : `${pct}%`;
+    const verbo = esBueno ? (menorEsMejor ? 'menos' : 'más') : (menorEsMejor ? 'más' : 'menos');
+    return {
+        texto: `${prefijo} (${verbo})`,
+        clase: esBueno ? 'good' : 'bad',
+        icono: subio ? 'fa-arrow-trend-up' : 'fa-arrow-trend-down'
+    };
+}
+
+function renderizarComparativaCiclos(rActualSeleccionado) {
+    const deltaEl = document.getElementById('audit-delta-strip');
+    const tbody = document.getElementById('audit-cycles-comparison-tbody');
+    const subtitleEl = document.getElementById('audit-comparison-subtitle');
+    if (!deltaEl || !tbody) return;
+
+    const state = window.AppState || {};
+    const cicloSelId = state.cicloSeleccionadoRecuperacion || 'actual';
+    const resumenActivo = (cicloSelId === 'actual' && rActualSeleccionado.filtroFecha === 'todos')
+        ? rActualSeleccionado
+        : calcularResumenPerdidasEconomicas({ cicloIdOverride: 'actual', filtroFechaOverride: 'todos' });
+
+    const listaCiclos = [
+        {
+            id: 'actual',
+            numero: resumenActivo.cicloInfo?.numero || 1,
+            estado: 'ACTIVO',
+            fechaEtiqueta: 'En curso',
+            perdidaBruta: resumenActivo.perdidaBruta,
+            perdidaFaltantes: resumenActivo.perdidaFaltantes,
+            gananciaGenerada: resumenActivo.gananciaGenerada,
+            ratioRecuperacion: resumenActivo.ratioRecuperacion,
+            excedente: resumenActivo.excedente,
+            perdidaPendiente: resumenActivo.perdidaPendiente,
+            notaCierre: resumenActivo.cicloInfo?.notaCierre || ''
+        },
+        ...(state.ciclosRecuperacion || []).map(c => ({
+            id: c.id,
+            numero: Number(c.numero) || 1,
+            estado: 'CERRADO',
+            fechaEtiqueta: String(c.fechaFin || c.fechaCierre || '').substring(0, 10) || 'Cerrado',
+            perdidaBruta: Number(c.perdidaBruta) || 0,
+            perdidaFaltantes: Number(c.perdidaFaltantes) || 0,
+            gananciaGenerada: Number(c.gananciaGenerada) || 0,
+            ratioRecuperacion: Number.isFinite(Number(c.ratioRecuperacion)) ? Number(c.ratioRecuperacion) : 100,
+            excedente: Number(c.excedente) || 0,
+            perdidaPendiente: Number(c.perdidaPendiente) || 0,
+            notaCierre: c.notaCierre || ''
+        }))
+    ];
+
+    const idxActual = listaCiclos.findIndex(c => c.id === cicloSelId);
+    const actualObj = idxActual >= 0 ? listaCiclos[idxActual] : listaCiclos[0];
+    const prevObj = (idxActual >= 0 && idxActual + 1 < listaCiclos.length) ? listaCiclos[idxActual + 1] : null;
+
+    if (!prevObj) {
+        if (subtitleEl) subtitleEl.textContent = 'Primer ciclo registrado · Se comparará al cerrar o auditar el siguiente';
+        deltaEl.innerHTML = `
+            <div class="audit-delta-cell">
+                <span class="audit-delta-label">Pérdidas Totales</span>
+                <span class="audit-delta-val">$${actualObj.perdidaBruta.toFixed(2)}</span>
+                <span class="audit-delta-trend neutral"><i class="fas fa-circle-info"></i> Ciclo base</span>
+            </div>
+            <div class="audit-delta-cell">
+                <span class="audit-delta-label">Faltantes Conteo</span>
+                <span class="audit-delta-val">$${actualObj.perdidaFaltantes.toFixed(2)}</span>
+                <span class="audit-delta-trend neutral"><i class="fas fa-circle-info"></i> Sin previo</span>
+            </div>
+            <div class="audit-delta-cell">
+                <span class="audit-delta-label">Ganancia Ventas</span>
+                <span class="audit-delta-val">$${actualObj.gananciaGenerada.toFixed(2)}</span>
+                <span class="audit-delta-trend neutral"><i class="fas fa-circle-info"></i> En curso</span>
+            </div>
+        `;
+    } else {
+        if (subtitleEl) {
+            subtitleEl.textContent = `Ciclo #${actualObj.numero} comparado frente al Ciclo #${prevObj.numero} (${prevObj.fechaEtiqueta})`;
+        }
+        const dPerd = formatearDeltaComparativa(actualObj.perdidaBruta, prevObj.perdidaBruta, true);
+        const dFalt = formatearDeltaComparativa(actualObj.perdidaFaltantes, prevObj.perdidaFaltantes, true);
+        const dGan = formatearDeltaComparativa(actualObj.gananciaGenerada, prevObj.gananciaGenerada, false);
+        deltaEl.innerHTML = `
+            <div class="audit-delta-cell">
+                <span class="audit-delta-label">Pérdidas vs #${prevObj.numero}</span>
+                <span class="audit-delta-val">$${actualObj.perdidaBruta.toFixed(2)}</span>
+                <span class="audit-delta-trend ${dPerd.clase}"><i class="fas ${dPerd.icono}"></i> ${dPerd.texto}</span>
+            </div>
+            <div class="audit-delta-cell">
+                <span class="audit-delta-label">Faltantes vs #${prevObj.numero}</span>
+                <span class="audit-delta-val">$${actualObj.perdidaFaltantes.toFixed(2)}</span>
+                <span class="audit-delta-trend ${dFalt.clase}"><i class="fas ${dFalt.icono}"></i> ${dFalt.texto}</span>
+            </div>
+            <div class="audit-delta-cell">
+                <span class="audit-delta-label">Ganancia vs #${prevObj.numero}</span>
+                <span class="audit-delta-val">$${actualObj.gananciaGenerada.toFixed(2)}</span>
+                <span class="audit-delta-trend ${dGan.clase}"><i class="fas ${dGan.icono}"></i> ${dGan.texto}</span>
+            </div>
+        `;
+    }
+
+    tbody.innerHTML = listaCiclos.slice(0, 8).map(c => {
+        const esSel = c.id === cicloSelId;
+        const balanceVal = c.perdidaPendiente > 0
+            ? `<span style="color:#dc2626; font-weight:700;">-$${c.perdidaPendiente.toFixed(2)}</span>`
+            : `<span style="color:#16a34a; font-weight:700;">+$${c.excedente.toFixed(2)}</span>`;
+        const notaIcon = c.notaCierre ? ` <i class="fas fa-note-sticky" style="color:#d97706; font-size:0.7rem;" title="${escaparHtmlAuditoria(c.notaCierre)}"></i>` : '';
+        const idEsc = escaparHtmlAuditoria(c.id).replace(/'/g, "\\'");
+        return `
+            <tr class="is-selectable ${esSel ? 'is-current-row' : ''}" onclick="cambiarCicloRecuperacion('${idEsc}')" title="Clic para consultar Ciclo #${c.numero}">
+                <td><strong>#${c.numero}</strong>${notaIcon}</td>
+                <td>${c.estado === 'ACTIVO' ? 'Activo' : escaparHtmlAuditoria(c.fechaEtiqueta)}</td>
+                <td style="text-align:right; color:${c.perdidaBruta > 0 ? '#dc2626' : 'inherit'};">$${c.perdidaBruta.toFixed(2)}</td>
+                <td style="text-align:right; color:#16a34a;">$${c.gananciaGenerada.toFixed(2)}</td>
+                <td style="text-align:right;">${c.ratioRecuperacion}%</td>
+                <td style="text-align:right;">${balanceVal}</td>
+            </tr>
+        `;
+    }).join('');
+}
+
+function cambiarAlcanceTopFugas(scope) {
+    if (!window.AppState) return;
+    window.AppState.alcanceTopFugasRecuperacion = scope === 'historico' ? 'historico' : 'ciclo';
+    renderizarTopProductosFugas();
+}
+window.cambiarAlcanceTopFugas = cambiarAlcanceTopFugas;
+
+function filtrarMovimientosPorProductoFuga(nombreProducto) {
+    const input = document.getElementById('audit-movements-search');
+    if (input) input.value = nombreProducto;
+    if (window.AppState) {
+        window.AppState.busquedaHistorialRecuperacion = nombreProducto;
+        window.AppState.filtroTipoHistorialRecuperacion = 'todos';
+    }
+    renderizarTablaMovimientosRecuperacion();
+    const sec = document.getElementById('audit-movements-section');
+    if (sec && typeof sec.scrollIntoView === 'function') {
+        sec.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }
+}
+window.filtrarMovimientosPorProductoFuga = filtrarMovimientosPorProductoFuga;
+
+function renderizarTopProductosFugas(resumenActual = null) {
+    const listEl = document.getElementById('audit-top-leaks-list');
+    if (!listEl) return;
+
+    const state = window.AppState || {};
+    const scope = state.alcanceTopFugasRecuperacion || 'ciclo';
+
+    document.querySelectorAll('[data-leaks-scope]').forEach(btn => {
+        btn.classList.toggle('active', btn.getAttribute('data-leaks-scope') === scope);
+    });
+
+    const mapa = new Map();
+    const acumular = (clave, nombre, codigo, monto, unidades, origen) => {
+        if (!(monto > 0)) return;
+        const k = String(clave || nombre || 'sin_id').toLowerCase().trim();
+        if (!mapa.has(k)) {
+            mapa.set(k, {
+                nombre: nombre || 'Producto',
+                codigo: codigo || '',
+                totalUSD: 0,
+                unidades: 0,
+                mermaUSD: 0,
+                faltanteUSD: 0,
+                eventos: 0
+            });
+        }
+        const item = mapa.get(k);
+        item.totalUSD += monto;
+        item.unidades += Number(unidades) || 0;
+        item.eventos += 1;
+        if (origen === 'merma') item.mermaUSD += monto;
+        else item.faltanteUSD += monto;
+    };
+
+    if (scope === 'ciclo') {
+        const r = resumenActual || calcularResumenPerdidasEconomicas();
+        const listElim = Array.isArray(state.eliminaciones) ? state.eliminaciones : (typeof eliminaciones !== 'undefined' ? eliminaciones : []);
+        listElim.forEach(e => {
+            if (!estaEnRangoDeFechas(e.fecha, r.limiteDesde, r.limiteHasta)) return;
+            const monto = Number.isFinite(Number(e.perdidaUSD))
+                ? Math.max(0, Number(e.perdidaUSD))
+                : (Number(e.cantidadRetirada || 0) * Number(e.costo || 0));
+            acumular(e.productoId || e.codigo || e.nombre, e.nombre || e.codigo || 'Merma puntual', e.codigo || '', monto, e.cantidadRetirada || 1, 'merma');
+        });
+        (r.movimientos || []).forEach(m => {
+            if (m.tipo === 'faltante' && m.perdidaUSD > 0) {
+                acumular(m.productoId || m.productoCodigo || m.productoNombre || m.concepto, m.productoNombre || m.concepto, m.productoCodigo || '', m.perdidaUSD, m.unidades || 1, 'faltante');
+            }
+        });
+    } else {
+        const listElim = Array.isArray(state.eliminaciones) ? state.eliminaciones : (typeof eliminaciones !== 'undefined' ? eliminaciones : []);
+        const listAud = Array.isArray(state.auditorias) ? state.auditorias : (typeof auditorias !== 'undefined' ? auditorias : []);
+        const listProd = Array.isArray(state.productos) ? state.productos : (typeof productos !== 'undefined' ? productos : []);
+
+        listElim.forEach(e => {
+            const monto = Number.isFinite(Number(e.perdidaUSD))
+                ? Math.max(0, Number(e.perdidaUSD))
+                : (Number(e.cantidadRetirada || 0) * Number(e.costo || 0));
+            acumular(e.productoId || e.codigo || e.nombre, e.nombre || e.codigo || 'Merma puntual', e.codigo || '', monto, e.cantidadRetirada || 1, 'merma');
+        });
+
+        listAud.forEach(a => {
+            if (!a || a.modulo === 'TRANSACCIONES' || a.accion === 'ELIMINAR_TRANSACCION') return;
+            const dif = Number(a.diferencia) || 0;
+            if (dif >= 0) return;
+            const prod = listProd.find(p => p.id === a.productoId);
+            const costo = Number(a.costo ?? (prod ? prod.costo : 0)) || 0;
+            const nom = a.nombre || (prod ? prod.nombre : 'Producto auditado');
+            const cod = a.codigo || (prod ? prod.codigo : '');
+            acumular(a.productoId || cod || nom, nom, cod, Math.abs(dif) * costo, Math.abs(dif), 'faltante');
+        });
+    }
+
+    const ranking = [...mapa.values()].sort((a, b) => b.totalUSD - a.totalUSD).slice(0, 5);
+
+    if (ranking.length === 0) {
+        listEl.innerHTML = `
+            <div class="audit-empty-insight">
+                <i class="fas fa-shield-check" style="font-size:1.35rem; color:#10b981;"></i>
+                <strong>Sin fugas detectadas</strong>
+                <span>No hay mermas ni faltantes de productos en ${scope === 'ciclo' ? 'este ciclo' : 'el historial'}.</span>
+            </div>
+        `;
+        return;
+    }
+
+    const maxMonto = Math.max(ranking[0].totalUSD, 0.01);
+    listEl.innerHTML = ranking.map((item, i) => {
+        const pct = Math.max(6, Math.round((item.totalUSD / maxMonto) * 100));
+        const partes = [];
+        if (item.mermaUSD > 0) partes.push(`Merma $${item.mermaUSD.toFixed(2)}`);
+        if (item.faltanteUSD > 0) partes.push(`Faltante $${item.faltanteUSD.toFixed(2)}`);
+        const bsTxt = formatearBsAuditoria(item.totalUSD);
+        const nomEsc = escaparHtmlAuditoria(item.nombre);
+        const nomArg = nomEsc.replace(/'/g, "\\'");
+        const undTxt = Number.isInteger(item.unidades) ? item.unidades : Number(item.unidades).toFixed(2);
+        return `
+            <button type="button" class="audit-leak-row" onclick="filtrarMovimientosPorProductoFuga('${nomArg}')" title="Toca para filtrar los movimientos de este producto">
+                <div class="audit-leak-top">
+                    <span class="audit-leak-name">${i + 1}. ${nomEsc}</span>
+                    <span class="audit-leak-amount">-$${item.totalUSD.toFixed(2)}</span>
+                </div>
+                <div class="audit-leak-meta">
+                    <span>${undTxt} ${Number(item.unidades) === 1 ? 'un.' : 'unds'} · ${partes.join(' · ')}</span>
+                    <span>${bsTxt}</span>
+                </div>
+                <div class="audit-leak-bar-track">
+                    <div class="audit-leak-bar-fill" style="width:${pct}%;"></div>
+                </div>
+            </button>
+        `;
+    }).join('');
+}
+
 function renderizarResumenPerdidasEconomicas() {
     const r = calcularResumenPerdidasEconomicas();
-    const set = (id, value, isPositive = false) => {
+    const set = (id, value, forceSign = false) => {
         const el = document.getElementById(id);
         if (!el) return;
         const num = Number(value) || 0;
@@ -556,18 +1008,82 @@ function renderizarResumenPerdidasEconomicas() {
         const parts = absVal.toFixed(2).split('.');
         const intPart = parts[0].replace(/\B(?=(\d{3})+(?!\d))/g, ',');
         const decPart = parts[1];
+        const prefix = num < 0 ? '-$' : (forceSign && num > 0 ? '+$' : '$');
         el.innerHTML = `
-            <span class="audit-currency-symbol">${num < 0 ? '-$' : '$'}</span>
+            <span class="audit-currency-symbol">${prefix}</span>
             <span>${intPart}</span>
             <span class="audit-currency-cents">.${decPart}</span>
         `;
     };
+    const setBs = (id, usd) => {
+        const el = document.getElementById(id);
+        if (!el) return;
+        el.textContent = formatearBsAuditoria(usd);
+    };
 
     set('perdidas-productos-usd', r.perdidaProductos);
+    setBs('perdidas-productos-bs', r.perdidaProductos);
+
     set('perdidas-clientes-usd', r.deudaClientesEliminados);
+    setBs('perdidas-clientes-bs', r.deudaClientesEliminados);
+
     set('perdidas-faltantes-usd', r.perdidaFaltantes);
-    set('ganancia-generada-usd', r.gananciaGenerada, true);
-    set('perdida-pendiente-global-usd', r.perdidaPendiente);
+    setBs('perdidas-faltantes-bs', r.perdidaFaltantes);
+
+    const sobExtra = document.getElementById('perdidas-sobrantes-extra');
+    if (sobExtra) {
+        if (r.sobrantesConteoUSD > 0) {
+            sobExtra.style.display = 'block';
+            sobExtra.textContent = `Sobrantes: +$${r.sobrantesConteoUSD.toFixed(2)}`;
+        } else {
+            sobExtra.style.display = 'none';
+        }
+    }
+
+    set('ganancia-generada-usd', r.gananciaGenerada);
+    setBs('ganancia-generada-bs', r.gananciaGenerada);
+
+    const descExtra = document.getElementById('ganancia-descuentos-extra');
+    if (descExtra) {
+        if (r.descuentosAplicadosUSD > 0) {
+            descExtra.style.display = 'block';
+            descExtra.textContent = `Incluye desc. POS: -$${r.descuentosAplicadosUSD.toFixed(2)}`;
+        } else {
+            descExtra.style.display = 'none';
+        }
+    }
+
+    // Tarjeta 5 inteligente: Pérdida Pendiente vs Superávit Libre
+    const pendLabel = document.getElementById('perdida-pendiente-global-label');
+    const pendValEl = document.getElementById('perdida-pendiente-global-usd');
+    const pendExtra = document.getElementById('perdida-pendiente-extra');
+    if (r.perdidaPendiente > 0) {
+        if (pendLabel) pendLabel.textContent = 'Pérdida Pendiente';
+        if (pendValEl) pendValEl.className = 'audit-currency-display danger';
+        set('perdida-pendiente-global-usd', r.perdidaPendiente);
+        setBs('perdida-pendiente-global-bs', r.perdidaPendiente);
+        if (pendExtra) pendExtra.style.display = 'none';
+    } else if (r.excedente > 0) {
+        if (pendLabel) pendLabel.textContent = 'Superávit Libre';
+        if (pendValEl) pendValEl.className = 'audit-currency-display success';
+        set('perdida-pendiente-global-usd', r.excedente, true);
+        setBs('perdida-pendiente-global-bs', r.excedente);
+        if (pendExtra) {
+            pendExtra.style.display = 'block';
+            pendExtra.className = 'audit-kpi-extra-note';
+            pendExtra.textContent = 'Utilidad libre tras cubrir pérdidas';
+        }
+    } else {
+        if (pendLabel) pendLabel.textContent = 'Pérdida Pendiente';
+        if (pendValEl) pendValEl.className = 'audit-currency-display primary';
+        set('perdida-pendiente-global-usd', 0);
+        setBs('perdida-pendiente-global-bs', 0);
+        if (pendExtra) {
+            pendExtra.style.display = 'block';
+            pendExtra.className = 'audit-kpi-extra-note muted';
+            pendExtra.textContent = 'Sin saldo pendiente';
+        }
+    }
 
     // Barra de Progreso y Tasa de Recuperación
     const fillEl = document.getElementById('audit-recovery-progress-fill');
@@ -578,21 +1094,75 @@ function renderizarResumenPerdidasEconomicas() {
 
     const pctEl = document.getElementById('audit-recovery-percentage');
     if (pctEl) {
-        if (r.perdidaBruta === 0 && r.gananciaGenerada === 0) {
+        if (r.perdidaBruta === 0 && r.recuperacionTotal === 0) {
             pctEl.textContent = '100% (Sin Pérdidas)';
         } else {
             pctEl.textContent = `${r.ratioRecuperacion}% Recuperado`;
         }
     }
 
+    const cubiertoVentas = r.perdidaBruta > 0 ? Math.min(r.perdidaBruta, r.gananciaGenerada) : r.gananciaGenerada;
     const legendGanEl = document.getElementById('audit-legend-ganancias');
     if (legendGanEl) {
-        legendGanEl.textContent = `Compensado con Ganancias ($${r.gananciaGenerada.toFixed(2)})`;
+        legendGanEl.textContent = r.perdidaBruta > 0
+            ? `Cubierto con Ventas ($${cubiertoVentas.toFixed(2)})`
+            : `Ganancia Ventas ($${r.gananciaGenerada.toFixed(2)})`;
+    }
+
+    const sobWrap = document.getElementById('audit-legend-sobrantes-wrap');
+    const sobLeg = document.getElementById('audit-legend-sobrantes');
+    if (sobWrap && sobLeg) {
+        if (r.sobrantesConteoUSD > 0) {
+            sobWrap.style.display = 'flex';
+            sobLeg.textContent = `Sobrantes Conteo (+$${r.sobrantesConteoUSD.toFixed(2)})`;
+        } else {
+            sobWrap.style.display = 'none';
+        }
+    }
+
+    const surWrap = document.getElementById('audit-legend-surplus-wrap');
+    const surLeg = document.getElementById('audit-legend-surplus');
+    if (surWrap && surLeg) {
+        if (r.excedente > 0) {
+            surWrap.style.display = 'flex';
+            const bsSur = formatearBsAuditoria(r.excedente);
+            surLeg.textContent = `Superávit Libre (+$${r.excedente.toFixed(2)}${bsSur ? ' · ' + bsSur : ''})`;
+        } else {
+            surWrap.style.display = 'none';
+        }
     }
 
     const legendPendEl = document.getElementById('audit-legend-pendientes');
     if (legendPendEl) {
-        legendPendEl.textContent = `Por Recuperar ($${r.perdidaPendiente.toFixed(2)})`;
+        const bsPend = r.perdidaPendiente > 0 ? formatearBsAuditoria(r.perdidaPendiente) : '';
+        legendPendEl.textContent = `Por Recuperar ($${r.perdidaPendiente.toFixed(2)}${bsPend ? ' · ' + bsPend : ''})`;
+    }
+
+    // Proyección de recuperación y tasa BCV de referencia
+    const projEl = document.getElementById('audit-projection-text');
+    const tasaRefEl = document.getElementById('audit-tasa-bcv-ref');
+    const tasaBcv = obtenerTasaBcvAuditoria();
+    if (tasaRefEl) {
+        tasaRefEl.textContent = tasaBcv > 0
+            ? `Tasa BCV ref.: Bs. ${tasaBcv.toLocaleString('es-VE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+            : '';
+    }
+    if (projEl) {
+        if (r.perdidaPendiente > 0) {
+            const proy = calcularProyeccionRecuperacion(r);
+            if (proy) {
+                const diaTxt = proy.diasEstimados === 1 ? '1 día' : `~${proy.diasEstimados} días`;
+                const ventaTxt = proy.ventasEstimadas === 1 ? '1 venta' : `~${proy.ventasEstimadas} ventas`;
+                projEl.innerHTML = `<i class="fas fa-bolt" style="color:#d97706;"></i> <span>Proyección (${proy.fuente}): al ritmo de <strong>$${proy.gananciaDiaria.toFixed(2)}/día</strong>, recuperas la pérdida en <strong>${diaTxt}</strong> (${ventaTxt}).</span>`;
+            } else {
+                projEl.innerHTML = `<i class="fas fa-clock" style="color:#64748b;"></i> <span>Registra ventas confirmadas para proyectar en cuántos días se compensará el saldo pendiente.</span>`;
+            }
+        } else if (r.excedente > 0) {
+            const bsEx = formatearBsAuditoria(r.excedente);
+            projEl.innerHTML = `<i class="fas fa-circle-check" style="color:#10b981;"></i> <span>Balance sano · Ya cuentas con <strong>+$${r.excedente.toFixed(2)}</strong>${bsEx ? ` (${bsEx})` : ''} de superávit libre en este ciclo.</span>`;
+        } else {
+            projEl.innerHTML = `<i class="fas fa-shield-check" style="color:#10b981;"></i> <span>Ciclo limpio · Sin pérdidas ni saldos pendientes por recuperar.</span>`;
+        }
     }
 
     // Badge de Estado Financiero
@@ -622,7 +1192,7 @@ function renderizarResumenPerdidasEconomicas() {
         } else if (r.cicloInfo.estado === 'CERRADO') {
             btnReset.setAttribute('disabled', 'true');
             btnReset.classList.add('disabled');
-            btnReset.innerHTML = '<i class="fas fa-lock"></i> <span>Ciclo Archivador Cerrado</span>';
+            btnReset.innerHTML = '<i class="fas fa-lock"></i> <span>Ciclo Archivado Cerrado</span>';
             btnReset.title = 'Este ciclo ya fue cerrado y archivado en el historial.';
         } else {
             btnReset.setAttribute('disabled', 'true');
@@ -640,14 +1210,14 @@ function renderizarResumenPerdidasEconomicas() {
         const selVal = window.AppState?.cicloSeleccionadoRecuperacion || 'actual';
 
         const tituloAct = cicloAct.auditoriaTitulo ? ` · ${String(cicloAct.auditoriaTitulo).slice(0, 28)}` : '';
-        let htmlOptions = `<option value="actual" ${selVal === 'actual' ? 'selected' : ''}>Ciclo #${cicloAct.numero || 1} (En curso - Activo${tituloAct})</option>`;
+        let htmlOptions = `<option value="actual" ${selVal === 'actual' ? 'selected' : ''}>Ciclo #${cicloAct.numero || 1} (En curso - Activo${escaparHtmlAuditoria(tituloAct)})</option>`;
         ciclosHist.forEach(c => {
             const fechaTxt = (c.fechaFin || c.fechaCierre || '').substring(0, 10);
             const recPct = Number.isFinite(Number(c.ratioRecuperacion)) ? Number(c.ratioRecuperacion) : 100;
             const estadoTxt = (recPct >= 100 || Number(c.perdidaPendiente || 0) <= 0)
                 ? '100% Recuperado'
                 : `${recPct}% Recup. · Cerrado por Auditoría`;
-            htmlOptions += `<option value="${c.id}" ${selVal === c.id ? 'selected' : ''}>Ciclo #${c.numero || 1} (${fechaTxt} - ${estadoTxt})</option>`;
+            htmlOptions += `<option value="${escaparHtmlAuditoria(c.id)}" ${selVal === c.id ? 'selected' : ''}>Ciclo #${c.numero || 1} (${fechaTxt} - ${estadoTxt})</option>`;
         });
         selectCiclos.innerHTML = htmlOptions;
     }
@@ -656,11 +1226,7 @@ function renderizarResumenPerdidasEconomicas() {
     const pills = document.querySelectorAll('.audit-filter-pill');
     pills.forEach(p => {
         const filtro = p.getAttribute('data-filtro');
-        if (filtro === r.filtroFecha) {
-            p.classList.add('active');
-        } else {
-            p.classList.remove('active');
-        }
+        p.classList.toggle('active', filtro === r.filtroFecha);
     });
 
     const customDateBox = document.getElementById('audit-custom-dates-box');
@@ -670,10 +1236,14 @@ function renderizarResumenPerdidasEconomicas() {
 
     const badgeRango = document.getElementById('audit-active-filter-badge');
     if (badgeRango) {
-        badgeRango.innerHTML = `<i class="fas fa-calendar-check"></i> Mostrando: <strong>${r.rangoTexto}</strong> (${r.movimientos.length} eventos)`;
+        const evTxt = r.movimientos.length === 1 ? 'evento' : 'eventos';
+        badgeRango.innerHTML = `<i class="fas fa-calendar-check"></i> Mostrando: <strong>${escaparHtmlAuditoria(r.rangoTexto)}</strong> (${r.movimientos.length} ${evTxt})`;
     }
 
-    // Renderizar tabla del Historial de Movimientos de este ciclo y filtro
+    // Renderizar Nota de Ciclo, Comparativa entre Ciclos, Top 5 Fugas y Tabla de Movimientos
+    renderizarNotaCicloAuditoria(r);
+    renderizarComparativaCiclos(r);
+    renderizarTopProductosFugas(r);
     renderizarTablaMovimientosRecuperacion(r);
 }
 
@@ -684,26 +1254,54 @@ function renderizarTablaMovimientosRecuperacion(resumen = null) {
 
     const r = resumen || calcularResumenPerdidasEconomicas();
     const tipoFiltro = window.AppState?.filtroTipoHistorialRecuperacion || 'todos';
+    const busquedaRaw = String(window.AppState?.busquedaHistorialRecuperacion || '').trim();
+    const busquedaNorm = typeof normalizarTextoBusqueda === 'function'
+        ? normalizarTextoBusqueda(busquedaRaw)
+        : busquedaRaw.toLowerCase();
+
+    // Sincronizar visibilidad de botón limpiar búsqueda
+    const btnClear = document.getElementById('audit-movements-search-clear');
+    if (btnClear) btnClear.style.display = busquedaRaw ? 'inline-block' : 'none';
 
     // Actualizar tabs de tipo de movimiento
-    const tabs = document.querySelectorAll('.audit-mov-tab');
-    tabs.forEach(t => {
-        const tf = t.getAttribute('data-tipo');
-        if (tf === tipoFiltro) t.classList.add('active');
-        else t.classList.remove('active');
+    document.querySelectorAll('.audit-mov-tab').forEach(t => {
+        t.classList.toggle('active', t.getAttribute('data-tipo') === tipoFiltro);
+    });
+
+    // Sincronizar estado activo de tarjetas KPI clickeables
+    document.querySelectorAll('.audit-balance-item[data-kpi-filter]').forEach(card => {
+        const kf = card.getAttribute('data-kpi-filter');
+        const activo = (tipoFiltro !== 'todos' && kf === tipoFiltro);
+        card.classList.toggle('is-kpi-active', activo);
+        const hint = card.querySelector('.audit-kpi-filter-hint');
+        if (hint && kf !== 'todos') {
+            hint.textContent = activo ? 'Activo · Ver todo' : 'Filtrar';
+        }
     });
 
     let lista = r.movimientos;
     if (tipoFiltro !== 'todos') {
         lista = lista.filter(m => m.tipo === tipoFiltro);
     }
+    if (busquedaNorm) {
+        lista = lista.filter(m => {
+            const texto = `${m.concepto || ''} ${m.detalle || ''} ${m.tipoLabel || ''} ${m.fecha || ''}`;
+            const norm = typeof normalizarTextoBusqueda === 'function'
+                ? normalizarTextoBusqueda(texto)
+                : texto.toLowerCase();
+            return norm.includes(busquedaNorm);
+        });
+    }
 
     if (lista.length === 0) {
+        const msgBusqueda = busquedaRaw
+            ? `No hay coincidencias para "${escaparHtmlAuditoria(busquedaRaw)}" en ${escaparHtmlAuditoria(r.rangoTexto)}.`
+            : `No se registraron movimientos contables en el rango seleccionado (${escaparHtmlAuditoria(r.rangoTexto)}).`;
         tbody.innerHTML = `
             <tr>
                 <td colspan="6" style="text-align:center; padding: 2rem 1rem; color: var(--audit-slate-400);">
                     <i class="fas fa-inbox" style="font-size:1.6rem; display:block; margin-bottom:0.5rem; opacity:0.5;"></i>
-                    No se registraron movimientos contables en el rango seleccionado (${r.rangoTexto}).
+                    ${msgBusqueda}
                 </td>
             </tr>
         `;
@@ -732,16 +1330,16 @@ function renderizarTablaMovimientosRecuperacion(resumen = null) {
         return `
             <tr>
                 <td style="white-space:nowrap; font-size:0.78rem; font-family:var(--audit-font-mono); color:var(--audit-slate-500);">
-                    ${strFecha}
+                    ${escaparHtmlAuditoria(strFecha)}
                 </td>
                 <td>
                     <span class="audit-badge-tipo ${badgeClass}">
-                        <i class="fas ${icono}"></i> ${m.tipoLabel}
+                        <i class="fas ${icono}"></i> ${escaparHtmlAuditoria(m.tipoLabel)}
                     </span>
                 </td>
                 <td>
-                    <strong style="color:var(--audit-slate-800); display:block;">${m.concepto}</strong>
-                    <small style="color:var(--audit-slate-500); font-size:0.75rem;">${m.detalle || ''}</small>
+                    <strong style="color:var(--audit-slate-800); display:block;">${escaparHtmlAuditoria(m.concepto)}</strong>
+                    <small style="color:var(--audit-slate-500); font-size:0.75rem;">${escaparHtmlAuditoria(m.detalle || '')}</small>
                 </td>
                 <td style="text-align:right;">
                     ${m.perdidaUSD > 0 ? `<span class="audit-monto-negativo">-$${m.perdidaUSD.toFixed(2)}</span>` : '<span style="color:var(--audit-slate-400);">-</span>'}
@@ -791,6 +1389,34 @@ function cambiarTabMovimientosRecuperacion(tipo) {
     renderizarTablaMovimientosRecuperacion();
 }
 window.cambiarTabMovimientosRecuperacion = cambiarTabMovimientosRecuperacion;
+
+function filtrarPorTarjetaKpiAuditoria(tipo) {
+    if (!window.AppState) return;
+    const actual = window.AppState.filtroTipoHistorialRecuperacion || 'todos';
+    const siguiente = (tipo !== 'todos' && actual === tipo) ? 'todos' : tipo;
+    window.AppState.filtroTipoHistorialRecuperacion = siguiente;
+    renderizarTablaMovimientosRecuperacion();
+    const sec = document.getElementById('audit-movements-section');
+    if (sec && typeof sec.scrollIntoView === 'function') {
+        sec.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }
+}
+window.filtrarPorTarjetaKpiAuditoria = filtrarPorTarjetaKpiAuditoria;
+
+function alBuscarMovimientosRecuperacion(valor) {
+    if (!window.AppState) return;
+    window.AppState.busquedaHistorialRecuperacion = String(valor || '');
+    renderizarTablaMovimientosRecuperacion();
+}
+window.alBuscarMovimientosRecuperacion = alBuscarMovimientosRecuperacion;
+
+function limpiarBusquedaMovimientosRecuperacion() {
+    const input = document.getElementById('audit-movements-search');
+    if (input) input.value = '';
+    if (window.AppState) window.AppState.busquedaHistorialRecuperacion = '';
+    renderizarTablaMovimientosRecuperacion();
+}
+window.limpiarBusquedaMovimientosRecuperacion = limpiarBusquedaMovimientosRecuperacion;
 
 // --- SOLICITUD Y CIERRE / REINICIO DE CICLO (100% COMPLETADO) ---
 function solicitarReinicioCicloRecuperacion() {
@@ -867,6 +1493,17 @@ function abrirModalInformeRecuperacion(cicloData = null, modoCierre = false) {
         }
     }
 
+    // Nota de cierre en modal
+    const notaBox = document.getElementById('audit-close-note-box');
+    const notaTextarea = document.getElementById('audit-ciclo-nota-cierre');
+    if (notaTextarea) {
+        notaTextarea.value = String(r.cicloInfo?.notaCierre || '').trim();
+        notaTextarea.readOnly = (r.cicloInfo.estado === 'CERRADO');
+    }
+    if (notaBox) {
+        notaBox.style.display = (r.cicloInfo.estado === 'ACTIVO' || r.cicloInfo?.notaCierre) ? 'flex' : 'none';
+    }
+
     // Botón de Confirmar Cierre dentro del Modal
     const btnConfirmar = document.getElementById('audit-report-btn-confirmar-cierre');
     if (btnConfirmar) {
@@ -892,15 +1529,30 @@ function renderizarDiagramaVisualRecuperacion(r) {
     const wrap = document.getElementById('audit-report-diagram-svg-wrap');
     if (!wrap) return;
 
-    const maxVal = Math.max(r.perdidaBruta, r.gananciaGenerada, 1);
+    const maxVal = Math.max(r.perdidaBruta, r.gananciaGenerada, r.sobrantesConteoUSD || 0, 1);
     const pDañados = (r.perdidaProductos / maxVal) * 100;
     const pDeudas = (r.deudaClientesEliminados / maxVal) * 100;
     const pFaltantes = (r.perdidaFaltantes / maxVal) * 100;
+    const pSobrantes = ((r.sobrantesConteoUSD || 0) / maxVal) * 100;
     const pGanancia = (r.gananciaGenerada / maxVal) * 100;
-    const pExcedente = (r.excedente / maxVal) * 100;
+    const descTag = (r.descuentosAplicadosUSD || 0) > 0
+        ? ` <small style="font-weight:600; color:#b45309;">(incl. desc. POS -$${r.descuentosAplicadosUSD.toFixed(2)})</small>`
+        : '';
+
+    const barraSobrantes = (r.sobrantesConteoUSD || 0) > 0 ? `
+            <!-- Barra Sobrantes -->
+            <div>
+                <div style="display:flex; justify-content:space-between; font-size:0.8rem; margin-bottom:0.25rem;">
+                    <span style="font-weight:700; color:#0d9488;"><i class="fas fa-arrow-trend-up"></i> Sobrantes en Conteo Físico</span>
+                    <span style="font-family:var(--audit-font-mono); font-weight:700; color:#0d9488;">+$${r.sobrantesConteoUSD.toFixed(2)}</span>
+                </div>
+                <div style="height:12px; background:#f1f5f9; border-radius:999px; overflow:hidden;">
+                    <div style="height:100%; width:${Math.max(1, Math.min(100, pSobrantes))}%; background:#14b8a6; border-radius:999px; transition:width 0.5s ease;"></div>
+                </div>
+            </div>` : '';
 
     wrap.innerHTML = `
-        <div style="display:flex; flex-direction:column; gap:1.1rem; width:100%;">
+        <div style="display:flex; flex-direction:column; gap:1.05rem; width:100%;">
             <!-- Barra 1: Dañados y Vencidos -->
             <div>
                 <div style="display:flex; justify-content:space-between; font-size:0.8rem; margin-bottom:0.25rem;">
@@ -934,10 +1586,12 @@ function renderizarDiagramaVisualRecuperacion(r) {
                 </div>
             </div>
 
+            ${barraSobrantes}
+
             <!-- Barra 4: Ganancia Neta Ventas (Compensación) -->
             <div>
                 <div style="display:flex; justify-content:space-between; font-size:0.8rem; margin-bottom:0.25rem;">
-                    <span style="font-weight:700; color:#10b981;"><i class="fas fa-sack-dollar"></i> Ganancia Neta Ventas (Compensación)</span>
+                    <span style="font-weight:700; color:#10b981;"><i class="fas fa-sack-dollar"></i> Ganancia Neta Ventas${descTag}</span>
                     <span style="font-family:var(--audit-font-mono); font-weight:700; color:#10b981;">$${r.gananciaGenerada.toFixed(2)}</span>
                 </div>
                 <div style="height:16px; background:#f1f5f9; border-radius:999px; overflow:hidden; border:1px solid #a7f3d0;">
@@ -1025,6 +1679,9 @@ function iniciarNuevoCicloPorAuditoria(opciones = {}) {
         estado: 'CERRADO',
         motivoCierre: 'AUDITORIA',
         auditoriaTitulo: cicloAct.auditoriaTitulo || '',
+        notaCierre: cicloAct.notaCierre || '',
+        sobrantesConteoUSD: r.sobrantesConteoUSD || 0,
+        descuentosAplicadosUSD: r.descuentosAplicadosUSD || 0,
         cerradoPor: state.usuarioActual?.nombre || state.usuarioActual?.id || 'SuperAdmin',
         totalMovimientos: r.movimientos.length
     };
@@ -1042,6 +1699,7 @@ function iniciarNuevoCicloPorAuditoria(opciones = {}) {
         estado: 'ACTIVO',
         origen: 'AUDITORIA',
         auditoriaTitulo: String(titulo || '').trim(),
+        notaCierre: '',
         sesionConteoId: sesionId || null,
         sesionToken: sesionToken || null
     };
@@ -1074,6 +1732,11 @@ function confirmarReinicioCiclo() {
         ? cicloAct.id
         : `ciclo_${ahoraMs - 1}`;
 
+    const notaInput = document.getElementById('audit-ciclo-nota-cierre');
+    const notaCierre = notaInput
+        ? String(notaInput.value || '').trim().slice(0, 280)
+        : String(cicloAct.notaCierre || '').trim();
+
     const cicloCerrado = {
         id: idAnterior,
         numero: cicloAct.numero || (state.ciclosRecuperacion?.length || 0) + 1,
@@ -1083,6 +1746,8 @@ function confirmarReinicioCiclo() {
         perdidaProductos: r.perdidaProductos,
         deudaClientesEliminados: r.deudaClientesEliminados,
         perdidaFaltantes: r.perdidaFaltantes,
+        sobrantesConteoUSD: r.sobrantesConteoUSD || 0,
+        descuentosAplicadosUSD: r.descuentosAplicadosUSD || 0,
         perdidaBruta: r.perdidaBruta,
         gananciaGenerada: r.gananciaGenerada,
         perdidaPendiente: r.perdidaPendiente,
@@ -1091,6 +1756,7 @@ function confirmarReinicioCiclo() {
         estado: 'CERRADO',
         motivoCierre: 'MANUAL_100',
         auditoriaTitulo: cicloAct.auditoriaTitulo || '',
+        notaCierre,
         cerradoPor: state.usuarioActual?.nombre || state.usuarioActual?.id || 'SuperAdmin',
         totalMovimientos: r.movimientos.length
     };
@@ -1150,7 +1816,11 @@ function descargarInformeRecuperacionExcel(cicloData = null) {
     csv += `Fecha de Emisión:${sep}${fechaEmision}\n`;
     csv += `Ciclo Analizado:${sep}${nombreCiclo}\n`;
     csv += `Filtro Temporal:${sep}${r.rangoTexto}\n`;
-    csv += `Estado del Ciclo:${sep}${r.cicloInfo?.estado === 'CERRADO' || r.ratioRecuperacion >= 100 ? '100% RECUPERADO / SANEADO' : 'BALANCE EN PROCESO'}\n\n`;
+    csv += `Estado del Ciclo:${sep}${r.cicloInfo?.estado === 'CERRADO' || r.ratioRecuperacion >= 100 ? '100% RECUPERADO / SANEADO' : 'BALANCE EN PROCESO'}\n`;
+    if (r.cicloInfo?.notaCierre) {
+        csv += `Nota del Ciclo:${sep}"${String(r.cicloInfo.notaCierre).replace(/"/g, '""')}"\n`;
+    }
+    csv += `\n`;
 
     csv += `RESUMEN EJECUTIVO DEL BALANCE\n`;
     csv += `Concepto${sep}Monto (USD)\n`;
@@ -1158,10 +1828,12 @@ function descargarInformeRecuperacionExcel(cicloData = null) {
     csv += `Pérdidas por Clientes Incobrables:${sep}$${r.deudaClientesEliminados.toFixed(2)}\n`;
     csv += `Pérdidas por Faltantes en Conteo Físico:${sep}$${r.perdidaFaltantes.toFixed(2)}\n`;
     csv += `TOTAL PÉRDIDAS BRUTAS:${sep}$${r.perdidaBruta.toFixed(2)}\n`;
+    csv += `Sobrantes en Conteo Físico:${sep}+$${(r.sobrantesConteoUSD || 0).toFixed(2)}\n`;
     csv += `Ganancia Neta Ventas Confirmadas:${sep}$${r.gananciaGenerada.toFixed(2)}\n`;
+    csv += `Descuentos Rápidos POS Aplicados:${sep}-$${(r.descuentosAplicadosUSD || 0).toFixed(2)}\n`;
     csv += `Pérdida Pendiente Final:${sep}$${r.perdidaPendiente.toFixed(2)}\n`;
     csv += `Tasa de Cobertura / Recuperación:${sep}${r.ratioRecuperacion}%\n`;
-    csv += `Excedente Financiero Favorable:${sep}+$${r.excedente.toFixed(2)}\n\n`;
+    csv += `Superávit / Excedente Libre:${sep}+$${r.excedente.toFixed(2)}\n\n`;
 
     csv += `HISTORIAL DETALLADO DE MOVIMIENTOS\n`;
     csv += `Fecha / Hora${sep}Tipo${sep}Concepto${sep}Detalle${sep}Pérdida Originada (-USD)${sep}Ganancia Compensada (+USD)${sep}Saldo Resultante (USD)\n`;
@@ -1196,6 +1868,10 @@ function imprimirReporteAuditoria(cicloData = null) {
     const ventana = window.open('', '_blank', 'width=900,height=700');
     if (!ventana) return;
 
+    const notaHtml = r.cicloInfo?.notaCierre
+        ? `<p style="background:#fffbeb; border:1px solid #fde68a; padding:8px 12px; border-radius:6px; color:#78350f;"><strong>Nota del ciclo:</strong> ${escaparHtmlAuditoria(r.cicloInfo.notaCierre)}</p>`
+        : '';
+
     ventana.document.write(`
         <!DOCTYPE html>
         <html>
@@ -1220,7 +1896,8 @@ function imprimirReporteAuditoria(cicloData = null) {
         </head>
         <body>
             <h1>Informe Contable de Auditoría Financiera: Pérdidas y Recuperación</h1>
-            <p><strong>Ciclo:</strong> ${r.cicloInfo?.label || 'Ciclo Actual'} | <strong>Rango:</strong> ${r.rangoTexto} | <strong>Fecha Emisión:</strong> ${new Date().toLocaleString('es-VE')}</p>
+            <p><strong>Ciclo:</strong> ${escaparHtmlAuditoria(r.cicloInfo?.label || 'Ciclo Actual')} | <strong>Rango:</strong> ${escaparHtmlAuditoria(r.rangoTexto)} | <strong>Fecha Emisión:</strong> ${new Date().toLocaleString('es-VE')}</p>
+            ${notaHtml}
             <hr style="border:0; border-top:1px solid #e2e8f0; margin:16px 0;">
             <div class="grid">
                 <div class="card">
@@ -1232,7 +1909,7 @@ function imprimirReporteAuditoria(cicloData = null) {
                     <strong class="success">$${r.gananciaGenerada.toFixed(2)}</strong>
                 </div>
                 <div class="card">
-                    <span>Excedente Financiero</span>
+                    <span>Superávit Libre</span>
                     <strong class="success">+$${r.excedente.toFixed(2)}</strong>
                 </div>
                 <div class="card">
@@ -1256,9 +1933,9 @@ function imprimirReporteAuditoria(cicloData = null) {
                 <tbody>
                     ${r.movimientos.map(m => `
                         <tr>
-                            <td>${(m.fecha || '').replace('T', ' ').substring(0, 16)}</td>
-                            <td>${m.tipoLabel}</td>
-                            <td>${m.concepto}</td>
+                            <td>${escaparHtmlAuditoria((m.fecha || '').replace('T', ' ').substring(0, 16))}</td>
+                            <td>${escaparHtmlAuditoria(m.tipoLabel)}</td>
+                            <td>${escaparHtmlAuditoria(m.concepto)}</td>
                             <td class="num danger">${m.perdidaUSD > 0 ? '-$' + m.perdidaUSD.toFixed(2) : '-'}</td>
                             <td class="num success">${m.gananciaUSD > 0 ? '+$' + m.gananciaUSD.toFixed(2) : '-'}</td>
                             <td class="num">${m.saldoResultante >= 0 ? '+$' : '-$'}${Math.abs(m.saldoResultante).toFixed(2)}</td>
@@ -1273,6 +1950,269 @@ function imprimirReporteAuditoria(cicloData = null) {
     ventana.document.close();
 }
 window.imprimirReporteAuditoria = imprimirReporteAuditoria;
+
+// =========================================================================
+// REGISTRO RÁPIDO DE MERMA O PÉRDIDA PUNTUAL DESDE AUDITORÍA FINANCIERA
+// =========================================================================
+let _modoPerdidaRapida = 'producto';
+
+function abrirModalPerdidaRapida() {
+    const modal = document.getElementById('modal-perdida-rapida');
+    if (!modal) return;
+    _modoPerdidaRapida = 'producto';
+
+    const buscarEl = document.getElementById('ql-prod-buscar');
+    const cantEl = document.getElementById('ql-prod-cantidad');
+    const conceptoEl = document.getElementById('ql-puntual-concepto');
+    const montoEl = document.getElementById('ql-puntual-monto');
+    const comEl = document.getElementById('ql-comentario');
+
+    if (buscarEl) buscarEl.value = '';
+    if (cantEl) cantEl.value = '1';
+    if (conceptoEl) conceptoEl.value = '';
+    if (montoEl) montoEl.value = '';
+    if (comEl) comEl.value = '';
+
+    cambiarModoPerdidaRapida('producto');
+    filtrarSelectProductosPerdidaRapida('');
+    actualizarPreviewPerdidaRapida();
+    modal.classList.add('active');
+}
+window.abrirModalPerdidaRapida = abrirModalPerdidaRapida;
+
+function cerrarModalPerdidaRapida() {
+    const modal = document.getElementById('modal-perdida-rapida');
+    if (modal) modal.classList.remove('active');
+}
+window.cerrarModalPerdidaRapida = cerrarModalPerdidaRapida;
+
+function cambiarModoPerdidaRapida(modo) {
+    _modoPerdidaRapida = modo === 'puntual' ? 'puntual' : 'producto';
+    document.querySelectorAll('[data-ql-mode]').forEach(btn => {
+        btn.classList.toggle('active', btn.getAttribute('data-ql-mode') === _modoPerdidaRapida);
+    });
+    const pProd = document.getElementById('ql-panel-producto');
+    const pPunt = document.getElementById('ql-panel-puntual');
+    if (pProd) pProd.style.display = _modoPerdidaRapida === 'producto' ? 'flex' : 'none';
+    if (pPunt) pPunt.style.display = _modoPerdidaRapida === 'puntual' ? 'flex' : 'none';
+    actualizarPreviewPerdidaRapida();
+}
+window.cambiarModoPerdidaRapida = cambiarModoPerdidaRapida;
+
+function filtrarSelectProductosPerdidaRapida(termino = '') {
+    const sel = document.getElementById('ql-prod-select');
+    if (!sel) return;
+    const listProd = Array.isArray(window.AppState?.productos)
+        ? window.AppState.productos
+        : (typeof productos !== 'undefined' ? productos : []);
+
+    const q = typeof normalizarTextoBusqueda === 'function'
+        ? normalizarTextoBusqueda(termino)
+        : String(termino || '').trim().toLowerCase();
+
+    const filtrados = listProd
+        .filter(p => p && Number(p.stock) > 0 && !p.esCombo)
+        .filter(p => {
+            if (!q) return true;
+            const hay = `${p.nombre || ''} ${p.codigo || ''} ${p.categoria || ''}`;
+            const norm = typeof normalizarTextoBusqueda === 'function'
+                ? normalizarTextoBusqueda(hay)
+                : hay.toLowerCase();
+            return norm.includes(q);
+        })
+        .sort((a, b) => String(a.nombre || '').localeCompare(String(b.nombre || '')));
+
+    if (filtrados.length === 0) {
+        sel.innerHTML = '<option value="">Sin productos con stock disponibles</option>';
+    } else {
+        sel.innerHTML = filtrados.map(p => {
+            const st = Number(p.stock || 0);
+            const c = Number(p.costo || 0);
+            return `<option value="${escaparHtmlAuditoria(p.id)}">${escaparHtmlAuditoria(p.nombre)} [${escaparHtmlAuditoria(p.codigo || '-')}] · Stock: ${st} · Costo: $${c.toFixed(2)}</option>`;
+        }).join('');
+    }
+    actualizarPreviewPerdidaRapida();
+}
+window.filtrarSelectProductosPerdidaRapida = filtrarSelectProductosPerdidaRapida;
+
+function actualizarPreviewPerdidaRapida() {
+    const montoEl = document.getElementById('ql-preview-monto');
+    const subEl = document.getElementById('ql-preview-sub');
+    if (!montoEl || !subEl) return;
+
+    if (_modoPerdidaRapida === 'producto') {
+        const sel = document.getElementById('ql-prod-select');
+        const cant = Number(document.getElementById('ql-prod-cantidad')?.value || 0);
+        const listProd = Array.isArray(window.AppState?.productos)
+            ? window.AppState.productos
+            : (typeof productos !== 'undefined' ? productos : []);
+        const p = listProd.find(item => item && String(item.id) === String(sel?.value || ''));
+
+        if (!p || !(cant > 0)) {
+            montoEl.textContent = '-$0.00';
+            subEl.textContent = 'Selecciona un producto y la cantidad a retirar';
+            return;
+        }
+        const costo = Number(p.costo || 0);
+        const totalUSD = cant * costo;
+        const bsTxt = formatearBsAuditoria(totalUSD);
+        montoEl.textContent = `-$${totalUSD.toFixed(2)}`;
+        const stockFinal = Math.max(0, Number(p.stock || 0) - cant);
+        subEl.textContent = `${p.nombre} · Stock quedará en ${Number.isInteger(stockFinal) ? stockFinal : stockFinal.toFixed(2)}${bsTxt ? ' · ' + bsTxt : ''}`;
+    } else {
+        const monto = Math.max(0, Number(document.getElementById('ql-puntual-monto')?.value || 0));
+        const bsTxt = formatearBsAuditoria(monto);
+        montoEl.textContent = `-$${monto.toFixed(2)}`;
+        subEl.textContent = monto > 0
+            ? `Se sumará al ciclo activo${bsTxt ? ' (' + bsTxt + ')' : ''}`
+            : 'Ingresa el monto de la pérdida en USD';
+    }
+}
+window.actualizarPreviewPerdidaRapida = actualizarPreviewPerdidaRapida;
+
+async function guardarPerdidaRapida(event) {
+    if (event && typeof event.preventDefault === 'function') event.preventDefault();
+
+    const state = window.AppState || {};
+    const listProd = Array.isArray(state.productos) ? state.productos : (typeof productos !== 'undefined' ? productos : []);
+    if (!Array.isArray(state.eliminaciones)) state.eliminaciones = [];
+    const listElim = (typeof eliminaciones !== 'undefined' && Array.isArray(eliminaciones)) ? eliminaciones : state.eliminaciones;
+
+    const comentario = String(document.getElementById('ql-comentario')?.value || '').trim();
+    const fechaLocal = typeof obtenerFechaHoraLocal === 'function'
+        ? obtenerFechaHoraLocal(new Date())
+        : new Date().toISOString();
+
+    if (_modoPerdidaRapida === 'producto') {
+        const prodId = String(document.getElementById('ql-prod-select')?.value || '');
+        const cantidad = Number(document.getElementById('ql-prod-cantidad')?.value || 0);
+        const motivo = String(document.getElementById('ql-prod-motivo')?.value || 'Producto dañado / roto');
+        const p = listProd.find(item => item && String(item.id) === prodId);
+
+        if (!p) {
+            if (window.InventoryApp?.showToast) window.InventoryApp.showToast('Selecciona un producto válido.', 'warning');
+            return;
+        }
+        const stockAntes = Number(p.stock || 0);
+        if (!(cantidad > 0) || cantidad > stockAntes) {
+            if (window.InventoryApp?.showToast) window.InventoryApp.showToast(`La cantidad debe ser mayor a 0 y no superar el stock (${stockAntes}).`, 'warning');
+            return;
+        }
+
+        const stockDespues = Math.max(0, Number((stockAntes - cantidad).toFixed(3)));
+        const costo = Number(p.costo || 0);
+        const perdidaUSD = Number((cantidad * costo).toFixed(2));
+
+        const registro = {
+            id: 'EL' + Date.now(),
+            fecha: fechaLocal,
+            productoId: p.id,
+            codigo: p.codigo || '',
+            nombre: p.nombre,
+            stockAntes,
+            cantidadRetirada: cantidad,
+            stockDespues,
+            stock: stockAntes,
+            costo,
+            precio: Number(p.precio || 0),
+            motivo,
+            comentario: comentario || 'Registrado desde Auditoría Financiera',
+            perdidaUSD,
+            tipo: 'Merma rápida'
+        };
+
+        listElim.push(registro);
+        if (listElim !== state.eliminaciones) state.eliminaciones.push(registro);
+
+        // Descontar stock manteniendo el producto en catálogo incluso si llega a 0
+        p.stock = stockDespues;
+
+        if (window.InventoryApp?.Firebase) {
+            try {
+                if (typeof window.InventoryApp.Firebase.registrarEliminacion === 'function') {
+                    // Pasar productoId solo si stockDespues > 0 para evitar que registrarEliminacion elimine el documento del catálogo
+                    await window.InventoryApp.Firebase.registrarEliminacion(
+                        registro,
+                        stockDespues > 0 ? p.id : null,
+                        stockDespues > 0 ? stockDespues : null
+                    );
+                }
+                if (stockDespues === 0 && typeof window.InventoryApp.Firebase.guardarProducto === 'function') {
+                    await window.InventoryApp.Firebase.guardarProducto(p);
+                }
+            } catch (err) {
+                console.warn('[Auditoría] Error sincronizando merma rápida:', err);
+            }
+        }
+
+        if (typeof renderizarInventario === 'function') renderizarInventario();
+        if (typeof renderizarPosProductos === 'function') renderizarPosProductos();
+        if (typeof renderizarHistorialEliminaciones === 'function') renderizarHistorialEliminaciones();
+
+        cerrarModalPerdidaRapida();
+        renderizarResumenPerdidasEconomicas();
+
+        if (window.InventoryApp?.showToast) {
+            window.InventoryApp.showToast(`Merma registrada: ${cantidad} und(s) de ${p.nombre} (-$${perdidaUSD.toFixed(2)})`, 'success', 4000);
+        }
+    } else {
+        const concepto = String(document.getElementById('ql-puntual-concepto')?.value || '').trim();
+        const monto = Number(document.getElementById('ql-puntual-monto')?.value || 0);
+        const motivo = String(document.getElementById('ql-puntual-motivo')?.value || 'Merma operativa');
+
+        if (!concepto) {
+            if (window.InventoryApp?.showToast) window.InventoryApp.showToast('Indica el concepto de la pérdida.', 'warning');
+            return;
+        }
+        if (!(monto > 0)) {
+            if (window.InventoryApp?.showToast) window.InventoryApp.showToast('Ingresa un monto mayor a $0.00.', 'warning');
+            return;
+        }
+
+        const perdidaUSD = Number(monto.toFixed(2));
+        const registro = {
+            id: 'EL' + Date.now(),
+            fecha: fechaLocal,
+            productoId: null,
+            codigo: 'PUNTUAL',
+            nombre: concepto,
+            stockAntes: 0,
+            cantidadRetirada: 1,
+            stockDespues: 0,
+            stock: 0,
+            costo: perdidaUSD,
+            precio: 0,
+            motivo,
+            comentario: comentario || 'Pérdida puntual registrada desde Auditoría Financiera',
+            perdidaUSD,
+            tipo: 'Pérdida puntual'
+        };
+
+        listElim.push(registro);
+        if (listElim !== state.eliminaciones) state.eliminaciones.push(registro);
+
+        if (window.InventoryApp?.Firebase && typeof window.InventoryApp.Firebase.registrarEliminacion === 'function') {
+            try {
+                await window.InventoryApp.Firebase.registrarEliminacion(registro, null, null);
+            } catch (err) {
+                console.warn('[Auditoría] Error sincronizando pérdida puntual:', err);
+            }
+        }
+
+        if (typeof renderizarHistorialEliminaciones === 'function') renderizarHistorialEliminaciones();
+        cerrarModalPerdidaRapida();
+        renderizarResumenPerdidasEconomicas();
+
+        if (window.InventoryApp?.showToast) {
+            window.InventoryApp.showToast(`Pérdida registrada: ${concepto} (-$${perdidaUSD.toFixed(2)})`, 'success', 4000);
+        }
+    }
+
+    if (window.InventoryApp?.Persistence?.guardar) {
+        window.InventoryApp.Persistence.guardar(true);
+    }
+}
+window.guardarPerdidaRapida = guardarPerdidaRapida;
 
 // Renderiza el historial de ajustes ya aplicados con motivo y detalle contable.
 function renderizarHistorialAuditoria() {

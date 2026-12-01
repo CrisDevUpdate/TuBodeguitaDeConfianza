@@ -1335,3 +1335,745 @@
     max-width: 100% !important;
   }
 }
+
+/* --------------------------------------------------------------------------
+   7. MEJORAS PRO DE AUDITORÍA FINANCIERA (COMPARATIVA, TOP FUGAS, BS, NOTAS)
+   -------------------------------------------------------------------------- */
+.audit-btn-quick-loss {
+  background: #fef2f2;
+  color: #b91c1c;
+  border-color: #fecaca;
+}
+
+.audit-btn-quick-loss:hover {
+  background: #dc2626;
+  color: #ffffff;
+  border-color: #b91c1c;
+  transform: translateY(-1px);
+  box-shadow: 0 4px 12px rgba(220, 38, 38, 0.22);
+}
+
+/* Tarjetas KPI interactivas + equivalente en Bs. */
+.audit-balance-item.is-clickable {
+  cursor: pointer;
+  text-align: left;
+  width: 100%;
+  font-family: inherit;
+}
+
+.audit-balance-item.is-clickable:focus-visible {
+  outline: 2px solid var(--audit-primary);
+  outline-offset: 2px;
+}
+
+.audit-balance-item.is-kpi-active {
+  background: #ffffff;
+  border-color: var(--audit-primary);
+  box-shadow: 0 0 0 2px rgba(59, 130, 246, 0.16), 0 6px 16px -4px rgba(15, 23, 42, 0.08);
+}
+
+.audit-balance-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.4rem;
+}
+
+.audit-kpi-filter-hint {
+  font-size: 0.68rem;
+  font-weight: 600;
+  color: var(--audit-slate-400);
+  opacity: 0;
+  transition: opacity 0.16s ease, color 0.16s ease;
+  white-space: nowrap;
+}
+
+.audit-balance-item.is-clickable:hover .audit-kpi-filter-hint,
+.audit-balance-item.is-kpi-active .audit-kpi-filter-hint {
+  opacity: 1;
+}
+
+.audit-balance-item.is-kpi-active .audit-kpi-filter-hint {
+  color: var(--audit-primary);
+}
+
+.audit-balance-submeta {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  margin-top: -0.25rem;
+}
+
+.audit-bs-sub {
+  font-family: var(--audit-font-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 0.74rem;
+  font-weight: 600;
+  color: var(--audit-slate-500);
+}
+
+.audit-kpi-extra-note {
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: #059669;
+  font-variant-numeric: tabular-nums;
+}
+
+.audit-kpi-extra-note.muted {
+  color: var(--audit-slate-500);
+}
+
+.audit-kpi-extra-note.warn {
+  color: #b45309;
+}
+
+/* Franja de Nota de Ciclo */
+.audit-cycle-note-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+  padding: 0.65rem 1rem;
+  background: #f8fafc;
+  border: 1px dashed var(--audit-slate-300);
+  border-radius: 0.65rem;
+  font-size: 0.82rem;
+  color: var(--audit-slate-700);
+}
+
+.audit-cycle-note-bar.has-note {
+  background: #fffbeb;
+  border-style: solid;
+  border-color: #fde68a;
+  color: #78350f;
+}
+
+.audit-cycle-note-text {
+  display: flex;
+  align-items: baseline;
+  gap: 0.5rem;
+  flex: 1;
+  min-width: 200px;
+  line-height: 1.45;
+}
+
+.audit-cycle-note-btn {
+  background: transparent;
+  border: 1px solid var(--audit-slate-300);
+  color: var(--audit-slate-700);
+  padding: 0.32rem 0.7rem;
+  border-radius: 0.45rem;
+  font-size: 0.75rem;
+  font-weight: 700;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  white-space: nowrap;
+  transition: background 0.16s ease, border-color 0.16s ease;
+}
+
+.audit-cycle-note-btn:hover {
+  background: #ffffff;
+  border-color: var(--audit-primary);
+  color: var(--audit-primary);
+}
+
+/* Franja de Proyección y Superávit dentro de la Barra de Recuperación */
+.audit-projection-strip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+  padding-top: 0.75rem;
+  margin-top: 0.15rem;
+  border-top: 1px solid rgba(148, 163, 184, 0.25);
+  font-size: 0.8rem;
+  color: var(--audit-slate-700);
+}
+
+.audit-projection-main {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.audit-projection-main strong {
+  font-family: var(--audit-font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.audit-legend-dot.surplus { background: #0284c7; }
+.audit-legend-dot.sobrante { background: #14b8a6; }
+
+/* Grid de Insights: Comparativa de Ciclos + Top 5 Fugas */
+.audit-insights-grid {
+  display: grid;
+  grid-template-columns: 1.2fr 1fr;
+  gap: 1.25rem;
+  align-items: stretch;
+}
+
+.audit-insight-panel {
+  background: #f8fafc;
+  border: 1px solid var(--audit-slate-200);
+  border-radius: 0.875rem;
+  padding: 1.15rem 1.2rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.9rem;
+  min-width: 0;
+}
+
+.audit-insight-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+}
+
+.audit-insight-title {
+  margin: 0;
+  font-size: 0.9rem;
+  font-weight: 800;
+  color: var(--audit-slate-900);
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+}
+
+.audit-insight-sub {
+  font-size: 0.74rem;
+  color: var(--audit-slate-500);
+  font-weight: 500;
+}
+
+/* Comparativa Delta vs Ciclo Anterior */
+.audit-delta-strip {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.65rem;
+}
+
+.audit-delta-cell {
+  background: #ffffff;
+  border: 1px solid var(--audit-slate-200);
+  border-radius: 0.6rem;
+  padding: 0.65rem 0.75rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+}
+
+.audit-delta-label {
+  font-size: 0.7rem;
+  font-weight: 700;
+  color: var(--audit-slate-500);
+}
+
+.audit-delta-val {
+  font-family: var(--audit-font-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 0.92rem;
+  font-weight: 800;
+  color: var(--audit-slate-900);
+}
+
+.audit-delta-trend {
+  font-size: 0.72rem;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.audit-delta-trend.good { color: #15803d; }
+.audit-delta-trend.bad { color: #dc2626; }
+.audit-delta-trend.neutral { color: var(--audit-slate-500); }
+
+/* Mini Tabla Comparativa de Ciclos */
+.audit-cycles-table-wrap {
+  overflow-x: auto;
+  border: 1px solid var(--audit-slate-200);
+  border-radius: 0.6rem;
+  background: #ffffff;
+  max-height: 220px;
+  overflow-y: auto;
+}
+
+.audit-cycles-mini-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.76rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.audit-cycles-mini-table th {
+  background: #f1f5f9;
+  color: var(--audit-slate-600);
+  font-weight: 700;
+  font-size: 0.69rem;
+  text-align: left;
+  padding: 0.5rem 0.6rem;
+  border-bottom: 1px solid var(--audit-slate-200);
+  position: sticky;
+  top: 0;
+  white-space: nowrap;
+}
+
+.audit-cycles-mini-table td {
+  padding: 0.5rem 0.6rem;
+  border-bottom: 1px solid var(--audit-slate-100);
+  color: var(--audit-slate-700);
+  white-space: nowrap;
+}
+
+.audit-cycles-mini-table tr.is-selectable {
+  cursor: pointer;
+  transition: background 0.14s ease;
+}
+
+.audit-cycles-mini-table tr.is-selectable:hover td {
+  background: #eff6ff;
+}
+
+.audit-cycles-mini-table tr.is-current-row td {
+  background: #f0f9ff;
+  font-weight: 700;
+  color: var(--audit-slate-900);
+}
+
+/* Segmented toggle para Top Fugas (Ciclo vs Histórico) */
+.audit-segmented {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px;
+  background: #e2e8f0;
+  border-radius: 0.5rem;
+}
+
+.audit-segmented-btn {
+  border: none;
+  background: transparent;
+  color: var(--audit-slate-600);
+  font-size: 0.72rem;
+  font-weight: 700;
+  padding: 0.28rem 0.6rem;
+  border-radius: 0.38rem;
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease;
+  white-space: nowrap;
+}
+
+.audit-segmented-btn.active {
+  background: #ffffff;
+  color: var(--audit-slate-900);
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.08);
+}
+
+/* Lista Top 5 Productos con Más Fugas */
+.audit-leaks-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+}
+
+.audit-leak-row {
+  background: #ffffff;
+  border: 1px solid var(--audit-slate-200);
+  border-radius: 0.6rem;
+  padding: 0.6rem 0.75rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  cursor: pointer;
+  text-align: left;
+  width: 100%;
+  font-family: inherit;
+  transition: border-color 0.16s ease, transform 0.16s ease;
+}
+
+.audit-leak-row:hover {
+  border-color: #fca5a5;
+  transform: translateY(-1px);
+}
+
+.audit-leak-top {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.audit-leak-name {
+  font-size: 0.82rem;
+  font-weight: 700;
+  color: var(--audit-slate-900);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.audit-leak-amount {
+  font-family: var(--audit-font-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 0.84rem;
+  font-weight: 800;
+  color: #dc2626;
+  white-space: nowrap;
+}
+
+.audit-leak-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  font-size: 0.72rem;
+  color: var(--audit-slate-500);
+  font-variant-numeric: tabular-nums;
+}
+
+.audit-leak-bar-track {
+  height: 5px;
+  width: 100%;
+  background: #f1f5f9;
+  border-radius: 999px;
+  overflow: hidden;
+}
+
+.audit-leak-bar-fill {
+  height: 100%;
+  background: linear-gradient(90deg, #ef4444, #f97316);
+  border-radius: 999px;
+}
+
+.audit-empty-insight {
+  background: #ffffff;
+  border: 1px dashed var(--audit-slate-200);
+  border-radius: 0.6rem;
+  padding: 1.4rem 1rem;
+  text-align: center;
+  font-size: 0.8rem;
+  color: var(--audit-slate-500);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+/* Buscador en Tabla de Movimientos */
+.audit-movements-controls {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  flex-wrap: wrap;
+}
+
+.audit-search-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+  min-width: 210px;
+  flex: 1 1 220px;
+  max-width: 300px;
+}
+
+.audit-search-wrap i.fa-search {
+  position: absolute;
+  left: 0.7rem;
+  color: var(--audit-slate-400);
+  font-size: 0.78rem;
+  pointer-events: none;
+}
+
+.audit-search-input {
+  width: 100%;
+  padding: 0.38rem 1.85rem 0.38rem 2rem;
+  font-size: 0.78rem;
+  border: 1px solid var(--audit-slate-300);
+  border-radius: 0.5rem;
+  background: #ffffff;
+  color: var(--audit-slate-800);
+  outline: none;
+  transition: border-color 0.16s ease, box-shadow 0.16s ease;
+}
+
+.audit-search-input:focus {
+  border-color: var(--audit-primary);
+  box-shadow: 0 0 0 2px rgba(59, 130, 246, 0.14);
+}
+
+.audit-search-clear {
+  position: absolute;
+  right: 0.45rem;
+  border: none;
+  background: transparent;
+  color: var(--audit-slate-400);
+  cursor: pointer;
+  font-size: 0.82rem;
+  padding: 0.15rem 0.25rem;
+  display: none;
+}
+
+.audit-search-clear:hover {
+  color: var(--audit-slate-700);
+}
+
+/* Caja de Nota de Cierre en Modal de Informe */
+.audit-close-note-box {
+  background: #f8fafc;
+  border: 1px solid var(--audit-slate-200);
+  border-radius: 0.75rem;
+  padding: 0.9rem 1rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+}
+
+.audit-close-note-box label {
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: var(--audit-slate-800);
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.audit-close-note-box textarea {
+  width: 100%;
+  min-height: 68px;
+  padding: 0.55rem 0.75rem;
+  border: 1px solid var(--audit-slate-300);
+  border-radius: 0.5rem;
+  font-family: inherit;
+  font-size: 0.83rem;
+  color: var(--audit-slate-900);
+  background: #ffffff;
+  resize: vertical;
+  outline: none;
+}
+
+.audit-close-note-box textarea:focus {
+  border-color: var(--audit-primary);
+  box-shadow: 0 0 0 2px rgba(59, 130, 246, 0.14);
+}
+
+/* Modal Registro Rápido de Merma / Pérdida */
+.audit-quick-loss-modal {
+  max-width: 540px;
+  width: 94%;
+  background: #ffffff;
+  border-radius: 1rem;
+  padding: 1.5rem;
+  box-shadow: 0 25px 50px -12px rgba(15, 23, 42, 0.28);
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  max-height: 92vh;
+  overflow-y: auto;
+}
+
+.audit-ql-tabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.4rem;
+  padding: 0.25rem;
+  background: #f1f5f9;
+  border-radius: 0.6rem;
+}
+
+.audit-ql-tab {
+  border: none;
+  background: transparent;
+  color: var(--audit-slate-600);
+  font-size: 0.8rem;
+  font-weight: 700;
+  padding: 0.5rem 0.65rem;
+  border-radius: 0.45rem;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
+  transition: all 0.15s ease;
+}
+
+.audit-ql-tab.active {
+  background: #ffffff;
+  color: #dc2626;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.1);
+}
+
+.audit-ql-field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+}
+
+.audit-ql-field label {
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: var(--audit-slate-700);
+}
+
+.audit-ql-field input,
+.audit-ql-field select,
+.audit-ql-field textarea {
+  width: 100%;
+  padding: 0.55rem 0.75rem;
+  font-size: 0.86rem;
+  border: 1px solid var(--audit-slate-300);
+  border-radius: 0.5rem;
+  background: #ffffff;
+  color: var(--audit-slate-900);
+  font-family: inherit;
+  outline: none;
+}
+
+.audit-ql-field input:focus,
+.audit-ql-field select:focus,
+.audit-ql-field textarea:focus {
+  border-color: var(--audit-primary);
+  box-shadow: 0 0 0 2px rgba(59, 130, 246, 0.14);
+}
+
+.audit-ql-preview {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.75rem 0.95rem;
+  background: #fef2f2;
+  border: 1px solid #fecaca;
+  border-radius: 0.6rem;
+  font-size: 0.82rem;
+  color: #991b1b;
+}
+
+.audit-ql-preview strong {
+  font-family: var(--audit-font-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 1.05rem;
+  color: #dc2626;
+}
+
+@media (max-width: 960px) {
+  .audit-insights-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 640px) {
+  .audit-delta-strip {
+    grid-template-columns: 1fr;
+  }
+  .audit-search-wrap {
+    max-width: 100%;
+  }
+}
+
+/* Soporte Dark Mode para Auditoría Financiera */
+body.dark-mode .audit-financial-card,
+body.dark-mode .audit-modal-content-wide,
+body.dark-mode .audit-quick-loss-modal,
+body.dark-mode .audit-diagram-card,
+body.dark-mode .audit-movements-table-wrapper,
+body.dark-mode .audit-cycles-table-wrap,
+body.dark-mode .audit-delta-cell,
+body.dark-mode .audit-leak-row,
+body.dark-mode .audit-empty-insight {
+  background: #1e293b;
+  border-color: #334155;
+  color: #f1f5f9;
+}
+
+body.dark-mode .audit-balance-item,
+body.dark-mode .audit-filters-bar,
+body.dark-mode .audit-progress-section,
+body.dark-mode .audit-insight-panel,
+body.dark-mode .audit-close-note-box,
+body.dark-mode .audit-report-kpi-card,
+body.dark-mode .audit-cycle-note-bar {
+  background: #0f172a;
+  border-color: #334155;
+  color: #e2e8f0;
+}
+
+body.dark-mode .audit-cycle-note-bar.has-note {
+  background: rgba(245, 158, 11, 0.14);
+  border-color: rgba(245, 158, 11, 0.45);
+  color: #fde68a;
+}
+
+body.dark-mode .audit-financial-titles h3,
+body.dark-mode .audit-insight-title,
+body.dark-mode .audit-movements-title,
+body.dark-mode .audit-progress-label,
+body.dark-mode .audit-progress-percentage,
+body.dark-mode .audit-currency-display,
+body.dark-mode .audit-delta-val,
+body.dark-mode .audit-leak-name,
+body.dark-mode .audit-cycles-mini-table tr.is-current-row td {
+  color: #f8fafc;
+}
+
+body.dark-mode .audit-currency-display.danger { color: #f87171; }
+body.dark-mode .audit-currency-display.success { color: #4ade80; }
+body.dark-mode .audit-currency-display.primary { color: #60a5fa; }
+
+body.dark-mode .audit-cycle-select,
+body.dark-mode .audit-search-input,
+body.dark-mode .audit-filter-pill,
+body.dark-mode .audit-mov-tab,
+body.dark-mode .audit-close-note-box textarea,
+body.dark-mode .audit-ql-field input,
+body.dark-mode .audit-ql-field select,
+body.dark-mode .audit-ql-field textarea {
+  background: #0f172a;
+  border-color: #334155;
+  color: #f1f5f9;
+}
+
+body.dark-mode .audit-filter-pill.active {
+  background: #3b82f6;
+  border-color: #3b82f6;
+  color: #ffffff;
+}
+
+body.dark-mode .audit-movements-table th,
+body.dark-mode .audit-cycles-mini-table th {
+  background: #0f172a;
+  color: #94a3b8;
+  border-color: #334155;
+}
+
+body.dark-mode .audit-movements-table td,
+body.dark-mode .audit-cycles-mini-table td {
+  color: #e2e8f0;
+  border-color: #334155;
+}
+
+body.dark-mode .audit-movements-table tr:hover td,
+body.dark-mode .audit-cycles-mini-table tr.is-selectable:hover td,
+body.dark-mode .audit-cycles-mini-table tr.is-current-row td {
+  background: rgba(59, 130, 246, 0.14);
+}
+
+body.dark-mode .audit-segmented,
+body.dark-mode .audit-ql-tabs {
+  background: #0f172a;
+}
+
+body.dark-mode .audit-segmented-btn.active,
+body.dark-mode .audit-ql-tab.active {
+  background: #1e293b;
+  color: #f8fafc;
+}
+
