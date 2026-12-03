@@ -2539,20 +2539,37 @@ ${notif.mensaje}
             return;
         }
 
+        if (typeof window.aprobarPagoOVerificacionUnificado !== 'function' && window.InventoryApp?.ModuleLoader?.cargarBundle) {
+            try {
+                await window.InventoryApp.ModuleLoader.cargarBundle('transacciones');
+            } catch (err) {
+                console.warn('[Notificaciones] No se pudo cargar el módulo de transacciones:', err);
+            }
+        }
+
+        let aprobado = false;
         try {
             if (typeof window.aprobarPagoOVerificacionUnificado === 'function') {
-                await window.aprobarPagoOVerificacionUnificado(targetId);
+                aprobado = (await window.aprobarPagoOVerificacionUnificado(targetId)) !== false;
             } else if (typeof window.aprobarAbonoReportadoAdmin === 'function') {
-                await window.aprobarAbonoReportadoAdmin(targetId);
+                aprobado = (await window.aprobarAbonoReportadoAdmin(targetId)) !== false;
             }
         } catch (e) {
             console.error('Error al aprobar desde notificación:', e);
+            aprobado = false;
         }
+
+        if (!aprobado) return;
 
         if (notif) {
             notif.estadoPago = 'APROBADO';
             notif.leida = true;
             notif.titulo = 'Transacción Aprobada';
+            if (window.InventoryApp?.Firebase?.guardarNotificacion) {
+                window.InventoryApp.Firebase.guardarNotificacion(notif).catch(() => {});
+            } else if (window.InventoryApp?.Firebase?.marcarNotificacionLeida && notif.id) {
+                window.InventoryApp.Firebase.marcarNotificacionLeida(notif.id).catch(() => {});
+            }
         }
 
         if (window.InventoryApp?.Persistence?.guardar) {

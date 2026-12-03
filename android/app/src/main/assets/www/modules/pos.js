@@ -1120,7 +1120,7 @@ function agregarAlCarritoConPresentacion(id, tipoPresentacion = 'unidad', cantid
             nombre: esEmpaque ? `${p.nombre} (${nombrePres})` : p.nombre,
             nombreBase: p.nombre,
             precio: precio,
-            precioRegular: (!esEmpaque && precioUnitarioRegular > precioUnitarioEfectivo) ? precioUnitarioRegular : undefined,
+            precioRegular: (!esEmpaque && precioUnitarioRegular > precioUnitarioEfectivo) ? precioUnitarioRegular : 0,
             enOferta: Boolean(!esEmpaque && p.enOferta),
             cantidad: Number(Number(cantidadDeseada).toFixed(3)),
             imagen: p.imagen || '',
@@ -1969,7 +1969,14 @@ async function ejecutarVentaCreditoDirecta(clienteIdParam) {
     const clienteIdSelect = document.getElementById('pos-cliente-select') || document.getElementById('pos-cliente-select-mobile');
     const clienteId = clienteIdParam || (clienteIdSelect ? clienteIdSelect.value : (clientes[0]?.id || 'V-00000000'));
     const listaClientes = Array.isArray(clientes) ? clientes : (AppState.clientes || []);
-    const clienteObj = listaClientes.find(c => c.id === clienteId) || { id: clienteId, nombre: 'Cliente de Mostrador' };
+    const clienteIdNorm = String(clienteId || '').trim().toUpperCase();
+    const clienteExistente = listaClientes.find(c => c && (
+        String(c.id || '').trim().toUpperCase() === clienteIdNorm ||
+        String(c.cedula || '').trim().toUpperCase() === clienteIdNorm ||
+        String(c.codigoOficial || '').trim().toUpperCase() === clienteIdNorm ||
+        String(c.usuarioId || '').trim().toUpperCase() === clienteIdNorm
+    )) || null;
+    const clienteObj = clienteExistente || { id: clienteId, nombre: 'Cliente de Mostrador' };
 
     const totalesPOS = calcularTotalesCarritoPOS();
     const total = totalesPOS.totalUSD;
@@ -2012,18 +2019,24 @@ async function ejecutarVentaCreditoDirecta(clienteIdParam) {
         const producto = (productos || []).find(p => p.id === item.productoId);
         const factor = Number(item.factorStock || 1);
         return { 
-            ...item, 
+            ...item,
+            precioRegular: Number(item.precioRegular || 0),
             costo: Number(producto?.costo || item.costo || 0) * factor,
             stockDescontado: Number((Number(item.cantidad || 0) * factor).toFixed(4))
         };
     });
 
     const vendedor = AppState.usuarioActual || { cedula: 'SuperAdmin', nombre: 'SuperAdmin' };
+    const finalClienteId = clienteObj.id || clienteId;
 
     const nuevaVenta = {
         id: "V" + (ventas.length + 1) + "_" + Date.now().toString().slice(-4),
         turnoId: AppState.turnoActivo?.id || '',
-        clienteId: clienteId,
+        clienteId: finalClienteId,
+        clienteNombre: clienteObj.nombre || 'Cliente de Mostrador',
+        clienteCedula: clienteObj.cedula || finalClienteId,
+        codigoOficial: clienteObj.codigoOficial || '',
+        usuarioId: clienteObj.usuarioId || '',
         vendedorId: vendedor.cedula || vendedor.id || '',
         vendedorNombre: vendedor.nombre || '',
         fecha: (typeof fechaHoraActual === 'function') ? fechaHoraActual() : ((typeof obtenerFechaHoraLocal === 'function') ? obtenerFechaHoraLocal() : new Date().toLocaleDateString('en-CA') + ' ' + new Date().toTimeString().slice(0, 5)),
@@ -2035,17 +2048,23 @@ async function ejecutarVentaCreditoDirecta(clienteIdParam) {
         descuentoPorcentaje: totalesPOS.porcentajeEfectivo,
         descuentoMotivo: totalesPOS.descuentoUSD > 0 ? totalesPOS.motivo : '',
         total: total,
+        totalUSD: total,
+        totalVES: totalVES,
         tipo: 'Crédito',
+        tipoPago: 'Crédito',
+        metodoPago: 'Crédito',
+        modalidad: 'CREDITO',
+        esCredito: true,
         metodoDetalle: 'Crédito (Fiado)',
         referencia: 'Cuenta Corriente',
         estado: 'CONFIRMADO',
-        confirmada: true
+        confirmada: true,
+        descontadoInventario: true
     };
 
     ventas.push(nuevaVenta);
 
     // Actualizar cuenta corriente / deuda del cliente
-    const clienteExistente = listaClientes.find(c => c.id === clienteId);
     if (clienteExistente) {
         if (typeof calcularEstadoFinancieroCliente === 'function') {
             const estFin = calcularEstadoFinancieroCliente(clienteExistente.id || clienteExistente);
@@ -2054,15 +2073,17 @@ async function ejecutarVentaCreditoDirecta(clienteIdParam) {
             clienteExistente.deudaUSD = Number(clienteExistente.deudaUSD || 0) + total;
         }
         if (window.InventoryApp && window.InventoryApp.Firebase && typeof window.InventoryApp.Firebase.guardarCliente === 'function') {
-            window.InventoryApp.Firebase.guardarCliente(clienteExistente).catch(() => {});
+            window.InventoryApp.Firebase.guardarCliente(clienteExistente, { force: true }).catch(() => {});
         }
     }
 
-    // Sincronizar con Firebase Firestore
+    // Sincronizar atómicamente venta + stock con Firebase Firestore
     if (window.InventoryApp && window.InventoryApp.Firebase && typeof window.InventoryApp.Firebase.registrarVenta === 'function') {
-        window.InventoryApp.Firebase.registrarVenta(nuevaVenta, itemsVendidos).catch(err => {
+        try {
+            await window.InventoryApp.Firebase.registrarVenta(nuevaVenta, itemsVendidos);
+        } catch (err) {
             console.warn('[POS] Error al registrar venta a crédito en Firestore:', err);
-        });
+        }
     }
 
     // Notificación en Centro de Notificaciones
@@ -2310,7 +2331,14 @@ async function ejecutarFinalizacionCheckoutPOS() {
     const totalesPOS = calcularTotalesCarritoPOS();
     const total = totalesPOS.totalUSD;
     const listaClientes = Array.isArray(clientes) ? clientes : (AppState.clientes || []);
-    const clienteObj = listaClientes.find(c => c.id === clienteId) || { id: clienteId, nombre: 'Cliente de Mostrador' };
+    const clienteIdNorm = String(clienteId || '').trim().toUpperCase();
+    const clienteExistenteContado = listaClientes.find(c => c && (
+        String(c.id || '').trim().toUpperCase() === clienteIdNorm ||
+        String(c.cedula || '').trim().toUpperCase() === clienteIdNorm ||
+        String(c.codigoOficial || '').trim().toUpperCase() === clienteIdNorm ||
+        String(c.usuarioId || '').trim().toUpperCase() === clienteIdNorm
+    )) || null;
+    const clienteObj = clienteExistenteContado || { id: clienteId, nombre: 'Cliente de Mostrador' };
     const tasa = totalesPOS.tasa;
     const totalVES = totalesPOS.totalVES;
 
@@ -2344,18 +2372,25 @@ async function ejecutarFinalizacionCheckoutPOS() {
         const producto = (productos || []).find(p => p.id === item.productoId);
         const factor = Number(item.factorStock || 1);
         return { 
-            ...item, 
+            ...item,
+            precioRegular: Number(item.precioRegular || 0),
             costo: Number(producto?.costo || item.costo || 0) * factor,
             stockDescontado: Number((Number(item.cantidad || 0) * factor).toFixed(4))
         };
     });
 
     const vendedor = AppState.usuarioActual || { cedula: 'SuperAdmin', nombre: 'SuperAdmin' };
+    const finalClienteId = clienteObj.id || clienteId;
+    const esVentaCredito = (metodoPago === 'Crédito');
 
     const nuevaVenta = {
         id: "V" + (ventas.length + 1) + "_" + Date.now().toString().slice(-4),
         turnoId: AppState.turnoActivo?.id || '',
-        clienteId: clienteId,
+        clienteId: finalClienteId,
+        clienteNombre: clienteObj.nombre || 'Cliente de Mostrador',
+        clienteCedula: clienteObj.cedula || finalClienteId,
+        codigoOficial: clienteObj.codigoOficial || '',
+        usuarioId: clienteObj.usuarioId || '',
         vendedorId: vendedor.cedula || vendedor.id || '',
         vendedorNombre: vendedor.nombre || '',
         fecha: (typeof fechaHoraActual === 'function') ? fechaHoraActual() : ((typeof obtenerFechaHoraLocal === 'function') ? obtenerFechaHoraLocal() : new Date().toLocaleDateString('en-CA') + ' ' + new Date().toTimeString().slice(0, 5)),
@@ -2367,43 +2402,49 @@ async function ejecutarFinalizacionCheckoutPOS() {
         descuentoPorcentaje: totalesPOS.porcentajeEfectivo,
         descuentoMotivo: totalesPOS.descuentoUSD > 0 ? totalesPOS.motivo : '',
         total: total,
-        tipo: metodoPago === 'Crédito' ? 'Crédito' : 'Contado',
+        totalUSD: total,
+        totalVES: totalVES,
+        tipo: esVentaCredito ? 'Crédito' : 'Contado',
+        tipoPago: esVentaCredito ? 'Crédito' : metodoPago,
+        metodoPago: metodoPago,
+        modalidad: esVentaCredito ? 'CREDITO' : 'CONTADO',
+        esCredito: esVentaCredito,
         metodoDetalle: metodoPago,
         referencia: referencia || 'N/A',
-        estado: (metodoPago === 'Crédito' || estadoTransaccion === 'CONFIRMADO') ? 'CONFIRMADO' : estadoTransaccion,
-        confirmada: (metodoPago === 'Crédito' || estadoTransaccion === 'CONFIRMADO' || estadoTransaccion === 'PAGADO' || metodoPago.includes('Efectivo') || metodoPago.includes('Punto de Venta') || metodoPago.includes('Biopago'))
+        estado: (esVentaCredito || estadoTransaccion === 'CONFIRMADO') ? 'CONFIRMADO' : estadoTransaccion,
+        confirmada: (esVentaCredito || estadoTransaccion === 'CONFIRMADO' || estadoTransaccion === 'PAGADO' || metodoPago.includes('Efectivo') || metodoPago.includes('Punto de Venta') || metodoPago.includes('Biopago')),
+        descontadoInventario: true
     };
 
     ventas.push(nuevaVenta);
 
     // Si la venta es a Crédito, asegurar registro en estado de cuenta de cliente
-    if (metodoPago === 'Crédito') {
-        const clienteExistente = clientes.find(c => c.id === clienteId);
-        if (clienteExistente) {
-            if (typeof calcularEstadoFinancieroCliente === 'function') {
-                const estFin = calcularEstadoFinancieroCliente(clienteExistente.id || clienteExistente);
-                if (estFin) clienteExistente.deudaUSD = estFin.saldoDeudaUSD;
-            } else {
-                clienteExistente.deudaUSD = Number(clienteExistente.deudaUSD || 0) + total;
-            }
-            if (window.InventoryApp && window.InventoryApp.Firebase && typeof window.InventoryApp.Firebase.guardarCliente === 'function') {
-                window.InventoryApp.Firebase.guardarCliente(clienteExistente).catch(() => {});
-            }
+    if (esVentaCredito && clienteExistenteContado) {
+        if (typeof calcularEstadoFinancieroCliente === 'function') {
+            const estFin = calcularEstadoFinancieroCliente(clienteExistenteContado.id || clienteExistenteContado);
+            if (estFin) clienteExistenteContado.deudaUSD = estFin.saldoDeudaUSD;
+        } else {
+            clienteExistenteContado.deudaUSD = Number(clienteExistenteContado.deudaUSD || 0) + total;
+        }
+        if (window.InventoryApp && window.InventoryApp.Firebase && typeof window.InventoryApp.Firebase.guardarCliente === 'function') {
+            window.InventoryApp.Firebase.guardarCliente(clienteExistenteContado, { force: true }).catch(() => {});
         }
     }
 
     // Fidelización y Gamificación: Otorgar puntos si aplica
     let puntosGanados = 0;
     const temporadaActiva = AppState.premioMes?.temporadaActiva !== false;
-    if (temporadaActiva && (metodoPago !== 'Crédito') && typeof otorgarPuntosPorCompra === 'function') {
-        puntosGanados = otorgarPuntosPorCompra(clienteId, total, 'Venta POS Contado', itemsVendidos);
+    if (temporadaActiva && !esVentaCredito && typeof otorgarPuntosPorCompra === 'function') {
+        puntosGanados = otorgarPuntosPorCompra(finalClienteId, total, 'Venta POS Contado', itemsVendidos);
     }
 
-    // Sincronizar con Firebase Firestore
+    // Sincronizar atómicamente venta + stock con Firebase Firestore
     if (window.InventoryApp && window.InventoryApp.Firebase && typeof window.InventoryApp.Firebase.registrarVenta === 'function') {
-        window.InventoryApp.Firebase.registrarVenta(nuevaVenta, itemsVendidos).catch(err => {
+        try {
+            await window.InventoryApp.Firebase.registrarVenta(nuevaVenta, itemsVendidos);
+        } catch (err) {
             console.warn('[POS] Error al registrar venta en Firestore:', err);
-        });
+        }
     }
 
     // Sincronizar en el Centro de Notificaciones y PagosPorVerificar de Firestore

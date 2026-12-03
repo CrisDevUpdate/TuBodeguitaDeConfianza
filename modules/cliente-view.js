@@ -715,7 +715,7 @@ function agregarAlCarritoCliente(id) {
             productoId: id,
             nombre: p.nombre,
             precio: precioEfectivo,
-            precioRegular: precioReg > precioEfectivo ? precioReg : undefined,
+            precioRegular: precioReg > precioEfectivo ? precioReg : 0,
             enOferta: Boolean(p.enOferta),
             cantidad: 1,
             imagen: p.imagen || ''
@@ -1362,22 +1362,18 @@ async function ejecutarCompraConfirmadaCliente() {
         const prod = (AppState.productos || []).find(p => p.id === item.productoId);
         return {
             ...item,
+            precioRegular: Number(item.precioRegular || 0),
             costo: Number(prod?.costo || 0)
         };
     });
 
-    // 1. Descontar de forma automática el stock del inventario (cola preventiva de pedidos)
+    // 1. Descontar localmente el stock del inventario (se sincroniza ATÓMICAMENTE junto a la venta en registrarVenta)
     for (const item of carrito) {
         if (window.InventoryApp && window.InventoryApp.StockService && typeof window.InventoryApp.StockService.sale === 'function') {
             window.InventoryApp.StockService.sale(item.productoId, item.cantidad);
         } else {
             const prod = (AppState.productos || []).find(p => p.id === item.productoId);
             if (prod) prod.stock = Math.max(0, Number(prod.stock || 0) - Number(item.cantidad));
-        }
-        // Sincronizar en Firestore para reflejar el stock reservado a otros clientes en tiempo real
-        const prodActualizado = (AppState.productos || []).find(p => p.id === item.productoId);
-        if (prodActualizado && window.InventoryApp?.Firebase?.guardarProducto) {
-            window.InventoryApp.Firebase.guardarProducto(prodActualizado).catch(() => {});
         }
     }
 
@@ -1453,17 +1449,21 @@ async function ejecutarCompraConfirmadaCliente() {
         puntosGanados = otorgarPuntosPorCompra(clienteCedula, totalUSD, 'Compra en Tienda Cliente');
     }
 
-    // 4. Registrar inmediatamente la compra en la base de datos (AppState.ventas)
+    // 4. Registrar inmediatamente la compra en la base de datos (AppState.ventas) vinculada al cliente canónico
     const nuevaVenta = {
         id: nuevoPedidoId,
-        clienteId: clienteCedula,
-        clienteNombre: usuario.nombre,
-        clienteTelefono: usuario.telefono || '',
+        clienteId: cliExistente.id || clienteCedula,
+        clienteCedula: cliExistente.cedula || clienteCedula,
+        usuarioId: usuario.id || cliExistente.usuarioId || clienteCedula,
+        codigoOficial: cliExistente.codigoOficial || '',
+        clienteNombre: cliExistente.nombre || usuario.nombre,
+        clienteTelefono: cliExistente.telefono || usuario.telefono || '',
         vendedorId: clienteCedula,
         vendedorNombre: usuario.nombre,
         fecha: fechaHora,
         items: itemsVendidos,
         total: totalUSD,
+        totalUSD: totalUSD,
         totalVES: totalVES,
         tipo: esCredito ? 'Crédito' : tipoPago,
         tipoPago: esCredito ? 'Crédito' : tipoPago,
@@ -1479,12 +1479,29 @@ async function ejecutarCompraConfirmadaCliente() {
 
     AppState.ventas.push(nuevaVenta);
 
+    // Si es a crédito, recalcular deuda actualizada del cliente y forzar persistencia en Firestore
+    if (esCredito && cliExistente) {
+        if (typeof calcularEstadoFinancieroCliente === 'function') {
+            const estFin = calcularEstadoFinancieroCliente(cliExistente.id || cliExistente);
+            if (estFin && typeof estFin.saldoDeudaUSD === 'number') {
+                cliExistente.deudaUSD = estFin.saldoDeudaUSD;
+            }
+        } else {
+            cliExistente.deudaUSD = Number(cliExistente.deudaUSD || 0) + totalUSD;
+        }
+        if (window.InventoryApp?.Firebase?.guardarCliente) {
+            window.InventoryApp.Firebase.guardarCliente(cliExistente, { force: true }).catch(() => {});
+        }
+    }
+
     // 5. Registrar en transacciones contables
     if (Array.isArray(AppState.transacciones)) {
         const nuevaTx = {
             id: 'TX_' + Date.now(),
             pedidoId: nuevoPedidoId,
-            clienteId: clienteCedula,
+            clienteId: cliExistente.id || clienteCedula,
+            clienteCedula: cliExistente.cedula || clienteCedula,
+            clienteNombre: cliExistente.nombre || usuario.nombre,
             tipo: esCredito ? 'Crédito' : tipoPago,
             tipoPago: esCredito ? 'Crédito' : tipoPago,
             esCredito: esCredito,
@@ -1528,12 +1545,16 @@ async function ejecutarCompraConfirmadaCliente() {
         console.warn(e);
     }
 
-    // 7. Sincronizar en Firebase Firestore y LocalStorage de Vercel
+    // 7. Sincronizar atómicamente venta + stock en Firebase Firestore y LocalStorage
     if (window.InventoryApp.Persistence && typeof window.InventoryApp.Persistence.guardar === 'function') {
         window.InventoryApp.Persistence.guardar(true);
     }
     if (window.InventoryApp.Firebase && typeof window.InventoryApp.Firebase.registrarVenta === 'function') {
-        window.InventoryApp.Firebase.registrarVenta(nuevaVenta, itemsVendidos).catch(e => console.warn(e));
+        try {
+            await window.InventoryApp.Firebase.registrarVenta(nuevaVenta, itemsVendidos);
+        } catch (e) {
+            console.warn('[ClienteView] Error al registrar venta en Firestore:', e);
+        }
     }
 
     // Manejo de Notificaciones y Verificación según el método de pago

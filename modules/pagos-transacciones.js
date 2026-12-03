@@ -165,26 +165,54 @@ async function procesarVerificacionTransaccion(id, opciones = {}) {
             return { ok: false, tx, motivo: tx.observacion };
         }
 
+        const fechaLocalAhora = (typeof fechaHoraActual === 'function')
+            ? fechaHoraActual()
+            : ((typeof obtenerFechaHoraLocal === 'function')
+                ? obtenerFechaHoraLocal()
+                : new Date().toLocaleDateString('en-CA') + ' ' + new Date().toTimeString().slice(0, 5));
+
         tx.verificando = false;
         tx.estado = 'Pago agregado';
-        tx.fechaVerificacion = new Date().toISOString().replace('T', ' ').substring(0, 16);
+        tx.fechaVerificacion = fechaLocalAhora;
         tx.observacion = 'Transacción validada y agregada al historial.';
         tx.montoVES = Number(normalizarMontoTransaccion(tx.montoVES).toFixed(2));
         tx.montoUSD = calcularMontoUSDDesdeBs(tx.montoVES);
 
+        // Localizar cliente con coincidencia flexible (id, cedula, usuarioId, codigoOficial, nombre)
+        const _txClaves = [tx.clienteId, tx.clienteCedula, tx.usuarioId, tx.codigoOficial]
+            .filter(Boolean)
+            .map(v => String(v).trim().toUpperCase());
+        const _txNom = String(tx.clienteNombre || '').trim().toLowerCase();
+        const clienteAsociado = (AppState.clientes || []).find(c => {
+            if (!c) return false;
+            const cKeys = [c.id, c.cedula, c.usuarioId, c.codigoOficial, ...(Array.isArray(c.codigosAnteriores) ? c.codigosAnteriores : [])]
+                .filter(Boolean)
+                .map(v => String(v).trim().toUpperCase());
+            if (_txClaves.some(k => cKeys.includes(k))) return true;
+            if (_txNom && c.nombre && c.nombre.trim().toLowerCase() === _txNom) return true;
+            return false;
+        });
+
         let abonoAsociado = (Array.isArray(AppState.abonos) ? AppState.abonos : abonos).find(a => 
-            a.transaccionId === tx.id || a.id === tx.id || (a.referencia && a.referencia === tx.referencia)
+            a.transaccionId === tx.id || a.id === tx.id || (a.referencia && tx.referencia && a.referencia === tx.referencia)
         );
         if (abonoAsociado) {
             abonoAsociado.estado = 'Pago agregado';
             abonoAsociado.fechaAprobacion = tx.fechaVerificacion;
             abonoAsociado.montoUSD = tx.montoUSD;
             abonoAsociado.montoVES = tx.montoVES;
+            if (clienteAsociado) {
+                abonoAsociado.clienteId = clienteAsociado.id || abonoAsociado.clienteId;
+                abonoAsociado.clienteCedula = clienteAsociado.cedula || abonoAsociado.clienteCedula || '';
+                abonoAsociado.clienteNombre = clienteAsociado.nombre || abonoAsociado.clienteNombre || '';
+            }
         } else {
             abonoAsociado = {
                 id: 'A' + ((AppState.abonos || abonos || []).length + 1) + '_' + Date.now().toString().slice(-4),
                 transaccionId: tx.id,
-                clienteId: tx.clienteId,
+                clienteId: clienteAsociado?.id || tx.clienteId,
+                clienteCedula: clienteAsociado?.cedula || tx.clienteCedula || tx.clienteId || '',
+                clienteNombre: clienteAsociado?.nombre || tx.clienteNombre || '',
                 fecha: tx.fechaVerificacion,
                 fechaAprobacion: tx.fechaVerificacion,
                 montoUSD: tx.montoUSD,
@@ -194,17 +222,12 @@ async function procesarVerificacionTransaccion(id, opciones = {}) {
                 tasaMomento: tx.tasaMomento,
                 estado: 'Pago agregado'
             };
-            if (Array.isArray(abonos)) abonos.push(abonoAsociado);
+            if (Array.isArray(abonos) && !abonos.some(a => a.id === abonoAsociado.id)) abonos.push(abonoAsociado);
             if (!AppState.abonos) AppState.abonos = [];
             if (!AppState.abonos.some(a => a.id === abonoAsociado.id)) AppState.abonos.push(abonoAsociado);
         }
 
-        // Actualizar último abono y saldo del cliente
-        const clienteAsociado = (AppState.clientes || []).find(c => 
-            (tx.clienteId && c.id === tx.clienteId) || 
-            (tx.clienteCedula && (c.cedula === tx.clienteCedula || c.id === tx.clienteCedula)) ||
-            (tx.clienteNombre && c.nombre && c.nombre.trim().toLowerCase() === tx.clienteNombre.trim().toLowerCase())
-        );
+        // Actualizar último abono y saldo del cliente (forzando persistencia en nube para evitar debounce)
         if (clienteAsociado) {
             clienteAsociado.ultimoAbonoFecha = new Date().toISOString();
             if (typeof calcularEstadoFinancieroCliente === 'function') {
@@ -212,21 +235,21 @@ async function procesarVerificacionTransaccion(id, opciones = {}) {
                 if (estFin && typeof estFin.saldoDeudaUSD === 'number') clienteAsociado.deudaUSD = estFin.saldoDeudaUSD;
             }
             if (window.InventoryApp?.Firebase?.guardarCliente) {
-                window.InventoryApp.Firebase.guardarCliente(clienteAsociado).catch(() => {});
+                await window.InventoryApp.Firebase.guardarCliente(clienteAsociado, { force: true }).catch(() => {});
             }
         }
 
         // Guardar transacción y abono en Firestore
         if (window.InventoryApp?.Firebase?.guardarAbono && abonoAsociado) {
-            window.InventoryApp.Firebase.guardarAbono(abonoAsociado).catch(() => {});
+            await window.InventoryApp.Firebase.guardarAbono(abonoAsociado).catch(() => {});
         }
         if (window.InventoryApp?.Firebase?.guardarTransaccion) {
             window.InventoryApp.Firebase.guardarTransaccion(tx).catch(() => {});
         }
 
-        // Si la transacción proviene de un pedido web de cliente pendiente, descontar el inventario ahora que el Admin validó
-        const ventaAsociada = (AppState.ventas || []).find(v => (tx.pedidoId && v.id === tx.pedidoId) || (v.referencia && v.referencia === tx.referencia));
-        if (ventaAsociada && !ventaAsociada.descontadoInventario) {
+        // Solo descontar inventario si está EXPLÍCITAMENTE marcado como descontadoInventario === false (evita doble descuento)
+        const ventaAsociada = (AppState.ventas || []).find(v => (tx.pedidoId && v.id === tx.pedidoId) || (tx.referencia && v.referencia && v.referencia === tx.referencia));
+        if (ventaAsociada && ventaAsociada.descontadoInventario === false) {
             (ventaAsociada.items || []).forEach(item => {
                 if (window.InventoryApp.StockService) {
                     window.InventoryApp.StockService.sale(item.productoId, item.cantidad);
@@ -236,12 +259,20 @@ async function procesarVerificacionTransaccion(id, opciones = {}) {
             });
             ventaAsociada.descontadoInventario = true;
             ventaAsociada.estado = 'APROBADO';
+            ventaAsociada.confirmada = true;
+            if (window.InventoryApp?.Firebase?.registrarVenta) {
+                window.InventoryApp.Firebase.registrarVenta(ventaAsociada, ventaAsociada.items || []).catch(() => {});
+            }
             if (typeof otorgarPuntosPorCompra === 'function') {
                 otorgarPuntosPorCompra(ventaAsociada.clienteId, ventaAsociada.total, 'Pedido Web Validado');
             }
             if (typeof renderizarInventario === 'function') renderizarInventario();
             if (typeof renderizarPosProductos === 'function') renderizarPosProductos();
             if (typeof renderizarCatalogoCliente === 'function') renderizarCatalogoCliente();
+        } else if (ventaAsociada) {
+            ventaAsociada.estado = 'CONFIRMADO';
+            ventaAsociada.confirmada = true;
+            ventaAsociada.descontadoInventario = true;
         }
 
         if (window.InventoryApp.Persistence && typeof window.InventoryApp.Persistence.guardar === 'function') {
@@ -2121,11 +2152,49 @@ function guardarAbono(e) {
 }
 
 /**
+ * Localizador universal de cliente para conciliación de pagos/abonos
+ */
+function encontrarClienteParaPago(entidad) {
+    if (!entidad) return null;
+    const lista = Array.isArray(AppState.clientes) ? AppState.clientes : (Array.isArray(window.clientes) ? window.clientes : []);
+    const claves = new Set();
+    [entidad.clienteId, entidad.clienteCedula, entidad.usuarioId, entidad.codigoOficial].forEach(val => {
+        if (!val) return;
+        const up = String(val).trim().toUpperCase();
+        if (!up) return;
+        claves.add(up);
+        const cleanNum = up.replace(/^[VEJGP]-?/i, '').trim();
+        if (/^\d{5,}$/.test(cleanNum)) {
+            claves.add(cleanNum);
+            claves.add('V-' + cleanNum);
+        }
+    });
+    const nomBusq = String(entidad.clienteNombre || entidad.nombreCliente || '').trim().toUpperCase();
+
+    return lista.find(c => {
+        if (!c) return false;
+        const cKeys = [c.id, c.cedula, c.usuarioId, c.codigoOficial, ...(Array.isArray(c.codigosAnteriores) ? c.codigosAnteriores : [])]
+            .filter(Boolean)
+            .map(v => String(v).trim().toUpperCase());
+        for (const ck of cKeys) {
+            if (claves.has(ck)) return true;
+            const cn = ck.replace(/^[VEJGP]-?/i, '').trim();
+            if (/^\d{5,}$/.test(cn) && claves.has(cn)) return true;
+        }
+        if (nomBusq && c.nombre) {
+            const cNom = String(c.nombre).trim().toUpperCase();
+            if (cNom === nomBusq) return true;
+        }
+        return false;
+    }) || null;
+}
+
+/**
  * MÓDULO 4: Consenso y Aprobación Atómica de Abonos Reportados por Clientes
  */
 async function aprobarAbonoReportadoAdmin(abonoId) {
-    const abono = (AppState.abonos || []).find(a => a.id === abonoId);
-    if (!abono) return;
+    const abono = (AppState.abonos || []).find(a => a.id === abonoId || a.transaccionId === abonoId);
+    if (!abono) return false;
 
     const { esDivisa: esDivisaAbn, montoUSD: usdFmtVal, montoVES: vesFmtVal } = typeof sanitizarAbonoMonedas === 'function'
         ? sanitizarAbonoMonedas(abono, tasaActiva)
@@ -2143,27 +2212,40 @@ async function aprobarAbonoReportadoAdmin(abonoId) {
         )
         : confirm(`¿Validar abono de ${montoDisplay} para ${abono.clienteNombre}?`));
 
-    if (!confirmado) return;
+    if (!confirmado) return false;
 
-    // 1. Marcar abono como confirmado
+    // 1. Marcar abono como confirmado con fecha local consistente
     abono.estado = 'Pago agregado';
-    abono.fechaAprobacion = (typeof fechaHoraActual === 'function') ? fechaHoraActual() : ((typeof obtenerFechaHoraLocal === 'function') ? obtenerFechaHoraLocal() : new Date().toLocaleDateString('en-CA') + ' ' + new Date().toTimeString().slice(0, 5));
+    abono.fechaAprobacion = (typeof fechaHoraActual === 'function')
+        ? fechaHoraActual()
+        : ((typeof obtenerFechaHoraLocal === 'function')
+            ? obtenerFechaHoraLocal()
+            : new Date().toLocaleDateString('en-CA') + ' ' + new Date().toTimeString().slice(0, 5));
+    if (!abono.montoUSD || Number(abono.montoUSD) <= 0) abono.montoUSD = usdFmtVal;
+    if (!abono.montoVES || Number(abono.montoVES) <= 0) abono.montoVES = vesFmtVal;
 
-    // 2. Actualizar último abono y pausar mora
-    const cliente = (AppState.clientes || []).find(c => c.id === abono.clienteId);
+    // 2. Localizar cliente de forma universal, enlazar claves y recalcular deuda real
+    const cliente = encontrarClienteParaPago(abono);
     if (cliente) {
+        abono.clienteId = cliente.id || abono.clienteId;
+        if (!abono.clienteCedula && cliente.cedula) abono.clienteCedula = cliente.cedula;
+        if (!abono.clienteNombre && cliente.nombre) abono.clienteNombre = cliente.nombre;
+        if (cliente.codigoOficial && !abono.codigoOficial) abono.codigoOficial = cliente.codigoOficial;
+
         cliente.ultimoAbonoFecha = new Date().toISOString();
         if (typeof calcularEstadoFinancieroCliente === 'function') {
-            const nuevoEst = calcularEstadoFinancieroCliente(cliente.id);
-            if (nuevoEst) {
+            const nuevoEst = calcularEstadoFinancieroCliente(cliente.id || cliente);
+            if (nuevoEst && typeof nuevoEst.saldoDeudaUSD === 'number') {
                 cliente.deudaUSD = nuevoEst.saldoDeudaUSD;
             }
+        } else {
+            cliente.deudaUSD = Number(Math.max(0, Number(cliente.deudaUSD || 0) - usdFmtVal).toFixed(2));
         }
     }
 
     // 3. Liberar y acreditar puntos de lealtad
     if (typeof otorgarPuntosPorCompra === 'function' && Number(abono.montoUSD || 0) > 0) {
-        otorgarPuntosPorCompra(abono.clienteId, Number(abono.montoUSD), 'Abono Conciliado por Admin');
+        otorgarPuntosPorCompra(cliente?.id || abono.clienteId, Number(abono.montoUSD), 'Abono Conciliado por Admin');
     }
 
     // 4. Persistir localmente
@@ -2171,19 +2253,28 @@ async function aprobarAbonoReportadoAdmin(abonoId) {
         window.InventoryApp.Persistence.guardar(true);
     }
 
-    // 5. Sincronizar en Firebase Firestore
+    // 5. Sincronizar en Firebase Firestore (esperando escritura real y forzando guardado del cliente)
     if (window.InventoryApp?.Firebase?.guardarAbono) {
-        window.InventoryApp.Firebase.guardarAbono(abono).catch(err => {
+        await window.InventoryApp.Firebase.guardarAbono(abono).catch(err => {
             console.warn('[Firebase] Fallo al sincronizar abono aprobado:', err);
         });
     }
     if (cliente && window.InventoryApp?.Firebase?.guardarCliente) {
-        window.InventoryApp.Firebase.guardarCliente(cliente).catch(err => {
+        await window.InventoryApp.Firebase.guardarCliente(cliente, { force: true }).catch(err => {
             console.warn('[Firebase] Fallo al sincronizar cliente tras abono aprobado:', err);
         });
     }
 
-    // Actualizar estado en PagosPorVerificar de Firestore
+    // Actualizar estado en PagosPorVerificar (local + Firestore)
+    if (Array.isArray(AppState.pagosPorVerificar)) {
+        AppState.pagosPorVerificar.forEach(p => {
+            if (!p) return;
+            if (p.id === abono.id || p.abonoId === abono.id || (abono.transaccionId && (p.id === abono.transaccionId || p.transaccionId === abono.transaccionId))) {
+                p.estado = 'APROBADO';
+                p.fechaAprobacion = abono.fechaAprobacion;
+            }
+        });
+    }
     if (window.InventoryApp?.Firebase?.actualizarEstadoPagoPorVerificar) {
         window.InventoryApp.Firebase.actualizarEstadoPagoPorVerificar(abono.id, 'APROBADO').catch(() => {});
         if (abono.transaccionId) {
@@ -2227,8 +2318,8 @@ async function aprobarAbonoReportadoAdmin(abonoId) {
             subTipo: 'aprobacion_admin',
             titulo: 'Transacción Aprobada',
             mensaje: `El Administrador aprobó tu abono de ${montoMsg}${refStr}. Tu deuda fue rebajada con éxito.`,
-            clienteId: abono.clienteId,
-            clienteNombre: abono.clienteNombre,
+            clienteId: cliente?.id || abono.clienteId,
+            clienteNombre: cliente?.nombre || abono.clienteNombre,
             montoUSD: usdFmtVal,
             montoVES: vesFmtVal,
             referenciaId: abono.id,
@@ -2254,10 +2345,10 @@ async function aprobarAbonoReportadoAdmin(abonoId) {
     if (typeof actualizarBadgeVentasHoy === 'function') actualizarBadgeVentasHoy();
     if (typeof renderizarNotificaciones === 'function') renderizarNotificaciones();
     if (typeof actualizarBadgesNotificaciones === 'function') actualizarBadgesNotificaciones();
-    if (typeof verDetalleCliente === 'function' && abono.clienteId) {
+    if (typeof verDetalleCliente === 'function' && (cliente?.id || abono.clienteId)) {
         const modalDet = document.getElementById('modal-cliente-detalle');
         if (modalDet && modalDet.classList.contains('active')) {
-            verDetalleCliente(abono.clienteId);
+            verDetalleCliente(cliente?.id || abono.clienteId);
         }
     }
 
@@ -2276,6 +2367,7 @@ async function aprobarAbonoReportadoAdmin(abonoId) {
             9000
         );
     }
+    return true;
 }
 
 /**
@@ -2548,13 +2640,25 @@ function actualizarBadgesAbonos() {
  * Aprueba una venta o pago registrado en PagosPorVerificar
  */
 window.aprobarPagoPorVerificarAdmin = async function(id) {
-    if (!id) return;
+    if (!id) return false;
     const lista = AppState.pagosPorVerificar || [];
-    const item = lista.find(p => p.id === id);
-    if (!item) return;
+    const item = lista.find(p => p && (
+        p.id === id ||
+        p.abonoId === id ||
+        p.ventaId === id ||
+        p.pedidoId === id ||
+        p.transaccionId === id
+    ));
+    if (!item) return false;
+
+    const fechaLocalAhora = (typeof fechaHoraActual === 'function')
+        ? fechaHoraActual()
+        : ((typeof obtenerFechaHoraLocal === 'function')
+            ? obtenerFechaHoraLocal()
+            : new Date().toLocaleDateString('en-CA') + ' ' + new Date().toTimeString().slice(0, 5));
 
     item.estado = 'APROBADO';
-    item.fechaAprobacion = new Date().toISOString();
+    item.fechaAprobacion = fechaLocalAhora;
 
     // 1. Si es venta, confirmar en AppState.ventas
     const ventaId = item.ventaId || item.pedidoId || (item.tipoRegistro === 'VENTA' ? item.id : null);
@@ -2568,7 +2672,7 @@ window.aprobarPagoPorVerificarAdmin = async function(id) {
         venta.estado = 'CONFIRMADO';
         venta.confirmada = true;
 
-        // Si el inventario no fue descontado previamente (como en los pedidos de AutoServicio/Kiosco), descontarlo ahora
+        // Si el inventario no fue descontado previamente, descontarlo ahora
         if (venta.descontadoInventario === false && Array.isArray(venta.items)) {
             for (const it of venta.items) {
                 if (window.InventoryApp?.StockService?.sale) {
@@ -2584,60 +2688,121 @@ window.aprobarPagoPorVerificarAdmin = async function(id) {
         }
 
         if (window.InventoryApp?.Firebase?.registrarVenta) {
-            window.InventoryApp.Firebase.registrarVenta(venta, venta.items || []).catch(() => {});
+            await window.InventoryApp.Firebase.registrarVenta(venta, venta.items || []).catch(() => {});
         }
     }
 
     // 1.1 Si existe una transacción contable en AppState.transacciones, confirmarla
     const txAsociada = (AppState.transacciones || []).find(t => 
         (ventaId && (t.id === ventaId || t.pedidoId === ventaId)) ||
+        (item.transaccionId && t.id === item.transaccionId) ||
         (refVenta && t.referencia && String(t.referencia).trim().toLowerCase() === refVenta)
     );
     if (txAsociada) {
         txAsociada.estado = 'Confirmado';
         txAsociada.verificando = false;
+        txAsociada.fechaVerificacion = fechaLocalAhora;
+        if (window.InventoryApp?.Firebase?.guardarTransaccion) {
+            window.InventoryApp.Firebase.guardarTransaccion(txAsociada).catch(() => {});
+        }
     }
 
-    // 2. Si es abono, confirmar en AppState.abonos
-    const abonoId = item.abonoId || (item.tipoRegistro === 'ABONO' ? item.id : null);
-    if (abonoId) {
-        const abono = (AppState.abonos || []).find(a => a.id === abonoId);
-        if (abono) {
+    // 2. Detectar CUALQUIER abono (ABONO, ABONO_DIRECTO_*, ABONO_EFECTIVO, ABN_*, o pago sin venta asociada)
+    const tipoRegUpper = String(item.tipoRegistro || '').trim().toUpperCase();
+    const origenLower = String(item.origen || '').trim().toLowerCase();
+    const idUpper = String(item.id || '').trim().toUpperCase();
+    const esAbonoPago = Boolean(
+        item.abonoId ||
+        tipoRegUpper.includes('ABONO') ||
+        origenLower.includes('abono') ||
+        idUpper.startsWith('ABN_') ||
+        (/^A\d+_/.test(idUpper) && !venta)
+    );
+
+    const { esDivisa: esDivisaPago, montoUSD: montoUSDFmt, montoVES: montoVESFmt } = typeof sanitizarAbonoMonedas === 'function'
+        ? sanitizarAbonoMonedas(item)
+        : { esDivisa: String(item.metodoPago || item.tipoPago || '').includes('USD'), montoUSD: Number(item.totalUSD || item.montoUSD || item.total || 0), montoVES: Number(item.totalVES || item.montoVES || 0) };
+
+    if (esAbonoPago) {
+        const abonoId = item.abonoId || item.id;
+        if (!Array.isArray(AppState.abonos)) AppState.abonos = [];
+        let abono = AppState.abonos.find(a => a && (
+            a.id === abonoId ||
+            a.id === item.id ||
+            (item.transaccionId && a.transaccionId === item.transaccionId) ||
+            (refVenta && a.referencia && String(a.referencia).trim().toLowerCase() === refVenta && String(a.clienteId || '').toUpperCase() === String(item.clienteId || '').toUpperCase())
+        ));
+
+        const cliente = encontrarClienteParaPago(abono || item);
+
+        if (!abono) {
+            // Si el abono no estaba todavía en AppState.abonos, crearlo para que SIEMPRE reste la deuda
+            abono = {
+                id: abonoId,
+                transaccionId: item.transaccionId || '',
+                clienteId: cliente?.id || item.clienteId || item.clienteCedula || '',
+                clienteCedula: cliente?.cedula || item.clienteCedula || item.clienteId || '',
+                codigoOficial: cliente?.codigoOficial || '',
+                clienteNombre: cliente?.nombre || item.clienteNombre || 'Cliente',
+                montoUSD: montoUSDFmt,
+                montoVES: montoVESFmt,
+                formaPago: item.metodoPago || item.tipoPago || item.formaPago || 'Pago Móvil',
+                metodo: item.metodoPago || item.tipoPago || item.metodo || 'Pago Móvil',
+                referencia: item.referencia || 'N/A',
+                tasaMomento: Number(item.tasaMomento || AppState.tasaActiva || AppState.tasaUSD_BCV || 0),
+                fecha: item.fecha || fechaLocalAhora,
+                fechaAprobacion: fechaLocalAhora,
+                estado: 'Pago agregado'
+            };
+            AppState.abonos.push(abono);
+            if (typeof abonos !== 'undefined' && Array.isArray(abonos) && !abonos.some(a => a.id === abono.id)) {
+                abonos.push(abono);
+            }
+        } else {
             abono.estado = 'Pago agregado';
-            abono.fechaAprobacion = new Date().toISOString().replace('T', ' ').substring(0, 16);
-            if (window.InventoryApp?.Firebase?.guardarAbono) {
-                window.InventoryApp.Firebase.guardarAbono(abono).catch(() => {});
-            }
-
-            // Actualizar solvencia y último abono del cliente
-            const cliente = (AppState.clientes || []).find(c => 
-                (abono.clienteId && c.id === abono.clienteId) || 
-                (abono.clienteCedula && (c.cedula === abono.clienteCedula || c.id === abono.clienteCedula)) ||
-                (abono.clienteNombre && c.nombre && c.nombre.trim().toLowerCase() === abono.clienteNombre.trim().toLowerCase())
-            );
+            abono.fechaAprobacion = fechaLocalAhora;
+            if (!abono.montoUSD || Number(abono.montoUSD) <= 0) abono.montoUSD = montoUSDFmt;
+            if (!abono.montoVES || Number(abono.montoVES) <= 0) abono.montoVES = montoVESFmt;
             if (cliente) {
-                cliente.ultimoAbonoFecha = new Date().toISOString();
-                if (typeof calcularEstadoFinancieroCliente === 'function') {
-                    const nuevoEst = calcularEstadoFinancieroCliente(cliente.id || cliente);
-                    if (nuevoEst && typeof nuevoEst.saldoDeudaUSD === 'number') {
-                        cliente.deudaUSD = nuevoEst.saldoDeudaUSD;
-                    }
-                }
-                if (window.InventoryApp?.Firebase?.guardarCliente) {
-                    window.InventoryApp.Firebase.guardarCliente(cliente).catch(() => {});
-                }
+                abono.clienteId = cliente.id || abono.clienteId;
+                if (!abono.clienteCedula && cliente.cedula) abono.clienteCedula = cliente.cedula;
+                if (!abono.clienteNombre && cliente.nombre) abono.clienteNombre = cliente.nombre;
+                if (cliente.codigoOficial && !abono.codigoOficial) abono.codigoOficial = cliente.codigoOficial;
             }
+        }
 
-            // Liberación y acreditación proporcional de los puntos de lealtad congelados
-            if (typeof otorgarPuntosPorCompra === 'function' && Number(abono.montoUSD || 0) > 0) {
-                otorgarPuntosPorCompra(abono.clienteId, Number(abono.montoUSD), 'Abono Conciliado por Admin');
+        if (window.InventoryApp?.Firebase?.guardarAbono) {
+            await window.InventoryApp.Firebase.guardarAbono(abono).catch(() => {});
+        }
+
+        // Actualizar solvencia y deuda del cliente
+        if (cliente) {
+            cliente.ultimoAbonoFecha = new Date().toISOString();
+            if (typeof calcularEstadoFinancieroCliente === 'function') {
+                const nuevoEst = calcularEstadoFinancieroCliente(cliente.id || cliente);
+                if (nuevoEst && typeof nuevoEst.saldoDeudaUSD === 'number') {
+                    cliente.deudaUSD = nuevoEst.saldoDeudaUSD;
+                }
+            } else {
+                cliente.deudaUSD = Number(Math.max(0, Number(cliente.deudaUSD || 0) - montoUSDFmt).toFixed(2));
             }
+            if (window.InventoryApp?.Firebase?.guardarCliente) {
+                await window.InventoryApp.Firebase.guardarCliente(cliente, { force: true }).catch(() => {});
+            }
+        }
+
+        // Liberación y acreditación proporcional de los puntos de lealtad congelados
+        if (typeof otorgarPuntosPorCompra === 'function' && Number(abono.montoUSD || 0) > 0) {
+            otorgarPuntosPorCompra(cliente?.id || abono.clienteId, Number(abono.montoUSD), 'Abono Conciliado por Admin');
         }
     }
 
     // 3. Sincronizar en Firebase colección PagosPorVerificar
     if (window.InventoryApp?.Firebase?.actualizarEstadoPagoPorVerificar) {
-        await window.InventoryApp.Firebase.actualizarEstadoPagoPorVerificar(id, 'APROBADO');
+        await window.InventoryApp.Firebase.actualizarEstadoPagoPorVerificar(item.id, 'APROBADO');
+        if (item.id !== id) {
+            await window.InventoryApp.Firebase.actualizarEstadoPagoPorVerificar(id, 'APROBADO').catch(() => {});
+        }
     }
 
     // 4. Persistir localmente
@@ -2646,10 +2811,6 @@ window.aprobarPagoPorVerificarAdmin = async function(id) {
     }
 
     // 5. Registrar en Centro de Notificaciones (Dirigido al Cliente)
-    const { esDivisa: esDivisaPago, montoUSD: montoUSDFmt, montoVES: montoVESFmt } = typeof sanitizarAbonoMonedas === 'function'
-        ? sanitizarAbonoMonedas(item)
-        : { esDivisa: String(item.metodoPago || item.tipoPago || '').includes('USD'), montoUSD: Number(item.totalUSD || item.montoUSD || item.total || 0), montoVES: Number(item.totalVES || item.montoVES || 0) };
-
     const bsStr = montoVESFmt.toLocaleString('es-VE', { minimumFractionDigits: 2 });
     const usdStr = montoUSDFmt.toFixed(2);
     const montoMsg = esDivisaPago ? `$${usdStr} USD` : `Bs. ${bsStr}`;
@@ -2659,7 +2820,7 @@ window.aprobarPagoPorVerificarAdmin = async function(id) {
         const clienteNom = item.clienteNombre || item.clienteId || 'Cliente';
 
         window.registrarNotificacion({
-            id: 'notif_aprob_pag_' + id,
+            id: 'notif_aprob_pag_' + item.id,
             tipo: 'aprobacion',
             subTipo: 'aprobacion_admin',
             titulo: 'Transacción Aprobada',
@@ -2668,10 +2829,10 @@ window.aprobarPagoPorVerificarAdmin = async function(id) {
             clienteNombre: clienteNom,
             montoUSD: montoUSDFmt,
             montoVES: montoVESFmt,
-            referenciaId: id,
+            referenciaId: item.id,
             paraCliente: true,
             paraAdmin: false,
-            destino: { tab: 'cliente-cuenta', subAccion: 'verAbono', idRef: id }
+            destino: { tab: 'cliente-cuenta', subAccion: 'verAbono', idRef: item.id }
         });
     }
 
@@ -2682,14 +2843,16 @@ window.aprobarPagoPorVerificarAdmin = async function(id) {
     if (typeof actualizarBadgesNotificaciones === 'function') actualizarBadgesNotificaciones();
     if (typeof renderizarTransacciones === 'function') renderizarTransacciones();
     if (typeof renderizarClientes === 'function') renderizarClientes();
+    if (typeof renderizarEstadoCuentaCliente === 'function') renderizarEstadoCuentaCliente();
     if (typeof actualizarSelectClientes === 'function') actualizarSelectClientes();
     if (typeof renderizarCustomClientePickersPOS === 'function') renderizarCustomClientePickersPOS('both');
     if (typeof actualizarCustomClienteTriggerDisplay === 'function') actualizarCustomClienteTriggerDisplay();
     if (typeof renderizarResumenPerdidasEconomicas === 'function') renderizarResumenPerdidasEconomicas();
 
     if (window.InventoryApp?.Modal?.toast) {
-        window.InventoryApp.Modal.toast(`✅ Pago de ${montoMsg} (#${id}) verificado y aprobado con éxito.`, 'success');
+        window.InventoryApp.Modal.toast(`✅ Pago de ${montoMsg} (#${item.id}) verificado y aprobado con éxito.`, 'success');
     }
+    return true;
 };
 
 /**
@@ -2815,19 +2978,46 @@ window.rechazarPagoPorVerificarAdmin = async function(id) {
  * Aprueba un reporte de pago o abono desde la lista unificada
  */
 window.aprobarPagoOVerificacionUnificado = async function(id) {
-    if (!id) return;
+    if (!id) return false;
     const unificados = obtenerPagosPendientesUnificados();
-    const item = unificados.find(u => u.id === id || u.abonoId === id || u.ventaId === id);
+    const item = unificados.find(u => u && (
+        u.id === id ||
+        u.abonoId === id ||
+        u.ventaId === id ||
+        u.pedidoId === id ||
+        u.transaccionId === id
+    ));
 
     const idAbono = item ? (item.abonoId || item.id) : id;
-    const abono = (AppState.abonos || []).find(a => a.id === idAbono || a.id === id);
+    const abono = (AppState.abonos || []).find(a => a && (
+        a.id === idAbono ||
+        a.id === id ||
+        (a.transaccionId && (a.transaccionId === id || (item?.transaccionId && a.transaccionId === item.transaccionId)))
+    ));
     if (abono) {
-        await aprobarAbonoReportadoAdmin(abono.id);
-        return;
+        return await aprobarAbonoReportadoAdmin(abono.id);
     }
 
     const idPago = item ? item.id : id;
-    await window.aprobarPagoPorVerificarAdmin(idPago);
+    const pagoEncontrado = (AppState.pagosPorVerificar || []).find(p => p && (
+        p.id === idPago ||
+        p.id === id ||
+        p.abonoId === id ||
+        p.ventaId === id ||
+        p.pedidoId === id ||
+        p.transaccionId === id
+    ));
+    if (pagoEncontrado) {
+        return await window.aprobarPagoPorVerificarAdmin(pagoEncontrado.id);
+    }
+
+    const txPendiente = (AppState.transacciones || []).find(t => t && (t.id === id || t.pedidoId === id));
+    if (txPendiente && typeof procesarVerificacionTransaccion === 'function') {
+        const res = await procesarVerificacionTransaccion(txPendiente.id, { silencioso: true });
+        return Boolean(res?.ok);
+    }
+
+    return false;
 };
 
 /**

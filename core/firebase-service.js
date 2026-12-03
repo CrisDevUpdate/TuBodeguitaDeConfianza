@@ -879,16 +879,7 @@ window.InventoryApp = window.InventoryApp || {};
                         const data = doc.data() || {};
                         const id = doc.id;
                         const prodLocal = (AppState.productos || []).find(p => p.id === id);
-                        let stockVal = Number(data.stock) || 0;
-                        if ((id === 'P9' || data.codigo === 'PROD-009') && stockVal === 23) {
-                            stockVal = 14;
-                            if (db && !isQuotaExhausted) {
-                                db.collection(COLLECTIONS.PRODUCTOS).doc(id).set({
-                                    stock: 14,
-                                    updatedAt: firebase.firestore.FieldValue.serverTimestamp()
-                                }, { merge: true }).catch(() => {});
-                            }
-                        }
+                        const stockVal = Number(data.stock) || 0;
                         const rawImg = data.imagen || prodLocal?.imagen || '';
                         const imgFinal = (typeof normalizarUrlBlob === 'function' && rawImg) ? normalizarUrlBlob(rawImg) : rawImg;
                         return { id, ...data, stock: stockVal, imagen: imgFinal };
@@ -1001,16 +992,7 @@ window.InventoryApp = window.InventoryApp || {};
                     const data = doc.data() || {};
                     const id = doc.id;
                     const prodLocal = (AppState.productos || []).find(p => p.id === id);
-                    let stockVal = Number(data.stock) || 0;
-                    if ((id === 'P9' || data.codigo === 'PROD-009') && stockVal === 23) {
-                        stockVal = 14;
-                        if (db && !isQuotaExhausted) {
-                            db.collection(COLLECTIONS.PRODUCTOS).doc(id).set({
-                                stock: 14,
-                                updatedAt: firebase.firestore.FieldValue.serverTimestamp()
-                            }, { merge: true }).catch(() => {});
-                        }
-                    }
+                    const stockVal = Number(data.stock) || 0;
                     const rawImg = data.imagen || prodLocal?.imagen || '';
                     const imgFinal = (typeof normalizarUrlBlob === 'function' && rawImg) ? normalizarUrlBlob(rawImg) : rawImg;
                     return { id, ...data, stock: stockVal, imagen: imgFinal };
@@ -2891,55 +2873,88 @@ window.InventoryApp = window.InventoryApp || {};
         actualizarUIEstadoNube('sincronizando', 'Procesando venta en Firestore...');
 
         try {
+            if (!db) {
+                await inicializarFirebase();
+            }
             if (db) {
                 const batch = db.batch();
 
-                // 1. Registrar venta
+                // 1. Registrar venta (sanitizando profundamente para evitar 'Unsupported field value: undefined')
                 const ventaRef = db.collection(COLLECTIONS.VENTAS).doc(String(venta.id));
-                const ventaData = {
+                const esVentaCredito = Boolean(
+                    venta.tipo === 'Crédito' || venta.tipo === 'credito' ||
+                    venta.tipoPago === 'Crédito' || venta.tipoPago === 'credito' ||
+                    venta.metodoPago === 'Crédito' || venta.metodoPago === 'credito' ||
+                    venta.modalidad === 'CREDITO' || venta.esCredito === true ||
+                    String(venta.id || '').toUpperCase().startsWith('CRE_') ||
+                    venta.referencia === 'CRÉDITO-REGISTRADO' ||
+                    String(venta.referencia || '').toLowerCase().includes('crédito') ||
+                    String(venta.metodoDetalle || '').toLowerCase().includes('crédito')
+                );
+                const ventaDataLimpia = sanitizarObjetoParaFirestore({
+                    id: String(venta.id),
                     clienteId: venta.clienteId || '',
                     clienteNombre: venta.clienteNombre || '',
                     clienteCedula: venta.clienteCedula || '',
+                    clienteTelefono: venta.clienteTelefono || '',
                     codigoOficial: venta.codigoOficial || '',
+                    usuarioId: venta.usuarioId ? String(venta.usuarioId) : '',
+                    vendedorId: venta.vendedorId || '',
+                    vendedorNombre: venta.vendedorNombre || '',
+                    turnoId: venta.turnoId || '',
                     fecha: venta.fecha || '',
-                    items: venta.items || [],
+                    items: Array.isArray(venta.items) ? venta.items : [],
                     total: Number(venta.total) || 0,
                     totalUSD: Number(venta.totalUSD || venta.total) || 0,
-                    tipo: (venta.tipo === 'Crédito' || venta.tipoPago === 'Crédito' || venta.metodoPago === 'Crédito' || venta.modalidad === 'CREDITO' || venta.esCredito || String(venta.id || '').toUpperCase().startsWith('CRE_') || venta.referencia === 'CRÉDITO-REGISTRADO' || String(venta.referencia || '').toLowerCase().includes('crédito') || String(venta.metodoDetalle || '').toLowerCase().includes('crédito')) ? 'Crédito' : (venta.tipo || 'Contado'),
-                    tipoPago: (venta.tipo === 'Crédito' || venta.tipoPago === 'Crédito' || venta.metodoPago === 'Crédito' || venta.modalidad === 'CREDITO' || venta.esCredito || String(venta.id || '').toUpperCase().startsWith('CRE_') || venta.referencia === 'CRÉDITO-REGISTRADO' || String(venta.referencia || '').toLowerCase().includes('crédito') || String(venta.metodoDetalle || '').toLowerCase().includes('crédito')) ? 'Crédito' : (venta.tipoPago || venta.tipo || 'Contado'),
-                    metodoPago: (venta.tipo === 'Crédito' || venta.tipoPago === 'Crédito' || venta.metodoPago === 'Crédito' || venta.modalidad === 'CREDITO' || venta.esCredito || String(venta.id || '').toUpperCase().startsWith('CRE_') || venta.referencia === 'CRÉDITO-REGISTRADO' || String(venta.referencia || '').toLowerCase().includes('crédito') || String(venta.metodoDetalle || '').toLowerCase().includes('crédito')) ? 'Crédito' : (venta.metodoPago || venta.tipo || 'Contado'),
-                    modalidad: (venta.tipo === 'Crédito' || venta.tipoPago === 'Crédito' || venta.metodoPago === 'Crédito' || venta.modalidad === 'CREDITO' || venta.esCredito || String(venta.id || '').toUpperCase().startsWith('CRE_') || venta.referencia === 'CRÉDITO-REGISTRADO' || String(venta.referencia || '').toLowerCase().includes('crédito') || String(venta.metodoDetalle || '').toLowerCase().includes('crédito')) ? 'CREDITO' : (venta.modalidad || 'CONTADO'),
-                    esCredito: Boolean(venta.tipo === 'Crédito' || venta.tipoPago === 'Crédito' || venta.metodoPago === 'Crédito' || venta.modalidad === 'CREDITO' || venta.esCredito || String(venta.id || '').toUpperCase().startsWith('CRE_') || venta.referencia === 'CRÉDITO-REGISTRADO' || String(venta.referencia || '').toLowerCase().includes('crédito') || String(venta.metodoDetalle || '').toLowerCase().includes('crédito')),
+                    totalVES: Number(venta.totalVES) || 0,
+                    tipo: esVentaCredito ? 'Crédito' : (venta.tipo || 'Contado'),
+                    tipoPago: esVentaCredito ? 'Crédito' : (venta.tipoPago || venta.tipo || 'Contado'),
+                    metodoPago: esVentaCredito ? 'Crédito' : (venta.metodoPago || venta.tipo || 'Contado'),
+                    modalidad: esVentaCredito ? 'CREDITO' : (venta.modalidad || 'CONTADO'),
+                    esCredito: esVentaCredito,
                     metodoDetalle: venta.metodoDetalle || '',
                     referencia: venta.referencia || '',
                     motivo: venta.motivo || '',
                     concepto: venta.concepto || '',
+                    nota: venta.nota || '',
                     esCargoManual: Boolean(venta.esCargoManual),
                     esPrestamo: Boolean(venta.esPrestamo),
+                    esKiosco: Boolean(venta.esKiosco),
                     afectaInventario: venta.afectaInventario !== undefined ? Boolean(venta.afectaInventario) : true,
+                    descontadoInventario: venta.descontadoInventario !== undefined ? Boolean(venta.descontadoInventario) : true,
+                    confirmada: venta.confirmada !== undefined ? Boolean(venta.confirmada) : (esVentaCredito ? true : (String(venta.estado || '').toUpperCase() !== 'PENDIENTE_CONFIRMACION' && String(venta.estado || '').toUpperCase() !== 'PENDIENTE')),
                     origen: venta.origen || '',
-                    estado: venta.estado || 'CONFIRMADA',
+                    estado: venta.estado || (esVentaCredito ? 'CONFIRMADO' : 'CONFIRMADA'),
                     subtotalSinDescuento: Number(venta.subtotalSinDescuento || venta.total || 0),
                     descuentoUSD: Number(venta.descuentoUSD || 0),
                     descuentoTipo: venta.descuentoTipo || '',
                     descuentoValor: Number(venta.descuentoValor || 0),
                     descuentoPorcentaje: Number(venta.descuentoPorcentaje || 0),
-                    descuentoMotivo: venta.descuentoMotivo || '',
-                    createdAt: firebase.firestore.FieldValue.serverTimestamp()
-                };
-                if (venta.usuarioId) ventaData.usuarioId = String(venta.usuarioId);
-                batch.set(ventaRef, ventaData, { merge: true });
+                    descuentoMotivo: venta.descuentoMotivo || ''
+                }) || {};
+                ventaDataLimpia.updatedAt = firebase.firestore.FieldValue.serverTimestamp();
+                if (!venta.createdAt) {
+                    ventaDataLimpia.createdAt = firebase.firestore.FieldValue.serverTimestamp();
+                }
+                batch.set(ventaRef, ventaDataLimpia, { merge: true });
 
-                // 2. Actualizar stock de cada producto en la base de datos
-                if (Array.isArray(itemsVendidos)) {
+                // 2. Actualizar stock de cada producto de forma atómica con merge (nunca falla por documento ausente)
+                if (Array.isArray(itemsVendidos) && itemsVendidos.length > 0) {
+                    const productosActualizadosIds = new Set();
                     itemsVendidos.forEach(item => {
-                        const prodActual = AppState.productos.find(p => p.id === item.productoId);
-                        if (prodActual) {
-                            const prodRef = db.collection(COLLECTIONS.PRODUCTOS).doc(String(item.productoId));
-                            batch.update(prodRef, {
-                                stock: Number(prodActual.stock) || 0,
+                        if (!item || !item.productoId) return;
+                        const pid = String(item.productoId).trim();
+                        if (!pid || productosActualizadosIds.has(pid)) return;
+                        const prodActual = (AppState.productos || []).find(p => String(p.id).trim() === pid || String(p.codigo || '').trim() === pid);
+                        if (prodActual && prodActual.id) {
+                            const docId = String(prodActual.id);
+                            productosActualizadosIds.add(pid);
+                            productosActualizadosIds.add(docId);
+                            const prodRef = db.collection(COLLECTIONS.PRODUCTOS).doc(docId);
+                            batch.set(prodRef, {
+                                stock: Math.max(0, Number(prodActual.stock) || 0),
                                 updatedAt: firebase.firestore.FieldValue.serverTimestamp()
-                            });
+                            }, { merge: true });
                         }
                     });
                 }
@@ -2956,7 +2971,7 @@ window.InventoryApp = window.InventoryApp || {};
                 console.error('[Firebase] Error al registrar venta en Firestore:', error);
                 actualizarUIEstadoNube('offline', 'Venta guardada localmente (Offline)');
             }
-            return true;
+            return false;
         }
     }
 
@@ -3029,6 +3044,7 @@ window.InventoryApp = window.InventoryApp || {};
     // Control de escrituras redundantes de clientes (anti-bucle y anti-ráfaga)
     const _clientesGuardadosHashes = new Map();
     const _clientesUltimoGuardado = new Map();
+    const _clientesUltimaDeuda = new Map();
 
     /**
      * CRUD: Guardar / Registrar Cliente en Firestore
@@ -3039,8 +3055,12 @@ window.InventoryApp = window.InventoryApp || {};
         const silent = Boolean(options && options.silent);
         const force = Boolean(options && options.force);
 
+        const deudaActualNum = Number(cliente.deudaUSD || 0);
+        const deudaPrevia = _clientesUltimaDeuda.get(cliente.id);
+        const cambioDeuda = deudaPrevia === undefined || Math.abs(deudaActualNum - deudaPrevia) > 0.004;
+
         // Dirty-check integral para evitar escrituras redundantes y parpadeo visual en la UI
-        const keyHash = `${cliente.id}_${cliente.cedula || ''}_${cliente.usuarioId || ''}_${cliente.codigoOficial || ''}_${cliente.nombre || ''}_${cliente.telefono || ''}_${cliente.email || ''}_${Number(cliente.deudaUSD || 0)}_${Number(cliente.deudaInicialUSD || 0)}`;
+        const keyHash = `${cliente.id}_${cliente.cedula || ''}_${cliente.usuarioId || ''}_${cliente.codigoOficial || ''}_${cliente.nombre || ''}_${cliente.telefono || ''}_${cliente.email || ''}_${deudaActualNum}_${Number(cliente.deudaInicialUSD || 0)}`;
         
         const now = Date.now();
         const ultimoTimestamp = _clientesUltimoGuardado.get(cliente.id) || 0;
@@ -3049,14 +3069,15 @@ window.InventoryApp = window.InventoryApp || {};
             return true;
         }
 
-        // Anti-ráfaga por cliente: mínimo 4s entre escrituras del mismo cliente salvo que sea forzado
-        if (!force && (now - ultimoTimestamp < 4000)) {
+        // Anti-ráfaga por cliente: mínimo 4s salvo que sea forzado o haya cambiado el saldo deudor
+        if (!force && !cambioDeuda && (now - ultimoTimestamp < 4000)) {
             return true;
         }
 
-        // Registrar hash e timestamp inmediatamente antes de la llamada asíncrona para absorber llamadas en paralelo
+        // Registrar hash, deuda e timestamp inmediatamente antes de la llamada asíncrona para absorber llamadas en paralelo
         _clientesGuardadosHashes.set(cliente.id, keyHash);
         _clientesUltimoGuardado.set(cliente.id, now);
+        _clientesUltimaDeuda.set(cliente.id, deudaActualNum);
 
         if (window.InventoryApp && window.InventoryApp.Persistence) {
             window.InventoryApp.Persistence.guardar(false);
@@ -4066,23 +4087,24 @@ window.InventoryApp = window.InventoryApp || {};
                 const batch = db.batch();
                 const audId = registroAuditoria.id || `AUD-${Date.now()}`;
                 const audRef = db.collection(COLLECTIONS.AUDITORIAS).doc(String(audId));
-                batch.set(audRef, {
+                const audPayload = sanitizarObjetoParaFirestore({
                     ...registroAuditoria,
-                    id: audId,
-                    createdAt: firebase.firestore.FieldValue.serverTimestamp()
-                });
+                    id: audId
+                }) || {};
+                audPayload.createdAt = firebase.firestore.FieldValue.serverTimestamp();
+                batch.set(audRef, audPayload, { merge: true });
 
                 if (productoId && nuevoStock !== undefined) {
                     const prodObj = (AppState.productos || []).find(p => String(p.id).trim() === String(productoId).trim() || String(p.codigo).trim() === String(productoId).trim());
                     const targetId = prodObj ? prodObj.id : productoId;
                     const prodRef = db.collection(COLLECTIONS.PRODUCTOS).doc(String(targetId));
                     batch.set(prodRef, {
-                        stock: Number(nuevoStock) || 0,
+                        stock: Math.max(0, Number(nuevoStock) || 0),
                         updatedAt: firebase.firestore.FieldValue.serverTimestamp()
                     }, { merge: true });
 
                     if (prodObj) {
-                        prodObj.stock = Number(nuevoStock) || 0;
+                        prodObj.stock = Math.max(0, Number(nuevoStock) || 0);
                     }
                 }
 
@@ -4351,21 +4373,22 @@ window.InventoryApp = window.InventoryApp || {};
                 const batch = db.batch();
                 const id = registroEliminacion.id || `EL-${Date.now()}`;
                 const elimRef = db.collection(COLLECTIONS.ELIMINACIONES).doc(String(id));
-                batch.set(elimRef, {
+                const elimPayload = sanitizarObjetoParaFirestore({
                     ...registroEliminacion,
-                    id,
-                    createdAt: firebase.firestore.FieldValue.serverTimestamp()
-                });
+                    id
+                }) || {};
+                elimPayload.createdAt = firebase.firestore.FieldValue.serverTimestamp();
+                batch.set(elimRef, elimPayload, { merge: true });
 
                 if (productoId) {
                     const prodRef = db.collection(COLLECTIONS.PRODUCTOS).doc(String(productoId));
                     if (nuevoStock === 0) {
                         batch.delete(prodRef);
                     } else if (nuevoStock > 0) {
-                        batch.update(prodRef, {
+                        batch.set(prodRef, {
                             stock: Number(nuevoStock),
                             updatedAt: firebase.firestore.FieldValue.serverTimestamp()
-                        });
+                        }, { merge: true });
                     }
                 }
 

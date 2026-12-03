@@ -1185,11 +1185,12 @@
 
             const itemsPedido = carritoKiosco.map(item => ({
                 productoId: item.productoId,
-                nombre: item.nombre,
-                cantidad: item.cantidad,
-                precio: item.precio,
-                costo: item.costo,
-                subtotal: (item.precio * item.cantidad)
+                nombre: item.nombre || '',
+                cantidad: Number(item.cantidad || 0),
+                precio: Number(item.precio || 0),
+                precioRegular: Number(item.precioRegular || 0),
+                costo: Number(item.costo || 0),
+                subtotal: Number((Number(item.precio || 0) * Number(item.cantidad || 0)).toFixed(2))
             }));
 
             // Validar stock disponible para todos los ítems antes de proceder
@@ -1265,7 +1266,7 @@
                 }
             }
 
-            // 2. Débito atómico de inventario (el cliente retira los productos él mismo)
+            // 2. Débito local de inventario (se sincroniza ATÓMICAMENTE junto a la venta en registrarVenta)
             for (const it of itemsPedido) {
                 if (window.InventoryApp?.StockService?.sale) {
                     window.InventoryApp.StockService.sale(it.productoId, it.cantidad);
@@ -1274,12 +1275,6 @@
                     if (prod) {
                         prod.stock = Math.max(0, Number(prod.stock || 0) - Number(it.cantidad || 0));
                     }
-                }
-
-                // Sincronizar stock actualizado del producto en Firestore en tiempo real
-                const prodActualizado = (window.AppState?.productos || []).find(p => String(p.id) === String(it.productoId));
-                if (prodActualizado && window.InventoryApp?.Firebase?.guardarProducto) {
-                    window.InventoryApp.Firebase.guardarProducto(prodActualizado).catch(() => {});
                 }
             }
 
@@ -1291,10 +1286,11 @@
             const nuevaVentaKiosco = {
                 id: pedidoId,
                 clienteId: finalClienteId,
-                clienteCedula: cedKiosco,
+                clienteCedula: clienteExistente?.cedula || cedKiosco,
+                codigoOficial: clienteExistente?.codigoOficial || '',
                 clienteNombre: finalClienteNombre,
-                clienteTelefono: clienteKiosco.telefono,
-                usuarioId: clienteExistente?.usuarioId || null,
+                clienteTelefono: clienteKiosco.telefono || '',
+                usuarioId: clienteExistente?.usuarioId || '',
                 vendedorId: 'AutoServicio',
                 vendedorNombre: 'Auto-servicio de Confianza',
                 fecha: fechaHora,
@@ -1304,7 +1300,9 @@
                 totalVES: totalVES,
                 tipo: esCredito ? 'Crédito' : (metodoPagoKiosco === 'PAGO_MOVIL' ? 'Pago Móvil' : 'Efectivo'),
                 tipoPago: esCredito ? 'Crédito' : (metodoPagoKiosco === 'PAGO_MOVIL' ? 'Pago Móvil' : 'Efectivo'),
+                metodoPago: esCredito ? 'Crédito' : (metodoPagoKiosco === 'PAGO_MOVIL' ? 'Pago Móvil' : 'Efectivo'),
                 modalidad: metodoModalidadKiosco,
+                esCredito: esCredito,
                 referencia: esCredito ? 'Crédito Auto-servicio' : referencia,
                 estado: 'CONFIRMADA',
                 confirmada: true,
@@ -1318,20 +1316,27 @@
             window.AppState.ventas.unshift(nuevaVentaKiosco);
 
             // 4. Si es Crédito, asentar el monto adeudado en la cuenta corriente del cliente
-            if (esCredito) {
-                if (clienteExistente) {
-                    clienteExistente.deudaUSD = Number(clienteExistente.deudaUSD || 0) + totalUSD;
-                    if (window.InventoryApp?.Firebase?.guardarCliente) {
-                        window.InventoryApp.Firebase.guardarCliente(clienteExistente).catch(() => {});
+            if (esCredito && clienteExistente) {
+                if (typeof calcularEstadoFinancieroCliente === 'function') {
+                    const estFin = calcularEstadoFinancieroCliente(clienteExistente.id || clienteExistente);
+                    if (estFin && typeof estFin.saldoDeudaUSD === 'number') {
+                        clienteExistente.deudaUSD = estFin.saldoDeudaUSD;
                     }
+                } else {
+                    clienteExistente.deudaUSD = Number(clienteExistente.deudaUSD || 0) + totalUSD;
+                }
+                if (window.InventoryApp?.Firebase?.guardarCliente) {
+                    window.InventoryApp.Firebase.guardarCliente(clienteExistente, { force: true }).catch(() => {});
                 }
             }
 
-            // 5. Sincronizar venta en Firebase Firestore
+            // 5. Sincronizar atómicamente venta + stock en Firebase Firestore
             if (window.InventoryApp?.Firebase?.registrarVenta) {
-                window.InventoryApp.Firebase.registrarVenta(nuevaVentaKiosco, itemsPedido).catch(err => {
+                try {
+                    await window.InventoryApp.Firebase.registrarVenta(nuevaVentaKiosco, itemsPedido);
+                } catch (err) {
                     console.warn('[Kiosco] Error al guardar venta en Firestore:', err);
-                });
+                }
             }
 
             // 6. Notificar al sistema

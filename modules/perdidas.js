@@ -65,75 +65,49 @@ function obtenerCostoHistoricoProducto(productoId, item = null) {
 }
 
 // Determina si una venta o transacción se encuentra debidamente confirmada.
-// Solo las ventas confirmadas pueden transferir sus ganancias a la recuperación de pérdidas.
-function esVentaOTransaccionConfirmada(venta) {
-    if (!venta) return false;
+// Delega a la función canónica de core/helpers.js (que reconoce ventas a crédito otorgadas como confirmadas)
+// sin sobreescribirla al cargar el módulo de auditoría.
+const _esVentaOTransaccionConfirmadaBase = (typeof window !== 'undefined' && typeof window.esVentaOTransaccionConfirmada === 'function')
+    ? window.esVentaOTransaccionConfirmada
+    : null;
 
-    // 1. Verificación de flags explícitos de no confirmación o pendiente
+function esVentaOTransaccionConfirmadaAuditoria(venta) {
+    if (_esVentaOTransaccionConfirmadaBase) {
+        return _esVentaOTransaccionConfirmadaBase(venta);
+    }
+    if (!venta) return false;
+    const estado = String(venta.estado || '').trim().toUpperCase();
+    if (estado === 'CANCELADO' || estado === 'RECHAZADO' || estado === 'FALLIDO') return false;
+
+    const esCredito = Boolean(
+        venta.tipo === 'Crédito' || venta.tipo === 'credito' ||
+        venta.tipoPago === 'Crédito' || venta.tipoPago === 'credito' ||
+        venta.metodoPago === 'Crédito' || venta.metodoPago === 'credito' ||
+        venta.modalidad === 'CREDITO' || venta.esCredito === true ||
+        String(venta.id || '').toUpperCase().startsWith('CRE_') ||
+        venta.referencia === 'CRÉDITO-REGISTRADO' ||
+        venta.referencia === 'Cuenta Corriente' ||
+        String(venta.referencia || '').toLowerCase().includes('crédito') ||
+        String(venta.metodoDetalle || '').toLowerCase().includes('crédito')
+    );
+    if (esCredito) return true;
     if (venta.confirmada === false || venta.pendiente === true) return false;
 
-    // 2. Verificación de estado de la venta
-    const estado = String(venta.estado || '').trim().toUpperCase();
     const estadosNoConfirmados = [
-        'PENDIENTE',
-        'PENDIENTE_CONFIRMACION',
-        'PENDIENTE_VERIFICACION',
-        'POR_VERIFICAR',
-        'CONFIRMANDO',
-        'FALLIDO',
-        'RECHAZADO',
-        'CANCELADO'
+        'PENDIENTE', 'PENDIENTE_CONFIRMACION', 'PENDIENTE_VERIFICACION', 'POR_VERIFICAR', 'CONFIRMANDO'
     ];
-    if (estadosNoConfirmados.includes(estado)) {
-        return false;
-    }
-
-    const vId = String(venta.id || '').trim();
-    const ref = String(venta.referencia || '').trim();
-    const refNorm = (ref && ref !== 'N/A' && ref !== 'CRÉDITO-REGISTRADO') ? ref.toLowerCase() : '';
-
-    // 3. Si existe en la lista de PagosPorVerificar de Firestore/AppState
-    const pagosVerif = Array.isArray(window.AppState?.pagosPorVerificar) ? window.AppState.pagosPorVerificar : [];
-    if (pagosVerif.length > 0) {
-        const pago = pagosVerif.find(p => {
-            const pId = String(p.id || '').trim();
-            const pVentaId = String(p.ventaId || p.pedidoId || '').trim();
-            const pRef = String(p.referencia || '').trim().toLowerCase();
-            return (vId && (pId === vId || pVentaId === vId)) ||
-                   (refNorm && pRef && pRef === refNorm);
-        });
-        if (pago) {
-            const pEst = String(pago.estado || 'PENDIENTE_VERIFICACION').trim().toUpperCase();
-            if (pEst !== 'APROBADO' && pEst !== 'CONFIRMADO' && pEst !== 'PAGO AGREGADO') {
-                return false;
-            }
-        }
-    }
-
-    // 4. Si la venta tiene una referencia o transacción bancaria vinculada en AppState.transacciones
-    const txList = Array.isArray(window.AppState?.transacciones) 
-        ? window.AppState.transacciones 
-        : (typeof transacciones !== 'undefined' && Array.isArray(transacciones) ? transacciones : []);
-
-    if (txList.length > 0) {
-        const txAsociada = txList.find(t => {
-            const tId = String(t.id || '').trim();
-            const tPedidoId = String(t.pedidoId || '').trim();
-            const tRef = String(t.referencia || '').trim().toLowerCase();
-            return (vId && (tId === vId || tPedidoId === vId)) ||
-                   (refNorm && tRef && tRef === refNorm);
-        });
-        if (txAsociada) {
-            const estadoTx = String(txAsociada.estado || '').trim().toLowerCase();
-            if (estadoTx === 'confirmando' || estadoTx === 'fallido' || estadoTx.includes('pendiente') || estadoTx === 'rechazado' || estadoTx === 'cancelado') {
-                return false;
-            }
-        }
-    }
+    if (estadosNoConfirmados.includes(estado)) return false;
 
     return true;
 }
-window.esVentaOTransaccionConfirmada = esVentaOTransaccionConfirmada;
+if (typeof window !== 'undefined' && typeof window.esVentaOTransaccionConfirmada !== 'function') {
+    window.esVentaOTransaccionConfirmada = esVentaOTransaccionConfirmadaAuditoria;
+}
+const esVentaOTransaccionConfirmada = (venta) => (
+    typeof window !== 'undefined' && typeof window.esVentaOTransaccionConfirmada === 'function'
+        ? window.esVentaOTransaccionConfirmada(venta)
+        : esVentaOTransaccionConfirmadaAuditoria(venta)
+);
 
 // --- PERSISTENCIA Y MANEJO DE CICLOS DE RECUPERACIÓN CONTABLE ---
 function guardarCiclosRecuperacion() {

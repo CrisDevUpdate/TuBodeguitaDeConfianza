@@ -26,10 +26,10 @@
         ],
         kiosco: [
             'modules/escaner-barras.js?v=20261122_scan_pay_v1',
-            'modules/kiosco.js?v=20261122_kiosco_undo'
+            'modules/kiosco.js?v=20261203_fix_stock_deuda_v1'
         ],
         pos: [
-            'modules/pos.js?v=20261130_ofertas_descuentos',
+            'modules/pos.js?v=20261203_fix_stock_deuda_v1',
             'modules/escaner-barras.js?v=20261122_scan_pay_v1'
         ],
         caja: [
@@ -44,14 +44,14 @@
             `modules/reposicion-compras.js?v=${VERSION_LAZY}`
         ],
         transacciones: [
-            'modules/pagos-transacciones.js?v=20261130_perf_v4'
+            'modules/pagos-transacciones.js?v=20261203_fix_stock_deuda_v1'
         ],
         facturas: [
             'modules/facturas.js?v=20261130_kardex_filtro'
         ],
         auditoria: [
             'modules/auditoria.js?v=20261130_ciclo_auto',
-            'modules/perdidas.js?v=20261201_auditoria_pro_v2'
+            'modules/perdidas.js?v=20261203_fix_stock_deuda_v1'
         ],
         configuracion: [
             'core/google-drive-service.js?v=4.5.0_anti_dup',
@@ -64,7 +64,7 @@
             'modules/recibo-digital.js?v=20261130_ofertas_descuentos'
         ],
         notificaciones: [
-            'modules/notificaciones.js?v=20260915_v5'
+            'modules/notificaciones.js?v=20261203_fix_stock_deuda_v1'
         ],
         resenas: [
             'modules/resenas-sugerencias.js?v=20261126_clean_copy'

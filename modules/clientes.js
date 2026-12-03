@@ -949,17 +949,28 @@ function calcularEstadoFinancieroCliente(identificadorOEntidad) {
         if (oficialObj.nombre) nombresNormalizados.add(String(oficialObj.nombre).trim().toUpperCase());
     }
 
+    // Normalizar variantes de cédula con/sin prefijo V-/E-/J- para evitar desconexiones
+    Array.from(keys).forEach(k => {
+        const cleanNum = String(k).replace(/^[VEJGP]-?/i, '').trim();
+        if (/^\d{5,}$/.test(cleanNum)) {
+            keys.add(cleanNum);
+            keys.add('V-' + cleanNum);
+        }
+    });
+
     // Función auxiliar para comprobar pertenencia de ventas o abonos a este cliente
     const coincideConCliente = (ent) => {
         if (!ent) return false;
         const eCId = String(ent.clienteId || '').trim().toUpperCase();
         const eCCed = String(ent.clienteCedula || '').trim().toUpperCase();
         const eUId = String(ent.usuarioId || '').trim().toUpperCase();
+        const eCod = String(ent.codigoOficial || '').trim().toUpperCase();
         const eNom = String(ent.clienteNombre || ent.nombreCliente || '').trim().toUpperCase();
 
         if (eCId && keys.has(eCId)) return true;
         if (eCCed && keys.has(eCCed)) return true;
         if (eUId && keys.has(eUId)) return true;
+        if (eCod && keys.has(eCod)) return true;
         if (eNom) {
             if (nombresNormalizados.has(eNom)) return true;
             for (const nom of nombresNormalizados) {
@@ -969,10 +980,12 @@ function calcularEstadoFinancieroCliente(identificadorOEntidad) {
         return false;
     };
 
-    // Filtrar ventas del cliente asegurando no tener duplicados idénticos en memoria
+    // Filtrar ventas del cliente asegurando no tener duplicados idénticos ni ventas rechazadas/anuladas
     const seenVentaIds = new Set();
     let ventasCli = ventasList.filter(v => {
         if (!coincideConCliente(v)) return false;
+        const stV = String(v.estado || '').trim().toUpperCase();
+        if (stV === 'RECHAZADO' || stV === 'ANULADO' || stV === 'CANCELADO') return false;
         if (v && v.id) {
             if (seenVentaIds.has(String(v.id))) return false;
             seenVentaIds.add(String(v.id));
@@ -1063,14 +1076,20 @@ function calcularEstadoFinancieroCliente(identificadorOEntidad) {
         });
     }
 
-    // Filtrar abonos del cliente (solo abonos agregados, aprobados o confirmados)
+    // Filtrar abonos del cliente (solo abonos agregados, aprobados o confirmados, sin duplicados)
+    const seenAbonoIds = new Set();
     const abonosCli = abonosList.filter(a => {
         if (!coincideConCliente(a)) return false;
-        const st = String(a.estado || '').toLowerCase();
+        if (a && a.id) {
+            const aid = String(a.id);
+            if (seenAbonoIds.has(aid)) return false;
+            seenAbonoIds.add(aid);
+        }
+        const st = String(a.estado || '').trim().toLowerCase();
         // Excluir rechazados y cancelados
         if (st === 'rechazado' || st === 'cancelado' || st === 'anulado') return false;
         // Solo considerar confirmados / agregados / aprobados (o sin estado explícito)
-        return st === 'pago agregado' || st === 'confirmado' || st === 'aprobado' || !a.estado;
+        return st === 'pago agregado' || st === 'confirmado' || st === 'aprobado' || st === 'pagado' || !st;
     });
 
     // Normalizar y asegurar inmutabilidad de condición Crédito en todas las ventas del cliente
@@ -1196,11 +1215,75 @@ function calcularEstadoFinancieroCliente(identificadorOEntidad) {
         });
     }
 
+    // Parseador seguro de timestamps compatible con Safari, WebViews móviles y formatos mixtos (UTC / local / Firestore)
+    const parsearTimestampFinanciero = (ent, esAbono = false) => {
+        if (!ent) return esAbono ? Number.MAX_SAFE_INTEGER : 0;
+        const candidates = [ent.createdAt, ent.fechaAprobacion, ent.fecha, ent.fechaISO];
+        for (const raw of candidates) {
+            if (!raw) continue;
+            if (typeof raw === 'number' && Number.isFinite(raw) && raw > 0) return raw;
+            if (typeof raw === 'object') {
+                if (typeof raw.toMillis === 'function') {
+                    const ms = raw.toMillis();
+                    if (Number.isFinite(ms) && ms > 0) return ms;
+                }
+                if (typeof raw.toDate === 'function') {
+                    const ms = raw.toDate().getTime();
+                    if (Number.isFinite(ms) && ms > 0) return ms;
+                }
+                if (typeof raw.seconds === 'number' && raw.seconds > 0) {
+                    return raw.seconds * 1000;
+                }
+                continue;
+            }
+            const str = String(raw).trim();
+            if (!str) continue;
+            // YYYY-MM-DD HH:mm(:ss) -> convertir espacio a 'T' para evitar NaN en Safari/iOS WebView
+            const isoSpace = str.match(/^(\d{4})-(\d{2})-(\d{2})[\sT](\d{2}):(\d{2})(?::(\d{2}))?/);
+            if (isoSpace) {
+                const d = new Date(
+                    Number(isoSpace[1]),
+                    Number(isoSpace[2]) - 1,
+                    Number(isoSpace[3]),
+                    Number(isoSpace[4]),
+                    Number(isoSpace[5]),
+                    Number(isoSpace[6] || 0)
+                );
+                if (!isNaN(d.getTime())) return d.getTime();
+            }
+            const isoDateOnly = str.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+            if (isoDateOnly) {
+                const d = new Date(Number(isoDateOnly[1]), Number(isoDateOnly[2]) - 1, Number(isoDateOnly[3]), esAbono ? 23 : 0, esAbono ? 59 : 0, 0);
+                if (!isNaN(d.getTime())) return d.getTime();
+            }
+            const dmy = str.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})(?:[\s,]+(\d{1,2}):(\d{2}))?/);
+            if (dmy) {
+                const d = new Date(
+                    Number(dmy[3]),
+                    Number(dmy[2]) - 1,
+                    Number(dmy[1]),
+                    Number(dmy[4] || (esAbono ? 23 : 0)),
+                    Number(dmy[5] || (esAbono ? 59 : 0)),
+                    0
+                );
+                if (!isNaN(d.getTime())) return d.getTime();
+            }
+            const parsed = new Date(str).getTime();
+            if (!isNaN(parsed) && parsed > 0) return parsed;
+        }
+        // Fallback: extraer epoch ms incrustado en el ID (ej: ABN_173319..., TX_173319...)
+        const idMatch = String(ent.id || '').match(/(1[6-9]\d{11})/);
+        if (idMatch) return Number(idMatch[1]);
+        // Si no tiene fecha válida, un abono aplica al final para nunca perderse en t=0
+        return esAbono ? Number.MAX_SAFE_INTEGER : 0;
+    };
+
     // Conciliación cronológica de saldo por ciclo de crédito:
-    // Los abonos pasados saldan ventas pasadas; compras a crédito nuevas generan saldo deudor activo
+    // Los abonos pasados saldan ventas pasadas; compras a crédito nuevas generan saldo deudor activo.
+    // Incluye tolerancia de desfase horario (hasta 6h) para abonos aprobados el mismo día tras una compra.
     const eventos = [];
     if (deudaDirecta > 0 && !tieneVentaFiadoInicial) {
-        eventos.push({ tipo: 'venta', monto: deudaDirecta, fecha: 0 });
+        eventos.push({ tipo: 'venta', monto: deudaDirecta, fecha: 0, id: 'DEUDA_INICIAL' });
     }
     ventasCli.forEach(v => {
         const esCred = v.tipo === 'Crédito' || 
@@ -1217,26 +1300,53 @@ function calcularEstadoFinancieroCliente(identificadorOEntidad) {
                        String(v.referencia || '').toLowerCase().includes('crédito') ||
                        String(v.metodoDetalle || '').toLowerCase().includes('crédito');
         if (esCred) {
-            const f = v.fecha ? new Date(v.fecha).getTime() : 0;
-            eventos.push({ tipo: 'venta', monto: Number(v.total || v.totalUSD || 0), fecha: isNaN(f) ? 0 : f, id: v.id });
+            const f = parsearTimestampFinanciero(v, false);
+            eventos.push({ tipo: 'venta', monto: Number(v.total || v.totalUSD || 0), fecha: f, id: v.id });
         }
     });
     abonosCli.forEach(a => {
         const { montoUSD } = typeof sanitizarAbonoMonedas === 'function'
             ? sanitizarAbonoMonedas(a, tasa)
             : { montoUSD: Number(a.montoUSD || a.monto || 0) };
-        const f = a.fecha ? new Date(a.fecha).getTime() : 0;
-        eventos.push({ tipo: 'abono', monto: montoUSD, fecha: isNaN(f) ? 0 : f, id: a.id });
+        const f = parsearTimestampFinanciero(a, true);
+        eventos.push({ tipo: 'abono', monto: montoUSD, fecha: f, id: a.id });
     });
 
-    eventos.sort((a, b) => a.fecha - b.fecha);
+    eventos.sort((a, b) => {
+        if (a.fecha !== b.fecha) return a.fecha - b.fecha;
+        // En empate exacto de minuto, la venta ocurre antes que el abono que la paga
+        if (a.tipo !== b.tipo) return a.tipo === 'venta' ? -1 : 1;
+        return 0;
+    });
 
+    const VENTANA_DESFASE_MS = 6 * 60 * 60 * 1000;
     let saldoBalance = 0;
+    let creditoMismoDiaPendiente = 0;
+    let creditoMismoDiaFecha = 0;
+
     eventos.forEach(ev => {
-        if (ev.tipo === 'venta') saldoBalance += ev.monto;
-        else if (ev.tipo === 'abono') saldoBalance = Math.max(0, saldoBalance - ev.monto);
+        if (ev.tipo === 'venta') {
+            let montoVenta = ev.monto;
+            if (creditoMismoDiaPendiente > 0 && Math.abs(ev.fecha - creditoMismoDiaFecha) <= VENTANA_DESFASE_MS) {
+                const aplicado = Math.min(montoVenta, creditoMismoDiaPendiente);
+                montoVenta -= aplicado;
+                creditoMismoDiaPendiente -= aplicado;
+            } else if (creditoMismoDiaPendiente > 0 && (ev.fecha - creditoMismoDiaFecha) > VENTANA_DESFASE_MS) {
+                creditoMismoDiaPendiente = 0;
+            }
+            saldoBalance += montoVenta;
+        } else if (ev.tipo === 'abono') {
+            if (saldoBalance >= ev.monto) {
+                saldoBalance -= ev.monto;
+            } else {
+                const sobrante = ev.monto - saldoBalance;
+                saldoBalance = 0;
+                creditoMismoDiaPendiente = sobrante;
+                creditoMismoDiaFecha = ev.fecha;
+            }
+        }
     });
-    let saldoDeudaUSD = Number(saldoBalance.toFixed(2));
+    let saldoDeudaUSD = Number(Math.max(0, saldoBalance).toFixed(2));
     const saldoDeudaVES = tasa > 0 ? Number((saldoDeudaUSD * tasa).toFixed(2)) : 0;
     const totalCompradoTotalUSD = Math.max(totalCompradoUSD, totalCreditoEfectivo);
     const totalCompradoVES = tasa > 0 ? Number((totalCompradoTotalUSD * tasa).toFixed(2)) : 0;

@@ -476,19 +476,6 @@ window.InventoryApp = window.InventoryApp || {};
             }
         }
 
-        // Reconciliación automática de inventario físico auditado: PROD-009 (Piruetas)
-        if (Array.isArray(AppState.productos)) {
-            const pirueta = AppState.productos.find(p => p.id === 'P9' || p.codigo === 'PROD-009');
-            if (pirueta && Number(pirueta.stock) === 23) {
-                console.log('[Auditoria] Reconciliando stock de Piruetas (PROD-009): 23 -> 14 (Conteo físico auditado)');
-                pirueta.stock = 14;
-                try {
-                    localStorage.setItem('bodeguita_client_cache_prods_v2', JSON.stringify(AppState.productos));
-                    localStorage.setItem('bodeguita_cache_productos', JSON.stringify(AppState.productos));
-                } catch (e) {}
-            }
-        }
-
         // Reconciliación y saneamiento de catálogo para evitar que productos regulares sean catalogados como combos
         if (typeof sanitizarProductosCombos === 'function') {
             sanitizarProductosCombos();
