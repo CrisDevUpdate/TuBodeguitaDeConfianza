@@ -851,11 +851,61 @@ function esUsuarioAdmin(usuario) {
 window.esUsuarioAdmin = esUsuarioAdmin;
 if (window.InventoryApp) window.InventoryApp.esUsuarioAdmin = esUsuarioAdmin;
 
+/**
+ * Aplica de forma inmediata la visibilidad del módulo de Reseñas (Admin y Cliente)
+ * según window.AppState.moduloResenasActivo (oculto por defecto hasta que el Admin lo active en Configuración).
+ */
+function aplicarVisibilidadModuloResenas() {
+    const activo = Boolean(window.AppState?.moduloResenasActivo);
+    const usuario = window.AppState?.usuarioActual;
+    const rol = String(usuario?.rol || 'cliente').toLowerCase();
+    const esAdmin = Boolean(usuario && (typeof esUsuarioAdmin === 'function' ? esUsuarioAdmin(usuario) : (rol === 'admin' || rol === 'superadmin')));
+    const esVendedor = Boolean(usuario && !esAdmin && rol === 'vendedor');
+    const esKiosco = Boolean(usuario && !esAdmin && (rol === 'autoservicio' || rol === 'kiosco'));
+    const esCliente = Boolean(usuario && !esAdmin && !esVendedor && !esKiosco);
+
+    document.querySelectorAll('#main-nav-tabs .nav-btn[data-tab="admin-resenas"]').forEach(btn => {
+        btn.style.display = (activo && esAdmin) ? '' : 'none';
+    });
+    document.querySelectorAll('#main-nav-tabs .nav-btn[data-tab="cliente-resenas"], #mobile-bottom-nav .bottom-nav-item[data-tab="cliente-resenas"]').forEach(btn => {
+        btn.style.display = (activo && esCliente) ? '' : 'none';
+    });
+
+    const bannerBtn = document.getElementById('btn-cliente-resenas-banner');
+    if (bannerBtn) {
+        bannerBtn.style.display = activo ? 'inline-flex' : 'none';
+    }
+
+    const configBox = document.getElementById('config-resenas-sugerencias-box');
+    if (configBox) {
+        configBox.style.display = activo ? '' : 'none';
+        if (!activo) configBox.innerHTML = '';
+    }
+
+    // Si el usuario estaba dentro de una pestaña de reseñas cuando se ocultó, redirigir limpiamente
+    if (!activo) {
+        const activeView = document.querySelector('.view-content.active')?.id || document.body.getAttribute('data-active-tab');
+        if (activeView === 'admin-resenas') {
+            switchTab('pos');
+        } else if (activeView === 'cliente-resenas') {
+            switchTab('cliente-catalogo');
+        }
+    }
+}
+window.aplicarVisibilidadModuloResenas = aplicarVisibilidadModuloResenas;
+if (window.InventoryApp) window.InventoryApp.aplicarVisibilidadModuloResenas = aplicarVisibilidadModuloResenas;
+
 function switchTab(tabId) {
     if (!tabId) return;
 
     if (tabId === 'caja-turnos' && !window.AppState?.moduloCajaActivo) {
         tabId = 'pos';
+    }
+    if (tabId === 'admin-resenas' && !window.AppState?.moduloResenasActivo) {
+        tabId = 'pos';
+    }
+    if (tabId === 'cliente-resenas' && !window.AppState?.moduloResenasActivo) {
+        tabId = 'cliente-catalogo';
     }
 
     // Control de Acceso por Rol Estricto (RBAC) en Navegación

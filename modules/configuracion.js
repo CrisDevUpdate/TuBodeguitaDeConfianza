@@ -23,6 +23,7 @@ function renderizarConfiguracionAdmin() {
     const inviernoActivo = !!AppState.temporadaInviernoActiva;
     const exigirTurnoVendedorActivo = !!AppState.exigirTurnoVendedor;
     const moduloCajaActivo = !!AppState.moduloCajaActivo;
+    const moduloResenasActivo = !!AppState.moduloResenasActivo;
     const telActualConfig = AppState.telefonoWhatsApp || '0412-5363849';
 
     container.innerHTML = `
@@ -77,8 +78,49 @@ function renderizarConfiguracionAdmin() {
             </div>
         </div>
 
-        <!-- MÓDULO: Buzón de Reseñas y Sugerencias de Clientes -->
-        <div id="config-resenas-sugerencias-box"></div>
+        <!-- MÓDULO: Reseñas y Sugerencias de Clientes (Oculto por defecto hasta que el Admin lo active) -->
+        <div class="card" style="margin-bottom:20px; border-left: 4px solid ${moduloResenasActivo ? '#f59e0b' : '#64748b'};">
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:14px; border-bottom:1px solid var(--border-light); padding-bottom:10px; flex-wrap:wrap; gap:10px;">
+                <div>
+                    <h3 style="margin:0; font-size:1.15rem; color:var(--text-main); display:flex; align-items:center; gap:8px;">
+                        <i class="fas fa-star" style="color:${moduloResenasActivo ? '#f59e0b' : '#64748b'};"></i> Módulo de Reseñas & Sugerencias
+                    </h3>
+                    <p style="margin:2px 0 0 0; font-size:0.84rem; color:var(--text-muted);">
+                        Controla si la sección de reseñas y sugerencias está visible tanto para el Administrador como para los Clientes.
+                    </p>
+                </div>
+                <div>
+                    <span class="badge" style="font-size:0.82rem; padding:5px 12px; background:${moduloResenasActivo ? '#fef3c7' : '#f1f5f9'}; color:${moduloResenasActivo ? '#b45309' : '#475569'}; font-weight:700;">
+                        <i class="fas ${moduloResenasActivo ? 'fa-toggle-on' : 'fa-eye-slash'}"></i> ${moduloResenasActivo ? 'ACTIVO (Visible para Admin y Clientes)' : 'OCULTO (Desactivado)'}
+                    </span>
+                </div>
+            </div>
+
+            <div style="background:${moduloResenasActivo ? 'rgba(245,158,11,0.06)' : 'var(--bg-color, #f8fafc)'}; border:1px solid ${moduloResenasActivo ? '#fde68a' : 'var(--border-light)'}; border-radius:10px; padding:16px;">
+                <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px;">
+                    <div style="flex:1; min-width:260px;">
+                        <strong style="color:var(--text-main); font-size:0.95rem; display:flex; align-items:center; gap:6px;">
+                            <i class="fas ${moduloResenasActivo ? 'fa-comments' : 'fa-eye-slash'}" style="color:${moduloResenasActivo ? '#d97706' : '#64748b'};"></i>
+                            ${moduloResenasActivo ? 'Sección de Reseñas visible en la app' : 'Sección de Reseñas oculta para todos'}
+                        </strong>
+                        <p style="margin:4px 0 0 0; font-size:0.83rem; color:var(--text-muted); line-height:1.45;">
+                            ${moduloResenasActivo
+                                ? 'Las pestañas y accesos de <strong>Reseñas</strong> están visibles para el Administrador y los Clientes en tiempo real.'
+                                : 'Las pestañas, botones y buzón de <strong>Reseñas</strong> están ocultos para el Administrador y para los Clientes. Actívalo aquí cuando quieras recibir opiniones.'}
+                        </p>
+                    </div>
+                    <div>
+                        <button type="button" class="btn ${moduloResenasActivo ? 'btn-outline' : 'btn-primary'}" onclick="alternarModuloResenasAdmin()" style="font-weight:700; display:flex; align-items:center; gap:8px;">
+                            <i class="fas ${moduloResenasActivo ? 'fa-eye-slash' : 'fa-star'}"></i>
+                            ${moduloResenasActivo ? 'Ocultar Reseñas' : 'Activar Reseñas'}
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- MÓDULO: Buzón de Reseñas y Sugerencias de Clientes (solo visible si el módulo está activo) -->
+        <div id="config-resenas-sugerencias-box" style="${moduloResenasActivo ? '' : 'display:none;'}"></div>
 
         <!-- MÓDULO: Número de WhatsApp Oficial para Clientes & Pedidos -->
         <div id="config-whatsapp-box"></div>
@@ -463,9 +505,15 @@ Tu canje del Premio del Mes ha sido confirmado con éxito. Puedes retirarlo en n
         window.InventoryApp.Theme.renderizarGestorAdmin('config-theme-manager-box');
     }
 
-    // Renderizar Buzón de Reseñas y Sugerencias de Clientes
-    if (typeof renderizarBuzonResenasAdmin === 'function') {
+    // Renderizar Buzón de Reseñas y Sugerencias solo si el módulo de Reseñas está activo
+    if (moduloResenasActivo && typeof renderizarBuzonResenasAdmin === 'function') {
         renderizarBuzonResenasAdmin();
+    } else {
+        const resBox = document.getElementById('config-resenas-sugerencias-box');
+        if (resBox) {
+            resBox.style.display = 'none';
+            resBox.innerHTML = '';
+        }
     }
 
     // Inicializar frase de sabiduría en tarjeta de administración
@@ -1866,4 +1914,63 @@ async function alternarModuloCajaAdmin() {
     }
 }
 window.alternarModuloCajaAdmin = alternarModuloCajaAdmin;
+
+/**
+ * Activa u oculta por completo el Módulo de Reseñas y Sugerencias (tanto para Admin como para Clientes)
+ */
+async function alternarModuloResenasAdmin() {
+    const nuevoEstado = !AppState.moduloResenasActivo;
+    AppState.moduloResenasActivo = nuevoEstado;
+
+    try {
+        localStorage.setItem('bodeguita_modulo_resenas_activo', String(nuevoEstado));
+    } catch (e) {}
+
+    // Sincronizar con Firestore (config/global) para que todos los clientes y admins reflejen el cambio en tiempo real
+    try {
+        if (typeof firebase !== 'undefined' && firebase.firestore) {
+            const db = firebase.firestore();
+            await db.collection('config').doc('global').set({
+                moduloResenasActivo: nuevoEstado,
+                updatedAt: firebase.firestore.FieldValue.serverTimestamp()
+            }, { merge: true });
+        }
+    } catch (e) {
+        console.warn('[configuracion] Error guardando moduloResenasActivo en Firestore:', e);
+    }
+
+    if (window.InventoryApp?.Firebase?.guardarConfiguracionGlobal) {
+        window.InventoryApp.Firebase.guardarConfiguracionGlobal({
+            moduloResenasActivo: nuevoEstado
+        }).catch(() => {});
+    }
+
+    if (window.InventoryApp?.Persistence?.guardar) {
+        window.InventoryApp.Persistence.guardar(true);
+    }
+
+    if (nuevoEstado && typeof renderizarBuzonResenasAdmin !== 'function' && window.InventoryApp?.ModuleLoader?.cargarBundle) {
+        try {
+            await window.InventoryApp.ModuleLoader.cargarBundle('resenas');
+        } catch (err) {
+            console.warn('[configuracion] No se pudo cargar el módulo de Reseñas bajo demanda:', err);
+        }
+    }
+
+    if (typeof window.aplicarVisibilidadModuloResenas === 'function') {
+        window.aplicarVisibilidadModuloResenas();
+    }
+
+    renderizarConfiguracionAdmin();
+
+    if (typeof showCustomToast === 'function') {
+        showCustomToast(
+            nuevoEstado
+                ? 'Módulo de Reseñas activado. Ya es visible para el Administrador y los Clientes.'
+                : 'Módulo de Reseñas ocultado para el Administrador y los Clientes.',
+            nuevoEstado ? 'success' : 'info'
+        );
+    }
+}
+window.alternarModuloResenasAdmin = alternarModuloResenasAdmin;
 

@@ -3067,7 +3067,7 @@
         <button type="button" class="nav-btn nav-admin-only" data-tab="premio-mes-admin" onclick="switchTab('premio-mes-admin')">
             <i class="fas fa-gift" style="color:#f59e0b;"></i> Premio del Mes (Config)
         </button>
-        <button type="button" class="nav-btn nav-admin-only" data-tab="admin-resenas" onclick="switchTab('admin-resenas')">
+        <button type="button" class="nav-btn nav-admin-only" data-tab="admin-resenas" onclick="switchTab('admin-resenas')" style="display:none;">
             <i class="fas fa-star" style="color:#f59e0b;"></i> Reseñas
             <span id="badge-resenas-admin-desktop" class="badge-pill-counter" style="background:#f59e0b; color:#0f172a; display:none;">0</span>
         </button>
@@ -3088,7 +3088,7 @@
         <button type="button" class="nav-btn nav-cliente-only" data-tab="cliente-premio" onclick="switchTab('cliente-premio')">
             <i class="fas fa-trophy" style="color:#f59e0b;"></i> Mis Puntos & Premios
         </button>
-        <button type="button" class="nav-btn nav-cliente-only" data-tab="cliente-resenas" onclick="switchTab('cliente-resenas')">
+        <button type="button" class="nav-btn nav-cliente-only" data-tab="cliente-resenas" onclick="switchTab('cliente-resenas')" style="display:none;">
             <i class="fas fa-star" style="color:#f59e0b;"></i> Reseñas & Sugerencias
         </button>
         <button type="button" class="nav-btn nav-cliente-only" data-tab="cliente-perfil" onclick="switchTab('cliente-perfil')">
@@ -6547,7 +6547,7 @@
                         <i class="fas fa-box-open"></i> Encargos
                         <span id="cliente-encargos-badge" style="display:none; align-items:center; justify-content:center; min-width:19px; height:19px; padding:0 5px; border-radius:999px; background:#f59e0b; color:#ffffff; font-size:0.72rem; font-weight:800;">0</span>
                     </button>
-                    <button type="button" class="btn" onclick="switchTab('cliente-resenas')" title="Deja tu reseña o sugerencia para el programa" style="background:rgba(253,224,71,0.16); border:1px solid rgba(253,224,71,0.45); color:#fde047; font-weight:700; padding:8px 14px; font-size:0.85rem;">
+                    <button type="button" id="btn-cliente-resenas-banner" class="btn" onclick="switchTab('cliente-resenas')" title="Deja tu reseña o sugerencia para el programa" style="display:none; background:rgba(253,224,71,0.16); border:1px solid rgba(253,224,71,0.45); color:#fde047; font-weight:700; padding:8px 14px; font-size:0.85rem; align-items:center; gap:6px;">
                         <i class="fas fa-star"></i> Reseñas
                     </button>
                 </div>
@@ -8306,7 +8306,7 @@
         <i class="fas fa-trophy"></i>
         <span>Premios</span>
     </button>
-    <button type="button" class="bottom-nav-item nav-cliente-only" data-tab="cliente-resenas" onclick="switchTab('cliente-resenas')" aria-label="Reseñas y Sugerencias">
+    <button type="button" class="bottom-nav-item nav-cliente-only" data-tab="cliente-resenas" onclick="switchTab('cliente-resenas')" aria-label="Reseñas y Sugerencias" style="display:none;">
         <i class="fas fa-comment-dots"></i>
         <span>Opinión</span>
     </button>
@@ -8694,16 +8694,16 @@
 <script src="https://www.gstatic.com/firebasejs/10.13.1/firebase-firestore-compat.js"></script>
 
 <!-- Scripts de Arquitectura Núcleo (Carga Inicial Ligera; Módulos Secundarios cargan bajo demanda vía core/module-loader.js) -->
-<script src="core/helpers.js?v=20261130_ofertas_descuentos"></script>
-<script src="core/module-loader.js?v=20261203_fix_stock_deuda_v1"></script>
+<script src="core/helpers.js?v=20261205_resenas_toggle_v1"></script>
+<script src="core/module-loader.js?v=20261205_resenas_toggle_v1"></script>
 <script src="core/image-cache-service.js?v=4.5.0_anti_dup"></script>
 <script src="data/inventario-oficial.js?v=20260923_v1"></script>
 <script src="data/clientes-oficiales.js?v=20260923_v1"></script>
 <script type="module" src="lib/comboFinancialMath.js?v=4.5.0_anti_dup"></script>
-<script src="core/app-state.js?v=20261124_pedidos_v1"></script>
+<script src="core/app-state.js?v=20261205_resenas_toggle_v1"></script>
 <script src="core/modal.js?v=4.5.0_anti_dup"></script>
-<script src="core/firebase-service.js?v=20261203_fix_stock_deuda_v1"></script>
-<script src="core/persistence.js?v=20261203_fix_stock_deuda_v1"></script>
+<script src="core/firebase-service.js?v=20261205_resenas_toggle_v1"></script>
+<script src="core/persistence.js?v=20261205_resenas_toggle_v1"></script>
 <script src="core/bcv.js?v=4.5.0_anti_dup"></script>
 <script src="components/ThemeSelector.js?v=4.5.0_anti_dup"></script>
 <script src="components/Checkout.js?v=20261126_pedidos_fix"></script>
@@ -8712,7 +8712,7 @@
 <script src="modules/premio-mes.js?v=20261126_clean_copy"></script>
 <script src="modules/cliente-view.js?v=20261203_fix_stock_deuda_v1"></script>
 <script src="modules/pedidos-adelantados.js?v=20261130_encargos_custom"></script>
-<script src="modules/usuarios.js?v=20261130_perf_v4"></script>
+<script src="modules/usuarios.js?v=20261205_resenas_toggle_v1"></script>
 <script src="app.js?v=20261130_perf_v2"></script>
 </body>
 </html>

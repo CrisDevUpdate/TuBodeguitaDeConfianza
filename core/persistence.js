@@ -59,6 +59,7 @@ window.InventoryApp = window.InventoryApp || {};
         'telefonoWhatsApp',
         'exigirTurnoVendedor',
         'moduloCajaActivo',
+        'moduloResenasActivo',
         'resenasSugerencias',
         'tasaUSD_BCV',
         'tasaEUR_BCV',

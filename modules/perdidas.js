@@ -66,14 +66,10 @@ function obtenerCostoHistoricoProducto(productoId, item = null) {
 
 // Determina si una venta o transacción se encuentra debidamente confirmada.
 // Delega a la función canónica de core/helpers.js (que reconoce ventas a crédito otorgadas como confirmadas)
-// sin sobreescribirla al cargar el módulo de auditoría.
-const _esVentaOTransaccionConfirmadaBase = (typeof window !== 'undefined' && typeof window.esVentaOTransaccionConfirmada === 'function')
-    ? window.esVentaOTransaccionConfirmada
-    : null;
-
+// sin sobreescribirla ni redeclararla al cargar el módulo de auditoría.
 function esVentaOTransaccionConfirmadaAuditoria(venta) {
-    if (_esVentaOTransaccionConfirmadaBase) {
-        return _esVentaOTransaccionConfirmadaBase(venta);
+    if (typeof window !== 'undefined' && typeof window.esVentaOTransaccionConfirmada === 'function' && window.esVentaOTransaccionConfirmada !== esVentaOTransaccionConfirmadaAuditoria) {
+        return window.esVentaOTransaccionConfirmada(venta);
     }
     if (!venta) return false;
     const estado = String(venta.estado || '').trim().toUpperCase();
@@ -103,11 +99,6 @@ function esVentaOTransaccionConfirmadaAuditoria(venta) {
 if (typeof window !== 'undefined' && typeof window.esVentaOTransaccionConfirmada !== 'function') {
     window.esVentaOTransaccionConfirmada = esVentaOTransaccionConfirmadaAuditoria;
 }
-const esVentaOTransaccionConfirmada = (venta) => (
-    typeof window !== 'undefined' && typeof window.esVentaOTransaccionConfirmada === 'function'
-        ? window.esVentaOTransaccionConfirmada(venta)
-        : esVentaOTransaccionConfirmadaAuditoria(venta)
-);
 
 // --- PERSISTENCIA Y MANEJO DE CICLOS DE RECUPERACIÓN CONTABLE ---
 function guardarCiclosRecuperacion() {

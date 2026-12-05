@@ -888,6 +888,15 @@
     }
 
     function renderizarBuzonResenasAdmin(omitirSync = false) {
+        if (!window.AppState?.moduloResenasActivo) {
+            const configBoxOculto = document.getElementById('config-resenas-sugerencias-box');
+            if (configBoxOculto) {
+                configBoxOculto.style.display = 'none';
+                configBoxOculto.innerHTML = '';
+            }
+            return;
+        }
+
         if (!omitirSync) {
             sincronizarResenasDesdeFirebase(false);
         }
@@ -902,6 +911,7 @@
 
         const configBox = document.getElementById('config-resenas-sugerencias-box');
         if (configBox) {
+            configBox.style.display = '';
             configBox.innerHTML = html;
         }
     }

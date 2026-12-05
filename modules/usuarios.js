@@ -208,6 +208,7 @@ function configurarVistasPorRol(usuario) {
     // Tabs exclusivos de administración total (Inventario, Usuarios, Transacciones, Auditoría, Config Premio, Configuración)
     const adminStrictTabs = ['inventario', 'usuarios', 'transacciones', 'auditoria', 'premio-mes-admin', 'configuracion'];
     const moduloCajaActivo = Boolean(window.AppState?.moduloCajaActivo);
+    const moduloResenasActivo = Boolean(window.AppState?.moduloResenasActivo);
     // Tabs compartidos permitidos para Vendedor (POS, Clientes, Historial Ventas, y Caja solo si está activa)
     const vendedorAllowedTabs = ['pos', 'clientes', 'historial-ventas'];
     if (moduloCajaActivo) vendedorAllowedTabs.push('caja-turnos');
@@ -246,6 +247,10 @@ function configurarVistasPorRol(usuario) {
             btn.style.display = 'none';
             return;
         }
+        if ((tab === 'admin-resenas' || tab === 'cliente-resenas') && !moduloResenasActivo) {
+            btn.style.display = 'none';
+            return;
+        }
 
         if (esKiosco) {
             btn.style.display = 'none';
@@ -268,6 +273,10 @@ function configurarVistasPorRol(usuario) {
             btn.style.display = 'none';
             return;
         }
+        if ((tab === 'admin-resenas' || tab === 'cliente-resenas') && !moduloResenasActivo) {
+            btn.style.display = 'none';
+            return;
+        }
 
         if (esKiosco) {
             btn.style.display = 'none';
@@ -283,6 +292,9 @@ function configurarVistasPorRol(usuario) {
 
     // Encabezado y badges
     actualizarUIUsuarioActual();
+    if (typeof window.aplicarVisibilidadModuloResenas === 'function') {
+        window.aplicarVisibilidadModuloResenas();
+    }
     if (window.InventoryApp?.CajaTurnos?.actualizarBadgesTurno) {
         window.InventoryApp.CajaTurnos.actualizarBadgesTurno();
     }
@@ -297,7 +309,7 @@ function configurarVistasPorRol(usuario) {
         if (window.InventoryApp?.Firebase?.iniciarListeners) {
             window.InventoryApp.Firebase.iniciarListeners();
         }
-        const destinoAdmin = (!activeView || activeView.startsWith('cliente-')) ? 'pos' : activeView;
+        const destinoAdmin = (!activeView || activeView.startsWith('cliente-') || (activeView === 'admin-resenas' && !moduloResenasActivo)) ? 'pos' : activeView;
         switchTab(destinoAdmin);
 
         const completarInicializacionAdmin = () => {
@@ -391,7 +403,7 @@ function configurarVistasPorRol(usuario) {
         if (window.InventoryApp?.Firebase?.iniciarListeners) {
             window.InventoryApp.Firebase.iniciarListeners();
         }
-        const destinoCliente = (!activeView || !activeView.startsWith('cliente-')) ? 'cliente-catalogo' : activeView;
+        const destinoCliente = (!activeView || !activeView.startsWith('cliente-') || (activeView === 'cliente-resenas' && !moduloResenasActivo)) ? 'cliente-catalogo' : activeView;
         switchTab(destinoCliente);
 
         // Diferir el refresco secundario de badges/vistas ocultas del cliente tras el primer pintado

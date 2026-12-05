@@ -848,9 +848,16 @@ window.InventoryApp = window.InventoryApp || {};
                         if (parsedC && typeof parsedC === 'object') {
                             if (parsedC.premioMes) AppState.premioMes = parsedC.premioMes;
                             if (typeof parsedC.temporadaInviernoActiva === 'boolean') AppState.temporadaInviernoActiva = parsedC.temporadaInviernoActiva;
+                            if (typeof parsedC.moduloResenasActivo === 'boolean') {
+                                AppState.moduloResenasActivo = parsedC.moduloResenasActivo;
+                                try { localStorage.setItem('bodeguita_modulo_resenas_activo', String(parsedC.moduloResenasActivo)); } catch (_) {}
+                            }
                             if (Array.isArray(parsedC.cuentasBancarias)) AppState.cuentasBancarias = parsedC.cuentasBancarias;
                             if (parsedC.telefonoWhatsApp) AppState.telefonoWhatsApp = parsedC.telefonoWhatsApp;
                         }
+                    }
+                    if (typeof window.aplicarVisibilidadModuloResenas === 'function') {
+                        window.aplicarVisibilidadModuloResenas();
                     }
                 } catch (e) {}
             }
@@ -896,6 +903,16 @@ window.InventoryApp = window.InventoryApp || {};
                     if (typeof cfg.moduloCajaActivo === 'boolean') {
                         AppState.moduloCajaActivo = cfg.moduloCajaActivo;
                         try { localStorage.setItem('bodeguita_modulo_caja_activo', String(cfg.moduloCajaActivo)); } catch (_) {}
+                    }
+                    if (typeof cfg.moduloResenasActivo === 'boolean') {
+                        AppState.moduloResenasActivo = cfg.moduloResenasActivo;
+                        try { localStorage.setItem('bodeguita_modulo_resenas_activo', String(cfg.moduloResenasActivo)); } catch (_) {}
+                    } else {
+                        AppState.moduloResenasActivo = false;
+                        try { localStorage.setItem('bodeguita_modulo_resenas_activo', 'false'); } catch (_) {}
+                    }
+                    if (typeof window.aplicarVisibilidadModuloResenas === 'function') {
+                        window.aplicarVisibilidadModuloResenas();
                     }
                     if (window.InventoryApp?.CajaTurnos?.actualizarBadgesTurno) {
                         window.InventoryApp.CajaTurnos.actualizarBadgesTurno();
@@ -1207,6 +1224,16 @@ window.InventoryApp = window.InventoryApp || {};
                 if (typeof cfg.moduloCajaActivo === 'boolean') {
                     AppState.moduloCajaActivo = cfg.moduloCajaActivo;
                     try { localStorage.setItem('bodeguita_modulo_caja_activo', String(cfg.moduloCajaActivo)); } catch (_) {}
+                }
+                if (typeof cfg.moduloResenasActivo === 'boolean') {
+                    AppState.moduloResenasActivo = cfg.moduloResenasActivo;
+                    try { localStorage.setItem('bodeguita_modulo_resenas_activo', String(cfg.moduloResenasActivo)); } catch (_) {}
+                } else {
+                    AppState.moduloResenasActivo = false;
+                    try { localStorage.setItem('bodeguita_modulo_resenas_activo', 'false'); } catch (_) {}
+                }
+                if (typeof window.aplicarVisibilidadModuloResenas === 'function') {
+                    window.aplicarVisibilidadModuloResenas();
                 }
                 if (window.InventoryApp?.CajaTurnos?.actualizarBadgesTurno) {
                     window.InventoryApp.CajaTurnos.actualizarBadgesTurno();
@@ -2372,6 +2399,16 @@ window.InventoryApp = window.InventoryApp || {};
                             if (window.InventoryApp?.CajaTurnos?.actualizarBadgesTurno) {
                                 window.InventoryApp.CajaTurnos.actualizarBadgesTurno();
                             }
+                        }
+                        if (typeof cfg.moduloResenasActivo === 'boolean') {
+                            AppState.moduloResenasActivo = cfg.moduloResenasActivo;
+                            try { localStorage.setItem('bodeguita_modulo_resenas_activo', String(cfg.moduloResenasActivo)); } catch (_) {}
+                        } else {
+                            AppState.moduloResenasActivo = false;
+                            try { localStorage.setItem('bodeguita_modulo_resenas_activo', 'false'); } catch (_) {}
+                        }
+                        if (typeof window.aplicarVisibilidadModuloResenas === 'function') {
+                            window.aplicarVisibilidadModuloResenas();
                         }
                         if (cfg.treeProgress) AppState.treeProgress = cfg.treeProgress;
                         if (Array.isArray(cfg.cuentasBancarias)) AppState.cuentasBancarias = cfg.cuentasBancarias;

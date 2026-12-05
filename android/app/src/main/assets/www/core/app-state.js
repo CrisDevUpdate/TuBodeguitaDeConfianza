@@ -104,6 +104,9 @@ const AppState = window.AppState = window.InventoryApp.state = {
     egresosCaja: [],
     exigirTurnoVendedor: false,
     moduloCajaActivo: false,
+    moduloResenasActivo: (() => {
+        try { return localStorage.getItem('bodeguita_modulo_resenas_activo') === 'true'; } catch (_) { return false; }
+    })(),
     resenasSugerencias: [],
     pedidosAdelantados: [],
     pedidoPOSActivoId: null
@@ -116,7 +119,7 @@ const legacyGlobals = [
     'eliminaciones','clientesEliminados','clientesFusionados','usuarios','usuarioActual','premioMes','canjesPremios','notificaciones',
     'ciclosRecuperacion','cicloRecuperacionActual','filtroFechaRecuperacion','cicloSeleccionadoRecuperacion','cuentasBancarias',
     'telefonoWhatsApp','categoriasPersonalizadas','facturasCompras','kardex','proveedores','proveedoresFrecuentes',
-    'turnosCaja','turnoActivo','egresosCaja','exigirTurnoVendedor','moduloCajaActivo','resenasSugerencias','pedidosAdelantados','pedidoPOSActivoId'
+    'turnosCaja','turnoActivo','egresosCaja','exigirTurnoVendedor','moduloCajaActivo','moduloResenasActivo','resenasSugerencias','pedidosAdelantados','pedidoPOSActivoId'
 ];
 legacyGlobals.forEach((key) => {
     Object.defineProperty(window, key, {

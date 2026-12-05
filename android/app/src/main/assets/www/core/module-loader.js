@@ -51,11 +51,11 @@
         ],
         auditoria: [
             'modules/auditoria.js?v=20261130_ciclo_auto',
-            'modules/perdidas.js?v=20261203_fix_stock_deuda_v1'
+            'modules/perdidas.js?v=20261203_fix_stock_deuda_v2'
         ],
         configuracion: [
             'core/google-drive-service.js?v=4.5.0_anti_dup',
-            `modules/configuracion.js?v=${VERSION_LAZY}`
+            'modules/configuracion.js?v=20261205_resenas_toggle_v1'
         ],
         cierreDiario: [
             'modules/cierre-diario.js?v=20261126_cierre_v1'
@@ -67,7 +67,7 @@
             'modules/notificaciones.js?v=20261203_fix_stock_deuda_v1'
         ],
         resenas: [
-            'modules/resenas-sugerencias.js?v=20261126_clean_copy'
+            'modules/resenas-sugerencias.js?v=20261205_resenas_toggle_v1'
         ],
         gamificacion: [
             'components/TreeGamification.js?v=4.5.0_anti_dup'
@@ -250,7 +250,8 @@
         if (adminPrefetchProgramado) return;
         adminPrefetchProgramado = true;
 
-        const cola = ['notificaciones', 'resenas', 'inventario', 'auditoria', 'facturas', 'configuracion', 'pwaPush', 'frases'];
+        const cola = ['notificaciones', 'inventario', 'auditoria', 'facturas', 'configuracion', 'pwaPush', 'frases'];
+        if (window.AppState?.moduloResenasActivo) cola.splice(1, 0, 'resenas');
         const ejecutarSiguiente = () => {
             if (!cola.length) {
                 if (window.InventoryApp?.GoogleDrive?.init) {
