@@ -64,7 +64,7 @@
             'modules/recibo-digital.js?v=20261130_ofertas_descuentos'
         ],
         notificaciones: [
-            'modules/notificaciones.js?v=20261203_fix_stock_deuda_v1'
+            'modules/notificaciones.js?v=20261205_notif_queue_v1'
         ],
         resenas: [
             'modules/resenas-sugerencias.js?v=20261205_resenas_toggle_v1'

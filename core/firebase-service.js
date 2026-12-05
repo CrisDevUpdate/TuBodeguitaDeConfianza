@@ -176,9 +176,9 @@ window.InventoryApp = window.InventoryApp || {};
             return;
         }
 
-        // 2. Anti-rebote / throttling (evita ráfagas o dobles campanas simultáneas si coinciden listeners)
+        // 2. Anti-rebote / throttling (evita ráfagas o campanas simultáneas al abrir la app)
         const ahora = Date.now();
-        if (ahora - ultimoSonidoTimestamp < 400) {
+        if (ahora - ultimoSonidoTimestamp < 2500) {
             return;
         }
         ultimoSonidoTimestamp = ahora;
@@ -1671,6 +1671,13 @@ window.InventoryApp = window.InventoryApp || {};
                 }
             };
 
+            // Ventana de arranque tranquilo (5s): evita ráfagas de toasts individuales cuando Firestore
+            // sincroniza la diferencia entre caché offline y servidor recién abierta la app.
+            const listenersIniciadosAt = Date.now();
+            const STARTUP_GRACE_MS = 5000;
+            const enVentanaArranque = () => (Date.now() - listenersIniciadosAt) < STARTUP_GRACE_MS;
+            let timerCheckNotifCliente = null;
+
             // Listener de productos
             const unsubProds = db.collection(COLLECTIONS.PRODUCTOS).onSnapshot(snapshot => {
                 if (!snapshot.metadata.hasPendingWrites) {
@@ -1770,7 +1777,7 @@ window.InventoryApp = window.InventoryApp || {};
                         if (change.type === 'added') {
                             // Detectar nueva solicitud
                             const existiaAntes = (AppState.usuarios || []).some(prev => (prev.cedula || prev.id) === idDoc);
-                            if (!primerCargaUsuarios && (!existiaAntes || u.estado === 'PENDIENTE_APROBACION')) {
+                            if (!primerCargaUsuarios && !enVentanaArranque() && (!existiaAntes || u.estado === 'PENDIENTE_APROBACION')) {
                                 if (u.estado === 'PENDIENTE_APROBACION') {
                                     const usuarioSesion = window.AppState?.usuarioActual;
                                     const esAdminSesion = esUsuarioAdminActivo(usuarioSesion);
@@ -1781,7 +1788,7 @@ window.InventoryApp = window.InventoryApp || {};
                                         const nombreUsu = u.nombre || u.cedula || 'Nuevo Usuario';
                                         const notifFn = window.showToast || window.showCustomToast || (window.InventoryApp && window.InventoryApp.Modal && window.InventoryApp.Modal.toast);
                                         if (typeof notifFn === 'function') {
-                                            notifFn(`🔔 ¡Nueva solicitud de registro! <strong>${nombreUsu}</strong> (${idDoc}) espera aprobación.`, 'warning', 10000);
+                                            notifFn(`🔔 ¡Nueva solicitud de registro! <strong>${nombreUsu}</strong> (${idDoc}) espera aprobación.`, 'warning', 7000);
                                         }
                                     }
                                 }
@@ -1792,14 +1799,14 @@ window.InventoryApp = window.InventoryApp || {};
                             const prevSolTs = prevUser?.solicitudCambioPassword?.estado === 'PENDIENTE' ? (prevUser.solicitudCambioPassword.fechaTs || prevUser.solicitudCambioPassword.fechaSolicitud || '') : '';
                             const currSol = u.solicitudCambioPassword;
                             const currSolTs = currSol && currSol.estado === 'PENDIENTE' ? (currSol.fechaTs || currSol.fechaSolicitud || 'pending') : '';
-                            if (!primerCargaUsuarios && currSolTs && currSolTs !== prevSolTs) {
+                            if (!primerCargaUsuarios && !enVentanaArranque() && currSolTs && currSolTs !== prevSolTs) {
                                 const usuarioSesion = window.AppState?.usuarioActual;
                                 if (esUsuarioAdminActivo(usuarioSesion)) {
                                     reproducirSonidoNotificacion();
                                     const nombreUsu = u.nombre || u.cedula || 'Cliente';
                                     const notifFn = window.showToast || window.showCustomToast || (window.InventoryApp && window.InventoryApp.Modal && window.InventoryApp.Modal.toast);
                                     if (typeof notifFn === 'function') {
-                                        notifFn(`🔐 ¡Solicitud de cambio de contraseña! <strong>${nombreUsu}</strong> (${idDoc}) espera aprobación en Usuarios.`, 'warning', 10000);
+                                        notifFn(`🔐 ¡Solicitud de cambio de contraseña! <strong>${nombreUsu}</strong> (${idDoc}) espera aprobación en Usuarios.`, 'warning', 7000);
                                     }
                                 }
                             }
@@ -1977,7 +1984,7 @@ window.InventoryApp = window.InventoryApp || {};
                         const idDoc = change.doc.id;
 
                         if (change.type === 'added') {
-                            if (!primerCargaAbonos) {
+                            if (!primerCargaAbonos && !enVentanaArranque()) {
                                 const esPendiente = abn.estado === 'PENDIENTE_CONFIRMACION';
                                 const esAbonoAgregado = abn.estado === 'Pago agregado' || !abn.estado;
                                 
@@ -1995,9 +2002,9 @@ window.InventoryApp = window.InventoryApp || {};
                                         const notifFn = window.showToast || window.showCustomToast || (window.InventoryApp && window.InventoryApp.Modal && window.InventoryApp.Modal.toast);
                                         if (typeof notifFn === 'function') {
                                             if (esPendiente) {
-                                                notifFn(`💰 ¡Nuevo reporte de abono! <strong>${clienteNom}</strong> reportó $${montoFmt}${refFmt}. <button type="button" class="btn btn-sm btn-light" style="padding:2px 8px; margin-left:8px; font-weight:700; font-size:0.75rem; border:1px solid rgba(0,0,0,0.15);" onclick="if(typeof switchTab==='function')switchTab('transacciones')">Verificar</button>`, 'warning', 14000);
+                                                notifFn(`💰 ¡Nuevo reporte de abono! <strong>${clienteNom}</strong> reportó $${montoFmt}${refFmt}. <button type="button" class="btn btn-sm btn-light" style="padding:2px 8px; margin-left:8px; font-weight:700; font-size:0.75rem; border:1px solid rgba(0,0,0,0.15);" onclick="if(typeof switchTab==='function')switchTab('transacciones')">Verificar</button>`, 'warning', 6500);
                                             } else {
-                                                notifFn(`💰 ¡Abono agregado! <strong>${clienteNom}</strong> abonó $${montoFmt}${refFmt}.`, 'success', 8000);
+                                                notifFn(`💰 ¡Abono agregado! <strong>${clienteNom}</strong> abonó $${montoFmt}${refFmt}.`, 'success', 5500);
                                             }
                                         }
                                     }
@@ -2008,7 +2015,7 @@ window.InventoryApp = window.InventoryApp || {};
                                 }
                             }
                         } else if (change.type === 'modified') {
-                            if (abn.estado === 'PENDIENTE_CONFIRMACION' && !abonosNotificadosIds.has(idDoc)) {
+                            if (!enVentanaArranque() && abn.estado === 'PENDIENTE_CONFIRMACION' && !abonosNotificadosIds.has(idDoc)) {
                                 abonosNotificadosIds.add(idDoc);
 
                                 const usuarioSesion = window.AppState?.usuarioActual;
@@ -2021,7 +2028,7 @@ window.InventoryApp = window.InventoryApp || {};
                                     const refFmt = abn.referencia ? ` (Ref: ${abn.referencia})` : '';
                                     const notifFn = window.showToast || window.showCustomToast || (window.InventoryApp && window.InventoryApp.Modal && window.InventoryApp.Modal.toast);
                                     if (typeof notifFn === 'function') {
-                                        notifFn(`💰 ¡Nuevo reporte de abono! <strong>${clienteNom}</strong> reportó $${montoFmt}${refFmt}. <button type="button" class="btn btn-sm btn-light" style="padding:2px 8px; margin-left:8px; font-weight:700; font-size:0.75rem; border:1px solid rgba(0,0,0,0.15);" onclick="if(typeof switchTab==='function')switchTab('transacciones')">Verificar</button>`, 'warning', 14000);
+                                        notifFn(`💰 ¡Nuevo reporte de abono! <strong>${clienteNom}</strong> reportó $${montoFmt}${refFmt}. <button type="button" class="btn btn-sm btn-light" style="padding:2px 8px; margin-left:8px; font-weight:700; font-size:0.75rem; border:1px solid rgba(0,0,0,0.15);" onclick="if(typeof switchTab==='function')switchTab('transacciones')">Verificar</button>`, 'warning', 6500);
                                     }
                                 }
                             }
@@ -2149,7 +2156,9 @@ window.InventoryApp = window.InventoryApp || {};
 
                         if (change.type === 'added' || change.type === 'modified') {
                             const esPendiente = !pago.estado || pago.estado === 'PENDIENTE_VERIFICACION' || pago.estado === 'PENDIENTE_CONFIRMACION' || pago.estado === 'PENDIENTE' || pago.estado === 'POR_VERIFICAR';
-                            if (!primerCargaPagosPorVerificar && esPendiente && !pagosPorVerificarNotificadosIds.has(idDoc)) {
+                            if (primerCargaPagosPorVerificar || enVentanaArranque()) {
+                                if (esPendiente) pagosPorVerificarNotificadosIds.add(idDoc);
+                            } else if (esPendiente && !pagosPorVerificarNotificadosIds.has(idDoc)) {
                                 pagosPorVerificarNotificadosIds.add(idDoc);
 
                                 const usuarioSesion = window.AppState?.usuarioActual;
@@ -2166,7 +2175,7 @@ window.InventoryApp = window.InventoryApp || {};
                                     const refFmt = pago.referencia && pago.referencia !== 'N/A' ? ` (Ref: ${pago.referencia})` : '';
                                     const notifFn = window.showToast || window.showCustomToast || (window.InventoryApp && window.InventoryApp.Modal && window.InventoryApp.Modal.toast);
                                     if (typeof notifFn === 'function') {
-                                        notifFn(`🔔 <strong>¡Nuevo Pago por Verificar!</strong> ${clienteNom} registró pago de ${montoFmt} vía <strong>${metodoNom}</strong>${refFmt}. <button type="button" class="btn btn-sm btn-light" style="padding:2px 8px; margin-left:8px; font-weight:700; font-size:0.75rem; border:1px solid rgba(0,0,0,0.15);" onclick="if(typeof switchTab==='function')switchTab('transacciones')">Verificar</button>`, 'warning', 15000);
+                                        notifFn(`🔔 <strong>¡Nuevo Pago por Verificar!</strong> ${clienteNom} registró pago de ${montoFmt} vía <strong>${metodoNom}</strong>${refFmt}. <button type="button" class="btn btn-sm btn-light" style="padding:2px 8px; margin-left:8px; font-weight:700; font-size:0.75rem; border:1px solid rgba(0,0,0,0.15);" onclick="if(typeof switchTab==='function')switchTab('transacciones')">Verificar</button>`, 'warning', 6500);
                                     }
                                 }
                             }
@@ -2552,12 +2561,15 @@ window.InventoryApp = window.InventoryApp || {};
                         if (typeof actualizarBadgesNotificaciones === 'function') {
                             actualizarBadgesNotificaciones();
                         }
-                        // Si la sesión activa corresponde a un cliente, verificar notificaciones in-app
+                        // Si la sesión activa corresponde a un cliente, verificar notificaciones in-app con pausa suave
                         const usuAct = window.AppState?.usuarioActual;
                         if (usuAct && (usuAct.rol === 'cliente' || (!usuAct.rol && usuAct.cedula !== 'SuperAdmin'))) {
-                            if (typeof window.verificarYMostrarNotificacionesPendientesCliente === 'function') {
-                                window.verificarYMostrarNotificacionesPendientesCliente(usuAct);
-                            }
+                            if (timerCheckNotifCliente) clearTimeout(timerCheckNotifCliente);
+                            timerCheckNotifCliente = setTimeout(() => {
+                                if (typeof window.verificarYMostrarNotificacionesPendientesCliente === 'function') {
+                                    window.verificarYMostrarNotificacionesPendientesCliente(usuAct);
+                                }
+                            }, 900);
                         }
                     }
                 }, err => console.warn('[Firebase] Aviso en listener de notificaciones:', err?.message));
@@ -2608,7 +2620,7 @@ window.InventoryApp = window.InventoryApp || {};
                     if (esStaffPedidos) {
                         snapshot.docChanges().forEach(change => {
                             const ped = { id: change.doc.id, ...change.doc.data() };
-                            if (primerCargaPedidos) {
+                            if (primerCargaPedidos || enVentanaArranque()) {
                                 pedidosNotificadosIds.add(ped.id);
                             } else if (change.type === 'added' && String(ped.estado || '').toUpperCase() === 'PENDIENTE' && !pedidosNotificadosIds.has(ped.id)) {
                                 pedidosNotificadosIds.add(ped.id);
@@ -2622,11 +2634,11 @@ window.InventoryApp = window.InventoryApp || {};
                                     const detalleNotif = esPers
                                         ? `pidió <strong>${primerProd}</strong>${cuandoTxt ? ` · 📅 ${cuandoTxt}` : ''}`
                                         : `(${ped.codigoCorto || ped.id}) · ${modTxt} · $${Number(ped.totalUSD || 0).toFixed(2)}`;
-                                    notifFn(`🛍️ ¡Nuevo encargo! <strong>${ped.clienteNombre || 'Cliente'}</strong> ${detalleNotif}. <button type="button" class="btn btn-sm btn-light" style="padding:2px 8px; margin-left:8px; font-weight:700; font-size:0.75rem; border:1px solid rgba(0,0,0,0.15);" onclick="if(typeof abrirModalBandejaPedidosPOS==='function')abrirModalBandejaPedidosPOS()">Ver</button>`, 'warning', 14000);
+                                    notifFn(`🛍️ ¡Nuevo encargo! <strong>${ped.clienteNombre || 'Cliente'}</strong> ${detalleNotif}. <button type="button" class="btn btn-sm btn-light" style="padding:2px 8px; margin-left:8px; font-weight:700; font-size:0.75rem; border:1px solid rgba(0,0,0,0.15);" onclick="if(typeof abrirModalBandejaPedidosPOS==='function')abrirModalBandejaPedidosPOS()">Ver</button>`, 'warning', 6500);
                                 }
                             }
                         });
-                    } else if (!primerCargaPedidos) {
+                    } else if (!primerCargaPedidos && !enVentanaArranque()) {
                         snapshot.docChanges().forEach(change => {
                             if (change.type === 'modified') {
                                 const ped = { id: change.doc.id, ...change.doc.data() };
@@ -2637,7 +2649,7 @@ window.InventoryApp = window.InventoryApp || {};
                                         const txtListo = ped.modalidadEntrega === 'DELIVERY'
                                             ? `🛵 ¡Tu encargo ${ped.codigoCorto || ''} está listo para salir en delivery!`
                                             : `✅ ¡Tu encargo ${ped.codigoCorto || ''} ya está listo para retirar en tienda!`;
-                                        notifFn(txtListo, 'success', 12000);
+                                        notifFn(txtListo, 'success', 6500);
                                     }
                                 }
                             }

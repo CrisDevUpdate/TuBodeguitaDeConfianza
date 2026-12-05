@@ -1752,9 +1752,12 @@ ${notif.mensaje}
         const cId = usuarioSesion ? (usuarioSesion.cedula || usuarioSesion.id) : null;
         
         if (cId && indiceActual + 1 < total) {
+            cerrarModalNotificacionInAppCliente();
             const restantes = await consultarNotificacionesPendientesCliente(cId);
             if (restantes && restantes.length > 0) {
-                mostrarModalNotificacionInAppCliente(restantes, 0);
+                setTimeout(() => {
+                    mostrarModalNotificacionInAppCliente(restantes, 0);
+                }, 380);
                 return;
             }
         }

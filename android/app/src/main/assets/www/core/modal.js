@@ -44,41 +44,219 @@ window.InventoryApp = window.InventoryApp || {};
         inicializarDOMModales();
     }
 
-    /**
-     * Muestra un Toast no bloqueante
-     */
-    function showToast(mensaje, tipo = 'info', duracionMs = 3500) {
+    // =========================================================================
+    // COLA SECUENCIAL DE NOTIFICACIONES TOAST (1 a la vez, con pausa y límite)
+    // Evita avalanchas de avisos al abrir la app y protege el rendimiento móvil.
+    // =========================================================================
+    const TOAST_MAX_QUEUE = 8;
+    const TOAST_GAP_MS = 450;
+    const TOAST_DEDUP_WINDOW_MS = 3000;
+    const toastQueue = [];
+    const recentToastMap = new Map();
+    let toastActivoEl = null;
+    let toastActivoTimer = null;
+    let toastGapTimer = null;
+    let toastOverflowCount = 0;
+
+    function normalizarClaveToast(mensaje) {
+        return String(mensaje || '')
+            .replace(/<[^>]*>/g, ' ')
+            .replace(/\s+/g, ' ')
+            .trim()
+            .toLowerCase();
+    }
+
+    function descartarTodasLasNotificacionesCola() {
+        toastQueue.length = 0;
+        toastOverflowCount = 0;
+        if (toastGapTimer) {
+            clearTimeout(toastGapTimer);
+            toastGapTimer = null;
+        }
+        cerrarToastActual(false);
+    }
+
+    function cerrarToastActual(avanzarCola = true) {
+        if (toastActivoTimer) {
+            clearTimeout(toastActivoTimer);
+            toastActivoTimer = null;
+        }
+        const el = toastActivoEl;
+        toastActivoEl = null;
+
+        const programarSiguiente = () => {
+            if (!avanzarCola) return;
+            if (toastGapTimer) clearTimeout(toastGapTimer);
+            toastGapTimer = setTimeout(() => {
+                toastGapTimer = null;
+                procesarSiguienteToast();
+            }, TOAST_GAP_MS);
+        };
+
+        if (el && el.parentNode) {
+            el.classList.add('toast-fade-out');
+            setTimeout(() => {
+                if (el.parentNode) el.remove();
+                programarSiguiente();
+            }, 260);
+        } else {
+            programarSiguiente();
+        }
+    }
+
+    function actualizarBadgeColaEnToastActivo() {
+        if (!toastActivoEl) return;
+        const pendientes = toastQueue.length + toastOverflowCount;
+        let meta = toastActivoEl.querySelector('.toast-queue-meta');
+        if (pendientes <= 0) {
+            if (meta) meta.remove();
+            return;
+        }
+        if (!meta) {
+            meta = document.createElement('div');
+            meta.className = 'toast-queue-meta';
+            toastActivoEl.appendChild(meta);
+        }
+        meta.innerHTML = `
+            <span class="toast-queue-count">+${pendientes} aviso${pendientes === 1 ? '' : 's'} en espera</span>
+            <button type="button" class="toast-queue-skip">Omitir todo</button>
+        `;
+        const skipBtn = meta.querySelector('.toast-queue-skip');
+        if (skipBtn) {
+            skipBtn.onclick = (e) => {
+                e.stopPropagation();
+                descartarTodasLasNotificacionesCola();
+            };
+        }
+    }
+
+    function procesarSiguienteToast() {
+        if (toastActivoEl || toastGapTimer) return;
+
+        if (toastQueue.length === 0) {
+            if (toastOverflowCount > 0) {
+                const extra = toastOverflowCount;
+                toastOverflowCount = 0;
+                toastQueue.push({
+                    mensaje: `🔔 Tienes <strong>${extra}</strong> notificación${extra === 1 ? '' : 'es'} adicional${extra === 1 ? '' : 'es'} en tu bandeja.`,
+                    tipo: 'info',
+                    duracionMs: 4000
+                });
+            } else {
+                return;
+            }
+        }
+
         inicializarDOMModales();
         const container = document.getElementById('custom-toast-container');
-        if (!container) return;
+        if (!container) {
+            toastQueue.length = 0;
+            toastOverflowCount = 0;
+            return;
+        }
+
+        const item = toastQueue.shift();
+        const hayMasEnCola = (toastQueue.length + toastOverflowCount) > 0;
+
+        // Si hay más avisos esperando, dar un tiempo ágil y cómodo (3.2s - 4.5s) para que fluyan sin atascar
+        const rawMs = Number(item.duracionMs) || 3500;
+        const duracionEfectiva = hayMasEnCola
+            ? Math.min(Math.max(rawMs, 2600), 4500)
+            : Math.min(Math.max(rawMs, 2200), 7500);
 
         const toast = document.createElement('div');
-        toast.className = `custom-toast-item toast-${tipo}`;
-        
+        toast.className = `custom-toast-item toast-${item.tipo || 'info'}`;
+
         let iconHtml = '<i class="fas fa-info-circle"></i>';
-        if (tipo === 'success') iconHtml = '<i class="fas fa-check-circle"></i>';
-        if (tipo === 'warning') iconHtml = '<i class="fas fa-triangle-exclamation"></i>';
-        if (tipo === 'error' || tipo === 'danger') iconHtml = '<i class="fas fa-circle-xmark"></i>';
+        if (item.tipo === 'success') iconHtml = '<i class="fas fa-check-circle"></i>';
+        if (item.tipo === 'warning') iconHtml = '<i class="fas fa-triangle-exclamation"></i>';
+        if (item.tipo === 'error' || item.tipo === 'danger') iconHtml = '<i class="fas fa-circle-xmark"></i>';
 
         toast.innerHTML = `
-            <div class="toast-icon">${iconHtml}</div>
-            <div class="toast-text">${mensaje}</div>
-            <button type="button" class="toast-close" onclick="this.parentElement.remove()">&times;</button>
+            <div class="toast-main-row">
+                <div class="toast-icon">${iconHtml}</div>
+                <div class="toast-text">${item.mensaje}</div>
+                <button type="button" class="toast-close" aria-label="Cerrar">&times;</button>
+            </div>
+            <div class="toast-progress-track">
+                <div class="toast-progress-bar" style="animation-duration:${duracionEfectiva}ms;"></div>
+            </div>
         `;
 
-        container.appendChild(toast);
+        const closeBtn = toast.querySelector('.toast-close');
+        if (closeBtn) {
+            closeBtn.onclick = (e) => {
+                e.stopPropagation();
+                cerrarToastActual(true);
+            };
+        }
 
-        setTimeout(() => {
-            toast.classList.add('toast-fade-out');
-            setTimeout(() => toast.remove(), 300);
-        }, duracionMs);
+        // Si el usuario hace clic en un botón de acción dentro del toast (ej. "Verificar" / "Ver"), cerrarlo suavemente
+        toast.addEventListener('click', (e) => {
+            if (e.target && e.target.closest('button:not(.toast-close):not(.toast-queue-skip)')) {
+                setTimeout(() => cerrarToastActual(true), 120);
+            }
+        });
+
+        container.innerHTML = '';
+        container.appendChild(toast);
+        toastActivoEl = toast;
+        actualizarBadgeColaEnToastActivo();
+
+        toastActivoTimer = setTimeout(() => {
+            cerrarToastActual(true);
+        }, duracionEfectiva);
     }
+
+    /**
+     * Encola un Toast no bloqueante para mostrarse uno por uno con su propio tiempo
+     */
+    function showToast(mensaje, tipo = 'info', duracionMs = 3500) {
+        if (!mensaje) return;
+        const clave = normalizarClaveToast(mensaje);
+        const ahora = Date.now();
+
+        // Limpiar entradas vencidas del mapa de deduplicación
+        if (recentToastMap.size > 40) {
+            for (const [k, ts] of recentToastMap.entries()) {
+                if (ahora - ts > TOAST_DEDUP_WINDOW_MS) recentToastMap.delete(k);
+            }
+        }
+
+        // Deduplicar mensajes idénticos en ráfaga (misma notificación disparada 2 veces)
+        if (clave) {
+            const ultimoTs = recentToastMap.get(clave);
+            if (ultimoTs && (ahora - ultimoTs) < TOAST_DEDUP_WINDOW_MS) {
+                return;
+            }
+            const yaEnCola = toastQueue.some(q => q.clave === clave);
+            if (yaEnCola) return;
+            recentToastMap.set(clave, ahora);
+        }
+
+        if (toastQueue.length >= TOAST_MAX_QUEUE) {
+            toastOverflowCount++;
+            actualizarBadgeColaEnToastActivo();
+            return;
+        }
+
+        toastQueue.push({ mensaje, tipo, duracionMs, clave });
+
+        if (!toastActivoEl && !toastGapTimer) {
+            procesarSiguienteToast();
+        } else {
+            actualizarBadgeColaEnToastActivo();
+        }
+    }
+
+    // Cola secuencial para showAlert (evita que dos alertas modales se pisen entre sí)
+    let alertQueuePromise = Promise.resolve();
 
     /**
      * Muestra un Modal de Alerta personalizado (sustituto de window.alert)
      */
     function showAlert(titulo, mensaje, tipo = 'info') {
-        return new Promise((resolve) => {
+        const ejecutar = () => new Promise((resolve) => {
             inicializarDOMModales();
             const backdrop = document.getElementById('custom-modal-backdrop');
             const card = document.getElementById('custom-modal-card');
@@ -120,7 +298,7 @@ window.InventoryApp = window.InventoryApp || {};
                 backdrop.classList.remove('active');
                 card.classList.remove('active');
                 btnConfirm.removeEventListener('click', cerrar);
-                resolve();
+                setTimeout(resolve, 180);
             };
 
             btnConfirm.addEventListener('click', cerrar);
@@ -128,6 +306,9 @@ window.InventoryApp = window.InventoryApp || {};
             card.classList.add('active');
             btnConfirm.focus();
         });
+
+        alertQueuePromise = alertQueuePromise.then(ejecutar, ejecutar);
+        return alertQueuePromise;
     }
 
     /**
