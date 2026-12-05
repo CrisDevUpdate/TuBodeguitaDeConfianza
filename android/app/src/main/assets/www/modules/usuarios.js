@@ -3617,12 +3617,60 @@ async function procesarLoginUsuario(e) {
     return false;
 }
 
+function cambiarSubTabAuth(subtab) {
+    const modo = subtab === 'switch' ? 'switch' : 'login';
+    const tabLogin = document.getElementById('tab-auth-login');
+    const tabSwitch = document.getElementById('tab-auth-switch');
+    const subLogin = document.getElementById('auth-subview-login');
+    const subSwitch = document.getElementById('auth-subview-switch');
+    const subReset = document.getElementById('auth-subview-reset');
+
+    if (tabLogin) tabLogin.classList.toggle('active', modo === 'login');
+    if (tabSwitch) tabSwitch.classList.toggle('active', modo === 'switch');
+    if (subLogin) subLogin.style.display = modo === 'login' ? 'block' : 'none';
+    if (subSwitch) subSwitch.style.display = modo === 'switch' ? 'block' : 'none';
+    if (subReset) subReset.style.display = 'none';
+
+    if (modo === 'switch') {
+        const listEl = document.getElementById('auth-usuarios-list');
+        if (listEl) {
+            const esc = typeof window.escapeHTML === 'function'
+                ? window.escapeHTML
+                : (v) => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+            const activos = (AppState.usuarios || []).filter(u =>
+                u && String(u.estado || 'ACTIVO').toUpperCase() === 'ACTIVO' &&
+                ['admin', 'superadmin', 'vendedor', 'kiosco', 'autoservicio'].includes(String(u.rol || '').toLowerCase())
+            );
+            if (!activos.length) {
+                listEl.innerHTML = '<div style="text-align:center; padding:16px; color:var(--text-muted); font-size:0.85rem;">No hay operadores activos disponibles.</div>';
+            } else {
+                listEl.innerHTML = activos.map(u => {
+                    const idCed = esc(u.cedula || u.id || '');
+                    const nom = esc(u.nombre || u.id || 'Operador');
+                    const rol = esc(String(u.rol || 'vendedor').toUpperCase());
+                    return `
+                        <button type="button" class="btn btn-outline" onclick="cerrarModalAuth(); cambiarSesionUsuario('${idCed}');" style="width:100%; display:flex; align-items:center; justify-content:space-between; padding:10px 12px; text-align:left;">
+                            <span style="display:flex; flex-direction:column;">
+                                <strong style="font-size:0.9rem; color:var(--text-main);">${nom}</strong>
+                                <small style="font-size:0.75rem; color:var(--text-muted);">${idCed}</small>
+                            </span>
+                            <span style="font-size:0.72rem; font-weight:700; padding:3px 8px; border-radius:6px; background:rgba(37,99,235,0.1); color:var(--primary-accent);">${rol}</span>
+                        </button>
+                    `;
+                }).join('');
+            }
+        }
+    }
+}
+
+function cerrarModalPosBloqueado() {
+    const modal = document.getElementById('modal-alerta-pos-bloqueado');
+    if (modal) modal.classList.remove('active');
+}
+
 function abrirModalAuth() {
     const modal = document.getElementById('modal-auth');
-    const subLogin = document.getElementById('auth-subview-login');
-    const subReset = document.getElementById('auth-subview-reset');
-    if (subReset) subReset.style.display = 'none';
-    if (subLogin) subLogin.style.display = 'block';
+    cambiarSubTabAuth('login');
     prellenarFormulariosLogin(false);
     if (modal) modal.classList.add('active');
 }
@@ -3645,6 +3693,8 @@ window.aprobarCambioPasswordUsuario = aprobarCambioPasswordUsuario;
 window.rechazarCambioPasswordUsuario = rechazarCambioPasswordUsuario;
 window.procesarLoginGatewall = procesarLoginGatewall;
 window.procesarLoginUsuario = procesarLoginUsuario;
+window.cambiarSubTabAuth = cambiarSubTabAuth;
+window.cerrarModalPosBloqueado = cerrarModalPosBloqueado;
 window.abrirModalAuth = abrirModalAuth;
 window.cerrarModalAuth = cerrarModalAuth;
 window.registrarUsuario = registrarUsuario;

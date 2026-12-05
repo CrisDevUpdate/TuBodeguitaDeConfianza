@@ -946,6 +946,22 @@ try {
     }
 } catch (_) {}
 
+function toggleMainNavTabs() {
+    const tabs = document.getElementById('main-nav-tabs');
+    const chevron = document.querySelector('.main-nav-mobile-chevron');
+    if (!tabs) return;
+
+    const isCollapsed = tabs.classList.contains('nav-tabs-collapsed-mobile');
+    if (isCollapsed) {
+        tabs.classList.remove('nav-tabs-collapsed-mobile');
+        if (chevron) chevron.classList.remove('open');
+    } else {
+        tabs.classList.add('nav-tabs-collapsed-mobile');
+        if (chevron) chevron.classList.add('open');
+    }
+}
+window.toggleMainNavTabs = toggleMainNavTabs;
+
 function switchTab(tabId) {
     if (!tabId) return;
 

@@ -508,6 +508,68 @@
         window.registrarNotificacion = stubRegistrarNotif;
     }
 
+    if (typeof window.abrirModalEnviarNotificacionCliente !== 'function') {
+        const stubNotifCliente = async function (...args) {
+            try {
+                await cargarBundle('notificaciones');
+                if (typeof window.abrirModalEnviarNotificacionCliente === 'function' && window.abrirModalEnviarNotificacionCliente !== stubNotifCliente) {
+                    return window.abrirModalEnviarNotificacionCliente(...args);
+                }
+            } catch (err) {
+                console.warn('[ModuleLoader] Error cargando notificaciones para modal cliente:', err);
+            }
+        };
+        window.abrirModalEnviarNotificacionCliente = stubNotifCliente;
+    }
+
+    [
+        'toggleTemporadaInviernoConfig',
+        'alternarModuloCajaAdmin',
+        'alternarModuloResenasAdmin'
+    ].forEach(fnName => {
+        if (typeof window[fnName] !== 'function') {
+            const stubConfigFn = async function (...args) {
+                try {
+                    await cargarBundle('configuracion');
+                    if (typeof window[fnName] === 'function' && window[fnName] !== stubConfigFn) {
+                        return window[fnName](...args);
+                    }
+                } catch (err) {
+                    console.warn(`[ModuleLoader] Error cargando configuración para ${fnName}:`, err);
+                }
+            };
+            window[fnName] = stubConfigFn;
+        }
+    });
+
+    if (typeof window.deshacerVentaCompra !== 'function') {
+        const stubDeshacerVenta = async function (...args) {
+            try {
+                await cargarBundle('historial');
+                if (typeof window.deshacerVentaCompra === 'function' && window.deshacerVentaCompra !== stubDeshacerVenta) {
+                    return window.deshacerVentaCompra(...args);
+                }
+            } catch (err) {
+                console.warn('[ModuleLoader] Error cargando historial para deshacer venta:', err);
+            }
+        };
+        window.deshacerVentaCompra = stubDeshacerVenta;
+    }
+
+    if (typeof window.solicitarHabeasDataWhatsApp !== 'function') {
+        const stubHabeasData = async function (...args) {
+            try {
+                await cargarBundle('terminos');
+                if (typeof window.solicitarHabeasDataWhatsApp === 'function' && window.solicitarHabeasDataWhatsApp !== stubHabeasData) {
+                    return window.solicitarHabeasDataWhatsApp(...args);
+                }
+            } catch (err) {
+                console.warn('[ModuleLoader] Error cargando términos para Habeas Data:', err);
+            }
+        };
+        window.solicitarHabeasDataWhatsApp = stubHabeasData;
+    }
+
     if (!window.InventoryApp.PWAPush) {
         const pwaPushStub = {
             _esStub: true,
