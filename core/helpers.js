@@ -895,6 +895,57 @@ function aplicarVisibilidadModuloResenas() {
 window.aplicarVisibilidadModuloResenas = aplicarVisibilidadModuloResenas;
 if (window.InventoryApp) window.InventoryApp.aplicarVisibilidadModuloResenas = aplicarVisibilidadModuloResenas;
 
+/**
+ * Aplica de forma consistente el estado de Temporada de Invierno en memoria,
+ * premioMes, estilos de puntos y caché local para evitar que se pierda al reiniciar.
+ */
+function aplicarEstadoModoInvierno(activo) {
+    const isWinter = Boolean(activo);
+    if (window.AppState) {
+        window.AppState.temporadaInviernoActiva = isWinter;
+        window.AppState.isWinterMode = isWinter;
+        if (window.AppState.premioMes) {
+            window.AppState.premioMes.temporadaActiva = !isWinter;
+            if (isWinter) {
+                if (window.AppState.premioMes.estado !== 'ELIMINADO') {
+                    window.AppState.premioMes.estado = 'INVIERNO';
+                }
+            } else if (window.AppState.premioMes.estado === 'INVIERNO' || window.AppState.premioMes.estado === 'PAUSADO') {
+                window.AppState.premioMes.estado = 'ACTIVO';
+            }
+        }
+    }
+    try {
+        localStorage.setItem('bodeguita_modo_invierno_activo', String(isWinter));
+    } catch (_) {}
+
+    if (typeof document !== 'undefined' && document.head) {
+        let styleTag = document.getElementById('winter-mode-global-style');
+        if (!styleTag) {
+            styleTag = document.createElement('style');
+            styleTag.id = 'winter-mode-global-style';
+            document.head.appendChild(styleTag);
+        }
+        styleTag.textContent = isWinter
+            ? '.cliente-prod-points-badge, .combo-points-badge, #cliente-carrito-puntos-row, .puntos-premio-row, [data-points-badge] { display: none !important; }'
+            : '';
+
+        const row = document.getElementById('cliente-carrito-puntos-row');
+        if (row) row.style.display = isWinter ? 'none' : 'flex';
+        const preview = document.getElementById('cliente-carrito-puntos-preview');
+        if (preview && isWinter) preview.textContent = '+0 Pts';
+    }
+}
+window.aplicarEstadoModoInvierno = aplicarEstadoModoInvierno;
+if (window.InventoryApp) window.InventoryApp.aplicarEstadoModoInvierno = aplicarEstadoModoInvierno;
+
+// Aplicar estilos iniciales de modo invierno si venía activo en caché antes de responder Firestore
+try {
+    if (localStorage.getItem('bodeguita_modo_invierno_activo') === 'true') {
+        aplicarEstadoModoInvierno(true);
+    }
+} catch (_) {}
+
 function switchTab(tabId) {
     if (!tabId) return;
 

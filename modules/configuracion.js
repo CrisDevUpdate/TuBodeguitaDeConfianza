@@ -20,7 +20,7 @@ function renderizarConfiguracionAdmin() {
 
     const usuario = AppState.usuarioActual;
     const esSuperAdmin = usuario && (usuario.rol === 'admin' || usuario.id === 'SuperAdmin' || usuario.cedula === 'SuperAdmin');
-    const inviernoActivo = !!AppState.temporadaInviernoActiva;
+    const inviernoActivo = Boolean(AppState.temporadaInviernoActiva || AppState.isWinterMode);
     const exigirTurnoVendedorActivo = !!AppState.exigirTurnoVendedor;
     const moduloCajaActivo = !!AppState.moduloCajaActivo;
     const moduloResenasActivo = !!AppState.moduloResenasActivo;
@@ -527,71 +527,43 @@ Tu canje del Premio del Mes ha sido confirmado con éxito. Puedes retirarlo en n
  */
 async function toggleTemporadaInviernoConfig() {
     const nuevoEstado = !Boolean(AppState.temporadaInviernoActiva || AppState.isWinterMode);
-    AppState.temporadaInviernoActiva = nuevoEstado;
-    AppState.isWinterMode = nuevoEstado;
-    if (AppState.premioMes) {
-        AppState.premioMes.temporadaActiva = !nuevoEstado;
-    }
 
-    // Regla de Visibilidad Inmediata: Inyectar estilo para catálogo y carrito
-    let styleTag = document.getElementById('winter-mode-global-style');
-    if (!styleTag) {
-        styleTag = document.createElement('style');
-        styleTag.id = 'winter-mode-global-style';
-        document.head.appendChild(styleTag);
-    }
-    if (nuevoEstado) {
-        styleTag.textContent = `
-            .cliente-prod-points-badge,
-            .combo-points-badge,
-            #cliente-carrito-puntos-row,
-            .puntos-premio-row,
-            [data-points-badge] {
-                display: none !important;
-            }
-        `;
+    if (typeof window.aplicarEstadoModoInvierno === 'function') {
+        window.aplicarEstadoModoInvierno(nuevoEstado);
     } else {
-        styleTag.textContent = '';
-    }
-
-    // Ocultar/mostrar inmediatamente en el DOM del carrito
-    const carritoPuntosRow = document.getElementById('cliente-carrito-puntos-row');
-    if (carritoPuntosRow) {
-        carritoPuntosRow.style.display = nuevoEstado ? 'none' : 'flex';
-    }
-    const carritoPuntosPreview = document.getElementById('cliente-carrito-puntos-preview');
-    if (carritoPuntosPreview && nuevoEstado) {
-        carritoPuntosPreview.textContent = '+0 Pts';
-    }
-
-    // Persistir directamente a Firestore: /config/gamification
-    try {
-        if (window.firebase && typeof window.firebase.firestore === 'function') {
-            const db = window.firebase.firestore();
-            await db.collection('config').doc('gamification').set({
-                isWinterMode: nuevoEstado,
-                temporadaInviernoActiva: nuevoEstado,
-                updatedAt: new Date().toISOString(),
-                updatedBy: 'Admin'
-            }, { merge: true });
-
-            await db.collection('configuracion').doc('gamificacion').set({
-                isWinterMode: nuevoEstado,
-                temporadaInviernoActiva: nuevoEstado,
-                updatedAt: new Date().toISOString()
-            }, { merge: true }).catch(() => {});
+        AppState.temporadaInviernoActiva = nuevoEstado;
+        AppState.isWinterMode = nuevoEstado;
+        if (AppState.premioMes) {
+            AppState.premioMes.temporadaActiva = !nuevoEstado;
+            AppState.premioMes.estado = nuevoEstado ? 'INVIERNO' : 'ACTIVO';
         }
-    } catch (fsErr) {
-        console.warn('[configuracion.js] Advertencia escribiendo /config/gamification en Firestore:', fsErr.message);
+        try { localStorage.setItem('bodeguita_modo_invierno_activo', String(nuevoEstado)); } catch (_) {}
     }
 
+    // Persistir de forma atómica a través de InventoryApp.Firebase.guardarConfiguracionGlobal
+    // (usa siempre la instancia exacta de Firestore configurada y actualiza config/global + config/gamification + configuracion/gamificacion)
     if (window.InventoryApp?.Firebase?.guardarConfiguracionGlobal) {
-        window.InventoryApp.Firebase.guardarConfiguracionGlobal({
-            premioMes: AppState.premioMes,
-            temporadaInviernoActiva: nuevoEstado,
-            isWinterMode: nuevoEstado
-        }).catch(e => console.warn(e));
+        try {
+            await window.InventoryApp.Firebase.guardarConfiguracionGlobal({
+                premioMes: AppState.premioMes,
+                temporadaInviernoActiva: nuevoEstado,
+                isWinterMode: nuevoEstado,
+                updatedAt: new Date().toISOString()
+            });
+        } catch (e) {
+            console.warn('[configuracion.js] Error al guardar Modo Invierno en Firestore:', e);
+        }
     }
+
+    // Actualizar también caché de config cliente para recargas instantáneas
+    try {
+        const rawC = localStorage.getItem('bodeguita_client_cache_config_v2');
+        const parsedC = rawC ? JSON.parse(rawC) : {};
+        parsedC.temporadaInviernoActiva = nuevoEstado;
+        parsedC.isWinterMode = nuevoEstado;
+        if (AppState.premioMes) parsedC.premioMes = AppState.premioMes;
+        localStorage.setItem('bodeguita_client_cache_config_v2', JSON.stringify(parsedC));
+    } catch (_) {}
 
     // Persistir estado localmente
     if (window.InventoryApp?.Persistence?.guardar) {
@@ -1868,23 +1840,12 @@ async function alternarModuloCajaAdmin() {
         localStorage.setItem('bodeguita_modulo_caja_activo', String(nuevoEstado));
     } catch (e) {}
 
-    // Sincronizar con Firestore
-    try {
-        if (typeof firebase !== 'undefined' && firebase.firestore) {
-            const db = firebase.firestore();
-            await db.collection('config').doc('global').set({
-                moduloCajaActivo: nuevoEstado,
-                updatedAt: firebase.firestore.FieldValue.serverTimestamp()
-            }, { merge: true });
-        }
-    } catch (e) {
-        console.warn('[configuracion] Error guardando moduloCajaActivo en Firestore:', e);
-    }
-
+    // Sincronizar con la instancia correcta de Firestore (config/global)
     if (window.InventoryApp?.Firebase?.guardarConfiguracionGlobal) {
-        window.InventoryApp.Firebase.guardarConfiguracionGlobal({
-            moduloCajaActivo: nuevoEstado
-        }).catch(() => {});
+        await window.InventoryApp.Firebase.guardarConfiguracionGlobal({
+            moduloCajaActivo: nuevoEstado,
+            updatedAt: new Date().toISOString()
+        }).catch(e => console.warn('[configuracion] Error guardando moduloCajaActivo en Firestore:', e));
     }
 
     if (window.InventoryApp?.Persistence?.guardar) {
@@ -1926,24 +1887,20 @@ async function alternarModuloResenasAdmin() {
         localStorage.setItem('bodeguita_modulo_resenas_activo', String(nuevoEstado));
     } catch (e) {}
 
-    // Sincronizar con Firestore (config/global) para que todos los clientes y admins reflejen el cambio en tiempo real
-    try {
-        if (typeof firebase !== 'undefined' && firebase.firestore) {
-            const db = firebase.firestore();
-            await db.collection('config').doc('global').set({
-                moduloResenasActivo: nuevoEstado,
-                updatedAt: firebase.firestore.FieldValue.serverTimestamp()
-            }, { merge: true });
-        }
-    } catch (e) {
-        console.warn('[configuracion] Error guardando moduloResenasActivo en Firestore:', e);
+    // Sincronizar con la instancia correcta de Firestore (config/global) para que todos los clientes y admins reflejen el cambio en tiempo real
+    if (window.InventoryApp?.Firebase?.guardarConfiguracionGlobal) {
+        await window.InventoryApp.Firebase.guardarConfiguracionGlobal({
+            moduloResenasActivo: nuevoEstado,
+            updatedAt: new Date().toISOString()
+        }).catch(e => console.warn('[configuracion] Error guardando moduloResenasActivo en Firestore:', e));
     }
 
-    if (window.InventoryApp?.Firebase?.guardarConfiguracionGlobal) {
-        window.InventoryApp.Firebase.guardarConfiguracionGlobal({
-            moduloResenasActivo: nuevoEstado
-        }).catch(() => {});
-    }
+    try {
+        const rawC = localStorage.getItem('bodeguita_client_cache_config_v2');
+        const parsedC = rawC ? JSON.parse(rawC) : {};
+        parsedC.moduloResenasActivo = nuevoEstado;
+        localStorage.setItem('bodeguita_client_cache_config_v2', JSON.stringify(parsedC));
+    } catch (_) {}
 
     if (window.InventoryApp?.Persistence?.guardar) {
         window.InventoryApp.Persistence.guardar(true);

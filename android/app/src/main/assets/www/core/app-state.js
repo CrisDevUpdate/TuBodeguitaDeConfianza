@@ -71,13 +71,23 @@ const AppState = window.AppState = window.InventoryApp.state = {
         gananciaNetaObjetivo: 60.00,
         poolClientesEstimado: 10,
         pointsPerProfitDollar: 10,
-        temporadaActiva: true,
+        temporadaActiva: (() => {
+            try { return localStorage.getItem('bodeguita_modo_invierno_activo') !== 'true'; } catch (_) { return true; }
+        })(),
         modalidad: 'ABIERTA_HASTA_GANADOR',
         vigenciaTexto: 'Activo hasta tener ganador o cierre manual (Acumulativo)',
-        estado: 'ACTIVO', // 'ACTIVO' | 'GANADOR_ALCANZADO' | 'PAUSADO'
+        estado: (() => {
+            try { return localStorage.getItem('bodeguita_modo_invierno_activo') === 'true' ? 'INVIERNO' : 'ACTIVO'; } catch (_) { return 'ACTIVO'; }
+        })(), // 'ACTIVO' | 'GANADOR_ALCANZADO' | 'PAUSADO' | 'INVIERNO'
         ganadorActual: null,
         descripcion: 'Gran premio en juego para nuestros clientes más fieles. ¡Acumula puntos con cada compra completada!'
     },
+    temporadaInviernoActiva: (() => {
+        try { return localStorage.getItem('bodeguita_modo_invierno_activo') === 'true'; } catch (_) { return false; }
+    })(),
+    isWinterMode: (() => {
+        try { return localStorage.getItem('bodeguita_modo_invierno_activo') === 'true'; } catch (_) { return false; }
+    })(),
     canjesPremios: [],
     notificaciones: [],
     nextProductSequence: 27,
@@ -116,7 +126,7 @@ const legacyGlobals = [
     'tasaActiva','tasaUSD_BCV','tasaEUR_BCV','fechaTasaBCV','monedaSeleccionada',
     'productos','clientes','ventas','abonos','transacciones','carrito',
     'clienteSeleccionadoId','productoImagenTemporal','conteosFisicos','auditorias','sesionesConteo',
-    'eliminaciones','clientesEliminados','clientesFusionados','usuarios','usuarioActual','premioMes','canjesPremios','notificaciones',
+    'eliminaciones','clientesEliminados','clientesFusionados','usuarios','usuarioActual','premioMes','temporadaInviernoActiva','isWinterMode','canjesPremios','notificaciones',
     'ciclosRecuperacion','cicloRecuperacionActual','filtroFechaRecuperacion','cicloSeleccionadoRecuperacion','cuentasBancarias',
     'telefonoWhatsApp','categoriasPersonalizadas','facturasCompras','kardex','proveedores','proveedoresFrecuentes',
     'turnosCaja','turnoActivo','egresosCaja','exigirTurnoVendedor','moduloCajaActivo','moduloResenasActivo','resenasSugerencias','pedidosAdelantados','pedidoPOSActivoId'

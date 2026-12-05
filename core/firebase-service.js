@@ -847,7 +847,13 @@ window.InventoryApp = window.InventoryApp || {};
                         const parsedC = JSON.parse(rawC);
                         if (parsedC && typeof parsedC === 'object') {
                             if (parsedC.premioMes) AppState.premioMes = parsedC.premioMes;
-                            if (typeof parsedC.temporadaInviernoActiva === 'boolean') AppState.temporadaInviernoActiva = parsedC.temporadaInviernoActiva;
+                            const winterCache = typeof parsedC.temporadaInviernoActiva === 'boolean'
+                                ? parsedC.temporadaInviernoActiva
+                                : (typeof parsedC.isWinterMode === 'boolean' ? parsedC.isWinterMode : null);
+                            if (winterCache !== null) {
+                                if (typeof window.aplicarEstadoModoInvierno === 'function') window.aplicarEstadoModoInvierno(winterCache);
+                                else { AppState.temporadaInviernoActiva = winterCache; AppState.isWinterMode = winterCache; }
+                            }
                             if (typeof parsedC.moduloResenasActivo === 'boolean') {
                                 AppState.moduloResenasActivo = parsedC.moduloResenasActivo;
                                 try { localStorage.setItem('bodeguita_modulo_resenas_activo', String(parsedC.moduloResenasActivo)); } catch (_) {}
@@ -898,7 +904,15 @@ window.InventoryApp = window.InventoryApp || {};
                 if (snapConfig && snapConfig.exists) {
                     const cfg = snapConfig.data() || {};
                     if (cfg.premioMes) AppState.premioMes = cfg.premioMes;
-                    if (typeof cfg.temporadaInviernoActiva === 'boolean') AppState.temporadaInviernoActiva = cfg.temporadaInviernoActiva;
+                    const winterPub = typeof cfg.temporadaInviernoActiva === 'boolean'
+                        ? cfg.temporadaInviernoActiva
+                        : (typeof cfg.isWinterMode === 'boolean'
+                            ? cfg.isWinterMode
+                            : (cfg.premioMes ? (cfg.premioMes.estado === 'INVIERNO' || cfg.premioMes.temporadaActiva === false) : null));
+                    if (winterPub !== null) {
+                        if (typeof window.aplicarEstadoModoInvierno === 'function') window.aplicarEstadoModoInvierno(winterPub);
+                        else { AppState.temporadaInviernoActiva = winterPub; AppState.isWinterMode = winterPub; }
+                    }
                     if (typeof cfg.exigirTurnoVendedor === 'boolean') AppState.exigirTurnoVendedor = cfg.exigirTurnoVendedor;
                     if (typeof cfg.moduloCajaActivo === 'boolean') {
                         AppState.moduloCajaActivo = cfg.moduloCajaActivo;
@@ -1219,7 +1233,15 @@ window.InventoryApp = window.InventoryApp || {};
                 if (cfg.premioMes) AppState.premioMes = cfg.premioMes;
                 if (Array.isArray(cfg.ciclosRecuperacion)) AppState.ciclosRecuperacion = cfg.ciclosRecuperacion;
                 if (cfg.cicloRecuperacionActual) AppState.cicloRecuperacionActual = cfg.cicloRecuperacionActual;
-                if (typeof cfg.temporadaInviernoActiva === 'boolean') AppState.temporadaInviernoActiva = cfg.temporadaInviernoActiva;
+                const winterFull = typeof cfg.temporadaInviernoActiva === 'boolean'
+                    ? cfg.temporadaInviernoActiva
+                    : (typeof cfg.isWinterMode === 'boolean'
+                        ? cfg.isWinterMode
+                        : (cfg.premioMes ? (cfg.premioMes.estado === 'INVIERNO' || cfg.premioMes.temporadaActiva === false) : null));
+                if (winterFull !== null) {
+                    if (typeof window.aplicarEstadoModoInvierno === 'function') window.aplicarEstadoModoInvierno(winterFull);
+                    else { AppState.temporadaInviernoActiva = winterFull; AppState.isWinterMode = winterFull; }
+                }
                 if (typeof cfg.exigirTurnoVendedor === 'boolean') AppState.exigirTurnoVendedor = cfg.exigirTurnoVendedor;
                 if (typeof cfg.moduloCajaActivo === 'boolean') {
                     AppState.moduloCajaActivo = cfg.moduloCajaActivo;
@@ -2381,17 +2403,18 @@ window.InventoryApp = window.InventoryApp || {};
                         if (cfg.premioMes) AppState.premioMes = cfg.premioMes;
                         if (Array.isArray(cfg.ciclosRecuperacion)) AppState.ciclosRecuperacion = cfg.ciclosRecuperacion;
                         if (cfg.cicloRecuperacionActual) AppState.cicloRecuperacionActual = cfg.cicloRecuperacionActual;
-                        if (typeof cfg.temporadaInviernoActiva === 'boolean') {
-                            AppState.temporadaInviernoActiva = cfg.temporadaInviernoActiva;
-                            AppState.isWinterMode = cfg.temporadaInviernoActiva;
-                            const styleTag = document.getElementById('winter-mode-global-style');
-                            if (styleTag) {
-                                styleTag.textContent = cfg.temporadaInviernoActiva
-                                    ? '.cliente-prod-points-badge, .combo-points-badge, #cliente-carrito-puntos-row, .puntos-premio-row, [data-points-badge] { display: none !important; }'
-                                    : '';
+                        const winterLive = typeof cfg.temporadaInviernoActiva === 'boolean'
+                            ? cfg.temporadaInviernoActiva
+                            : (typeof cfg.isWinterMode === 'boolean'
+                                ? cfg.isWinterMode
+                                : (cfg.premioMes ? (cfg.premioMes.estado === 'INVIERNO' || cfg.premioMes.temporadaActiva === false) : null));
+                        if (winterLive !== null) {
+                            if (typeof window.aplicarEstadoModoInvierno === 'function') {
+                                window.aplicarEstadoModoInvierno(winterLive);
+                            } else {
+                                AppState.temporadaInviernoActiva = winterLive;
+                                AppState.isWinterMode = winterLive;
                             }
-                            const row = document.getElementById('cliente-carrito-puntos-row');
-                            if (row) row.style.display = cfg.temporadaInviernoActiva ? 'none' : 'flex';
                         }
                         if (typeof cfg.moduloCajaActivo === 'boolean') {
                             AppState.moduloCajaActivo = cfg.moduloCajaActivo;
@@ -2478,7 +2501,7 @@ window.InventoryApp = window.InventoryApp || {};
                 syncListeners.push(unsubKardex);
             }
 
-            // Listener en tiempo real de /config/gamification para Modo Invierno
+            // Listener en tiempo real de /config/gamification para Modo Invierno (respeta la nube sin sobrescribirla al arrancar)
             try {
                 const unsubGamification = db.collection('config').doc('gamification').onSnapshot(doc => {
                     if (doc.exists && !doc.metadata.hasPendingWrites) {
@@ -2486,47 +2509,24 @@ window.InventoryApp = window.InventoryApp || {};
                         const hash = calcularHashColeccion(gData);
                         if (lastCollectionHashes['config_gamification'] !== hash) {
                             lastCollectionHashes['config_gamification'] = hash;
-                            let isWinter = Boolean(gData?.isWinterMode);
+                            const isWinter = typeof gData?.isWinterMode === 'boolean'
+                                ? gData.isWinterMode
+                                : Boolean(gData?.temporadaInviernoActiva);
 
-                            // Si en memoria o en config el premio fue activado (ACTIVO y temporadaActiva===true),
-                            // evitamos que una bandera residual sobreescriba y oculte los puntos
-                            const premioActivoEnSistema = Boolean(
-                                AppState.premioMes && 
-                                AppState.premioMes.temporadaActiva === true && 
-                                AppState.premioMes.estado === 'ACTIVO' && 
-                                !AppState.temporadaInviernoActiva
-                            );
-
-                            if (premioActivoEnSistema && isWinter) {
-                                // Reconciliación automática: corregir /config/gamification en la nube para que no vuelva a colisionar
-                                isWinter = false;
-                                db.collection('config').doc('gamification').set({
-                                    isWinterMode: false,
-                                    temporadaInviernoActiva: false,
-                                    updatedAt: new Date().toISOString(),
-                                    updatedBy: 'Auto-Reconciliación (Temporada Premios Activa)'
-                                }, { merge: true }).catch(() => {});
-                            }
-
-                            AppState.isWinterMode = isWinter;
-                            AppState.temporadaInviernoActiva = isWinter;
-                            if (AppState.premioMes) {
-                                AppState.premioMes.temporadaActiva = !isWinter;
-                                if (!isWinter && (AppState.premioMes.estado === 'INVIERNO' || AppState.premioMes.estado === 'ELIMINADO')) {
-                                    AppState.premioMes.estado = 'ACTIVO';
+                            if (typeof window.aplicarEstadoModoInvierno === 'function') {
+                                window.aplicarEstadoModoInvierno(isWinter);
+                            } else {
+                                AppState.isWinterMode = isWinter;
+                                AppState.temporadaInviernoActiva = isWinter;
+                                if (AppState.premioMes) {
+                                    AppState.premioMes.temporadaActiva = !isWinter;
+                                    if (isWinter && AppState.premioMes.estado !== 'ELIMINADO') {
+                                        AppState.premioMes.estado = 'INVIERNO';
+                                    } else if (!isWinter && (AppState.premioMes.estado === 'INVIERNO' || AppState.premioMes.estado === 'PAUSADO')) {
+                                        AppState.premioMes.estado = 'ACTIVO';
+                                    }
                                 }
                             }
-                            let styleTag = document.getElementById('winter-mode-global-style');
-                            if (!styleTag) {
-                                styleTag = document.createElement('style');
-                                styleTag.id = 'winter-mode-global-style';
-                                document.head.appendChild(styleTag);
-                            }
-                            styleTag.textContent = isWinter 
-                                ? '.cliente-prod-points-badge, .combo-points-badge, #cliente-carrito-puntos-row, .puntos-premio-row, [data-points-badge] { display: none !important; }'
-                                : '';
-                            const row = document.getElementById('cliente-carrito-puntos-row');
-                            if (row) row.style.display = isWinter ? 'none' : 'flex';
                             solicitarRefrescoVistasDebounced();
                         }
                     }

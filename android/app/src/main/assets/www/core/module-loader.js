@@ -55,7 +55,7 @@
         ],
         configuracion: [
             'core/google-drive-service.js?v=4.5.0_anti_dup',
-            'modules/configuracion.js?v=20261205_resenas_toggle_v1'
+            'modules/configuracion.js?v=20261205_invierno_fix_v1'
         ],
         cierreDiario: [
             'modules/cierre-diario.js?v=20261126_cierre_v1'
