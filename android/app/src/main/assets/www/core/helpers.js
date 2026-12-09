@@ -1257,14 +1257,19 @@ function sanitizarAbonoMonedas(a, tasaParam = 0) {
             }
         } else {
             // Histórico / Legacy:
-            // Si se guardó montoUSD inflado (ej: 500) y montoVES = 500 * tasa (ej: 403,500)
-            if (t > 0 && usd >= 50 && ves > (usd * 10)) {
+            // Solo reparar registros históricos corruptos (sin monedaOriginal ni tasaMomento y montoUSD absurdo >= 300)
+            // Nunca dividir por la tasa abonos legítimos de $50-$299 registrados en Bs.
+            if (t > 0 && !a.tasaMomento && usd >= 300 && ves > (usd * 10)) {
                 ves = usd;
                 usd = Number((ves / t).toFixed(2));
             } else if (ves <= 0 && usd > 0) {
-                // Si solo vino usd (ej: 500) para un método en bolívares
-                ves = usd;
-                usd = t > 0 ? Number((ves / t).toFixed(2)) : 0;
+                // Si solo vino usd sin ves para un método en bolívares
+                if (t > 0 && !a.tasaMomento && usd >= 300) {
+                    ves = usd;
+                    usd = Number((ves / t).toFixed(2));
+                } else {
+                    ves = t > 0 ? Number((usd * t).toFixed(2)) : 0;
+                }
             } else if (usd <= 0 && ves > 0 && t > 0) {
                 usd = Number((ves / t).toFixed(2));
             }

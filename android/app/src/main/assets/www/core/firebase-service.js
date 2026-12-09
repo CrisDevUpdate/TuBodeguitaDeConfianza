@@ -2035,12 +2035,31 @@ window.InventoryApp = window.InventoryApp || {};
 
                             // Si el usuario en sesión es el cliente de este abono y cambió de estado
                             const usuarioSesion = window.AppState?.usuarioActual;
+                            const normKey = (v) => String(v || '').trim().toUpperCase().replace(/^[VEJGP]-?/i, '');
+                            const clavesSesion = new Set(
+                                [usuarioSesion?.id, usuarioSesion?.cedula, usuarioSesion?.clienteId]
+                                    .filter(Boolean)
+                                    .flatMap(v => [String(v).trim().toUpperCase(), normKey(v)])
+                            );
+                            const abnKeys = [abn.clienteId, abn.clienteCedula, abn.usuarioId, abn.codigoOficial]
+                                .filter(Boolean)
+                                .flatMap(v => [String(v).trim().toUpperCase(), normKey(v)]);
+                            const esAbonoDelUsuario = Boolean(
+                                usuarioSesion && (
+                                    abnKeys.some(k => clavesSesion.has(k)) ||
+                                    (usuarioSesion.nombre && abn.clienteNombre && String(usuarioSesion.nombre).trim().toUpperCase() === String(abn.clienteNombre).trim().toUpperCase())
+                                )
+                            );
                             const idSesion = String(usuarioSesion?.id || usuarioSesion?.cedula || '').trim();
-                            if (usuarioSesion && (abn.clienteId === idSesion || abn.clienteCedula === idSesion || abn.clienteId === usuarioSesion.cedula)) {
-                                if (abn.estado === 'Pago agregado' || abn.estado === 'Confirmado') {
+                            if (esAbonoDelUsuario) {
+                                const stAbn = String(abn.estado || '').trim().toLowerCase();
+                                if (stAbn === 'pago agregado' || stAbn === 'confirmado' || stAbn === 'aprobado') {
+                                    const { montoUSD: usdNotif } = typeof sanitizarAbonoMonedas === 'function'
+                                        ? sanitizarAbonoMonedas(abn, AppState.tasaActiva || AppState.tasaUSD_BCV || 0)
+                                        : { montoUSD: Number(abn.montoUSD || 0) };
                                     const alertFn = window.showAlert || window.showCustomAlert || (window.InventoryApp && window.InventoryApp.Modal && window.InventoryApp.Modal.alert);
                                     if (typeof alertFn === 'function') {
-                                        alertFn('¡Abono Aprobado!', `Tu abono de $${Number(abn.montoUSD || 0).toFixed(2)} ha sido validado y conciliado por el Administrador. Tu saldo ha sido actualizado y tus puntos liberados.`, 'success');
+                                        alertFn('¡Abono Aprobado!', `Tu abono de $${usdNotif.toFixed(2)} ha sido validado y conciliado por el Administrador. Tu saldo ha sido actualizado y tus puntos liberados.`, 'success');
                                     }
 
                                     // Registrar notificación en el centro de notificaciones del cliente
@@ -2118,6 +2137,9 @@ window.InventoryApp = window.InventoryApp || {};
                     }
                     if (typeof renderizarEstadoCuentaCliente === 'function') {
                         renderizarEstadoCuentaCliente();
+                    }
+                    if (typeof renderizarClientes === 'function') {
+                        renderizarClientes();
                     }
                     solicitarRefrescoVistasDebounced();
                 }
@@ -2982,7 +3004,9 @@ window.InventoryApp = window.InventoryApp || {};
                     descuentoMotivo: venta.descuentoMotivo || ''
                 }) || {};
                 ventaDataLimpia.updatedAt = firebase.firestore.FieldValue.serverTimestamp();
-                if (!venta.createdAt) {
+                const esSaldoInicialFiado = String(venta.id || '').toUpperCase().startsWith('V_FIADO_') ||
+                    (Array.isArray(venta.items) && venta.items.some(i => i && i.productoId === 'SALDO_INICIAL'));
+                if (!venta.createdAt && !esSaldoInicialFiado) {
                     ventaDataLimpia.createdAt = firebase.firestore.FieldValue.serverTimestamp();
                 }
                 batch.set(ventaRef, ventaDataLimpia, { merge: true });

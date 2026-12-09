@@ -1131,24 +1131,44 @@ function calcularEstadoFinancieroCliente(identificadorOEntidad) {
     });
     totalAbonadoUSD = Number(totalAbonadoUSD.toFixed(2));
 
-    // Determinar deuda inicial registrada directamente (saldo previo al sistema)
-    let deudaDirecta = 0;
-    if (typeof clienteObj?.deudaInicialUSD === 'number') {
-        deudaDirecta = clienteObj.deudaInicialUSD;
-    } else if (typeof oficialObj?.deudaInicialUSD === 'number') {
-        deudaDirecta = oficialObj.deudaInicialUSD;
-    } else if (clienteObj?.deudaUSD !== undefined && clienteObj?.deudaUSD !== null) {
-        // Si no tiene deudaInicialUSD fijada, deducir la deuda inicial restando los créditos ya contabilizados
-        if (totalCreditoVentas > 0) {
-            deudaDirecta = Math.max(0, Number(clienteObj.deudaUSD || 0) - totalCreditoVentas + totalAbonadoUSD);
-        } else {
-            deudaDirecta = Number(clienteObj.deudaUSD || 0);
-        }
-        clienteObj.deudaInicialUSD = deudaDirecta;
-    }
-
     // Verificar si ya existe una venta inicial de fiado en ventasCli (ej: V_FIADO_CLI-021)
-    const tieneVentaFiadoInicial = ventasCli.some(v => v.id && String(v.id).startsWith('V_FIADO_'));
+    const tieneVentaFiadoInicial = ventasCli.some(v =>
+        (v.id && String(v.id).toUpperCase().startsWith('V_FIADO_')) ||
+        (Array.isArray(v.items) && v.items.some(i => i && i.productoId === 'SALDO_INICIAL'))
+    );
+
+    // Determinar deuda inicial registrada directamente (saldo previo al sistema).
+    // REGLA CRÍTICA: Jamás deducir deudaDirecta sumando "+ totalAbonadoUSD" sobre clienteObj.deudaUSD,
+    // porque cuando clienteObj.deudaUSD está desactualizado al aprobar un abono eso inventaba una deuda
+    // inicial fantasma exactamente igual al abono y anulaba la rebaja de deuda.
+    let deudaDirecta = 0;
+    if (!tieneVentaFiadoInicial) {
+        if (typeof oficialObj?.deudaInicialUSD === 'number' && oficialObj.deudaInicialUSD > 0) {
+            deudaDirecta = Number(oficialObj.deudaInicialUSD);
+        } else if (typeof clienteObj?.deudaInicialUSD === 'number' && clienteObj.deudaInicialUSD > 0) {
+            let deudaIniVal = Number(clienteObj.deudaInicialUSD);
+            // Auto-sanación de registros corrompidos por el bug anterior:
+            // 1) Si un cliente NO oficial tiene deudaInicialUSD exactamente igual al total abonado cuando sí tiene ventas a crédito
+            const esCorrupcionPorAbono = !oficialObj && totalCreditoVentas > 0 && totalAbonadoUSD > 0 &&
+                Math.abs(deudaIniVal - totalAbonadoUSD) <= 0.02;
+            // 2) Si un cliente NO oficial tiene un cargo manual y deudaInicialUSD quedó fijado igual al crédito previo (doble conteo)
+            const totalCargosManuales = ventasCli
+                .filter(v => v.esCargoManual || String(v.id || '').toUpperCase().startsWith('CARGO_'))
+                .reduce((s, v) => s + Number(v.total || v.totalUSD || 0), 0);
+            const creditoSinCargos = Math.max(0, Number((totalCreditoVentas - totalCargosManuales).toFixed(2)));
+            const esCorrupcionPorCargo = !oficialObj && totalCargosManuales > 0 && creditoSinCargos > 0 &&
+                Math.abs(deudaIniVal - creditoSinCargos) <= 0.02;
+
+            if (esCorrupcionPorAbono || esCorrupcionPorCargo) {
+                deudaIniVal = 0;
+                clienteObj.deudaInicialUSD = 0;
+            }
+            deudaDirecta = deudaIniVal;
+        } else if ((clienteObj?.deudaInicialUSD === undefined || clienteObj?.deudaInicialUSD === null) && totalCreditoVentas === 0 && totalAbonadoUSD === 0) {
+            // Solo si no existen ni ventas a crédito ni abonos en el historial, respetar deudaUSD directa sin mutar si es 0
+            deudaDirecta = Math.max(0, Number(clienteObj?.deudaUSD || 0));
+        }
+    }
 
     let totalCreditoEfectivo = 0;
     if (tieneVentaFiadoInicial) {
@@ -1216,60 +1236,89 @@ function calcularEstadoFinancieroCliente(identificadorOEntidad) {
     }
 
     // Parseador seguro de timestamps compatible con Safari, WebViews móviles y formatos mixtos (UTC / local / Firestore)
+    const parsearValorFecha = (raw, esAbono = false) => {
+        if (!raw) return null;
+        if (typeof raw === 'number' && Number.isFinite(raw) && raw > 0) return raw;
+        if (typeof raw === 'object') {
+            if (typeof raw.toMillis === 'function') {
+                const ms = raw.toMillis();
+                if (Number.isFinite(ms) && ms > 0) return ms;
+            }
+            if (typeof raw.toDate === 'function') {
+                const ms = raw.toDate().getTime();
+                if (Number.isFinite(ms) && ms > 0) return ms;
+            }
+            if (typeof raw.seconds === 'number' && raw.seconds > 0) {
+                return raw.seconds * 1000;
+            }
+            return null;
+        }
+        const str = String(raw).trim();
+        if (!str) return null;
+        // YYYY-MM-DD HH:mm(:ss) -> convertir de forma segura para evitar NaN en Safari/iOS WebView
+        const isoSpace = str.match(/^(\d{4})-(\d{2})-(\d{2})[\sT](\d{2}):(\d{2})(?::(\d{2}))?/);
+        if (isoSpace) {
+            const d = new Date(
+                Number(isoSpace[1]),
+                Number(isoSpace[2]) - 1,
+                Number(isoSpace[3]),
+                Number(isoSpace[4]),
+                Number(isoSpace[5]),
+                Number(isoSpace[6] || 0)
+            );
+            if (!isNaN(d.getTime())) return d.getTime();
+        }
+        const isoDateOnly = str.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+        if (isoDateOnly) {
+            const d = new Date(Number(isoDateOnly[1]), Number(isoDateOnly[2]) - 1, Number(isoDateOnly[3]), esAbono ? 23 : 0, esAbono ? 59 : 0, 0);
+            if (!isNaN(d.getTime())) return d.getTime();
+        }
+        const dmy = str.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})(?:[\s,]+(\d{1,2}):(\d{2}))?/);
+        if (dmy) {
+            const d = new Date(
+                Number(dmy[3]),
+                Number(dmy[2]) - 1,
+                Number(dmy[1]),
+                Number(dmy[4] || (esAbono ? 23 : 0)),
+                Number(dmy[5] || (esAbono ? 59 : 0)),
+                0
+            );
+            if (!isNaN(d.getTime())) return d.getTime();
+        }
+        const parsed = new Date(str).getTime();
+        if (!isNaN(parsed) && parsed > 0) return parsed;
+        return null;
+    };
+
     const parsearTimestampFinanciero = (ent, esAbono = false) => {
         if (!ent) return esAbono ? Number.MAX_SAFE_INTEGER : 0;
-        const candidates = [ent.createdAt, ent.fechaAprobacion, ent.fecha, ent.fechaISO];
-        for (const raw of candidates) {
-            if (!raw) continue;
-            if (typeof raw === 'number' && Number.isFinite(raw) && raw > 0) return raw;
-            if (typeof raw === 'object') {
-                if (typeof raw.toMillis === 'function') {
-                    const ms = raw.toMillis();
-                    if (Number.isFinite(ms) && ms > 0) return ms;
-                }
-                if (typeof raw.toDate === 'function') {
-                    const ms = raw.toDate().getTime();
-                    if (Number.isFinite(ms) && ms > 0) return ms;
-                }
-                if (typeof raw.seconds === 'number' && raw.seconds > 0) {
-                    return raw.seconds * 1000;
-                }
-                continue;
+        // Cualquier saldo inicial de libreta (V_FIADO_ / SALDO_INICIAL / FUSION) SIEMPRE inicia en t = 0
+        // para que todos los abonos posteriores reduzcan esa deuda sin importar la fecha del sistema.
+        if (!esAbono) {
+            const entIdUp = String(ent.id || '').toUpperCase();
+            if (
+                entIdUp.startsWith('V_FIADO_') ||
+                entIdUp.includes('FUSION') ||
+                (Array.isArray(ent.items) && ent.items.some(i => i && i.productoId === 'SALDO_INICIAL'))
+            ) {
+                return 0;
             }
-            const str = String(raw).trim();
-            if (!str) continue;
-            // YYYY-MM-DD HH:mm(:ss) -> convertir espacio a 'T' para evitar NaN en Safari/iOS WebView
-            const isoSpace = str.match(/^(\d{4})-(\d{2})-(\d{2})[\sT](\d{2}):(\d{2})(?::(\d{2}))?/);
-            if (isoSpace) {
-                const d = new Date(
-                    Number(isoSpace[1]),
-                    Number(isoSpace[2]) - 1,
-                    Number(isoSpace[3]),
-                    Number(isoSpace[4]),
-                    Number(isoSpace[5]),
-                    Number(isoSpace[6] || 0)
-                );
-                if (!isNaN(d.getTime())) return d.getTime();
+            // Para ventas: priorizar fecha comercial real (ent.fecha / ent.fechaISO) antes que createdAt de Firestore
+            // para evitar que una resincronización posterior empuje una venta antigua hacia el futuro.
+            const candidatesVenta = [ent.fecha, ent.fechaISO, ent.createdAt];
+            for (const raw of candidatesVenta) {
+                const ms = parsearValorFecha(raw, false);
+                if (ms !== null) return ms;
             }
-            const isoDateOnly = str.match(/^(\d{4})-(\d{2})-(\d{2})$/);
-            if (isoDateOnly) {
-                const d = new Date(Number(isoDateOnly[1]), Number(isoDateOnly[2]) - 1, Number(isoDateOnly[3]), esAbono ? 23 : 0, esAbono ? 59 : 0, 0);
-                if (!isNaN(d.getTime())) return d.getTime();
+        } else {
+            // Para abonos: considerar la fecha efectiva más reciente entre aprobación, registro y creación
+            // para que desfases de zona horaria (UTC vs local) jamás coloquen un abono antes de la venta que paga.
+            const timestampsAbono = [ent.fechaAprobacion, ent.fecha, ent.fechaISO, ent.createdAt]
+                .map(raw => parsearValorFecha(raw, true))
+                .filter(ms => ms !== null);
+            if (timestampsAbono.length > 0) {
+                return Math.max(...timestampsAbono);
             }
-            const dmy = str.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})(?:[\s,]+(\d{1,2}):(\d{2}))?/);
-            if (dmy) {
-                const d = new Date(
-                    Number(dmy[3]),
-                    Number(dmy[2]) - 1,
-                    Number(dmy[1]),
-                    Number(dmy[4] || (esAbono ? 23 : 0)),
-                    Number(dmy[5] || (esAbono ? 59 : 0)),
-                    0
-                );
-                if (!isNaN(d.getTime())) return d.getTime();
-            }
-            const parsed = new Date(str).getTime();
-            if (!isNaN(parsed) && parsed > 0) return parsed;
         }
         // Fallback: extraer epoch ms incrustado en el ID (ej: ABN_173319..., TX_173319...)
         const idMatch = String(ent.id || '').match(/(1[6-9]\d{11})/);
@@ -1279,8 +1328,12 @@ function calcularEstadoFinancieroCliente(identificadorOEntidad) {
     };
 
     // Conciliación cronológica de saldo por ciclo de crédito:
-    // Los abonos pasados saldan ventas pasadas; compras a crédito nuevas generan saldo deudor activo.
-    // Incluye tolerancia de desfase horario (hasta 6h) para abonos aprobados el mismo día tras una compra.
+    // - Saldos iniciales (DEUDA_INICIAL y V_FIADO_) siempre van en t = 0.
+    // - Cada abono aprobado descuenta el saldo deudor activo.
+    // - Para clientes normales, el saldo a favor o adelanto de pago reciente se conserva y aplica
+    //   a compras del mismo ciclo (evitando que desfases horarios o pagos adelantados se pierdan).
+    // - Para Rebeca (cuyos V_FIADO_ históricos fueron purgados), los abonos viejos previos a un nuevo ciclo
+    //   no descuentan compras CRE_ posteriores tras la ventana de tolerancia.
     const eventos = [];
     if (deudaDirecta > 0 && !tieneVentaFiadoInicial) {
         eventos.push({ tipo: 'venta', monto: deudaDirecta, fecha: 0, id: 'DEUDA_INICIAL' });
@@ -1314,34 +1367,47 @@ function calcularEstadoFinancieroCliente(identificadorOEntidad) {
 
     eventos.sort((a, b) => {
         if (a.fecha !== b.fecha) return a.fecha - b.fecha;
-        // En empate exacto de minuto, la venta ocurre antes que el abono que la paga
+        // En empate exacto, la venta ocurre antes que el abono que la paga
         if (a.tipo !== b.tipo) return a.tipo === 'venta' ? -1 : 1;
         return 0;
     });
 
-    const VENTANA_DESFASE_MS = 6 * 60 * 60 * 1000;
+    const VENTANA_DESFASE_MS = esRebecaFin ? (6 * 60 * 60 * 1000) : (48 * 60 * 60 * 1000);
     let saldoBalance = 0;
     let creditoMismoDiaPendiente = 0;
     let creditoMismoDiaFecha = 0;
+    let cicloCerradoPrevio = false;
 
     eventos.forEach(ev => {
         if (ev.tipo === 'venta') {
             let montoVenta = ev.monto;
-            if (creditoMismoDiaPendiente > 0 && Math.abs(ev.fecha - creditoMismoDiaFecha) <= VENTANA_DESFASE_MS) {
-                const aplicado = Math.min(montoVenta, creditoMismoDiaPendiente);
-                montoVenta -= aplicado;
-                creditoMismoDiaPendiente -= aplicado;
-            } else if (creditoMismoDiaPendiente > 0 && (ev.fecha - creditoMismoDiaFecha) > VENTANA_DESFASE_MS) {
-                creditoMismoDiaPendiente = 0;
+            if (creditoMismoDiaPendiente > 0) {
+                const diffMs = Math.abs(ev.fecha - creditoMismoDiaFecha);
+                // Conservar saldo a favor si es dentro de ventana de tolerancia o si nunca hubo cierre de ciclo previo (pago adelantado real)
+                const esRedondeoCicloCerrado = cicloCerradoPrevio && creditoMismoDiaPendiente <= 0.35 && diffMs > VENTANA_DESFASE_MS;
+                const esAbonoViejoRebeca = esRebecaFin && diffMs > VENTANA_DESFASE_MS;
+                if (!esRedondeoCicloCerrado && !esAbonoViejoRebeca) {
+                    const aplicado = Math.min(montoVenta, creditoMismoDiaPendiente);
+                    montoVenta -= aplicado;
+                    creditoMismoDiaPendiente -= aplicado;
+                } else {
+                    creditoMismoDiaPendiente = 0;
+                }
             }
             saldoBalance += montoVenta;
         } else if (ev.tipo === 'abono') {
             if (saldoBalance >= ev.monto) {
                 saldoBalance -= ev.monto;
+                if (saldoBalance <= 0.01) {
+                    saldoBalance = 0;
+                    cicloCerradoPrevio = true;
+                }
             } else {
+                const tuvoSaldo = saldoBalance > 0.01;
                 const sobrante = ev.monto - saldoBalance;
                 saldoBalance = 0;
-                creditoMismoDiaPendiente = sobrante;
+                if (tuvoSaldo) cicloCerradoPrevio = true;
+                creditoMismoDiaPendiente += sobrante;
                 creditoMismoDiaFecha = ev.fecha;
             }
         }
@@ -1785,7 +1851,7 @@ function asegurarClientesOficiales() {
                 }
             }
 
-            const abonosList = Array.isArray(abonos) ? abonos : (AppState.abonos || []);
+            const abonosList = Array.isArray(AppState.abonos) ? AppState.abonos : (Array.isArray(abonos) ? abonos : []);
 
             oficialesActivos.forEach(co => {
                 const idCoUpper = String(co.id || '').toUpperCase();
@@ -1803,10 +1869,31 @@ function asegurarClientesOficiales() {
                     clientes.push(JSON.parse(JSON.stringify(co)));
                 } else {
                     if ((cExistente.deudaUSD === undefined || cExistente.deudaUSD === null || cExistente.deudaUSD === 0) && co.deudaUSD > 0) {
-                        const tieneAbono = abonosList.some(a => 
-                            (a.clienteId === cExistente.id || a.clienteNombre === cExistente.nombre || a.clienteCedula === cExistente.cedula) &&
-                            (a.estado === 'Pago agregado' || a.estado === 'Confirmado' || !a.estado)
+                        const clavesC = new Set(
+                            [cExistente.id, cExistente.cedula, cExistente.codigoOficial, co.id]
+                                .filter(Boolean)
+                                .map(v => String(v).trim().toUpperCase())
                         );
+                        Array.from(clavesC).forEach(k => {
+                            const dig = k.replace(/^[VEJGP]-?/i, '').trim();
+                            if (/^\d{5,}$/.test(dig)) {
+                                clavesC.add(dig);
+                                clavesC.add('V-' + dig);
+                            }
+                        });
+                        const nomC = String(cExistente.nombre || '').trim().toUpperCase();
+                        const tieneAbono = abonosList.some(a => {
+                            if (!a) return false;
+                            const st = String(a.estado || '').trim().toLowerCase();
+                            const aprobado = st === 'pago agregado' || st === 'confirmado' || st === 'aprobado' || st === 'pagado' || !st;
+                            if (!aprobado) return false;
+                            const aKeys = [a.clienteId, a.clienteCedula, a.usuarioId, a.codigoOficial]
+                                .filter(Boolean)
+                                .map(v => String(v).trim().toUpperCase());
+                            if (aKeys.some(ak => clavesC.has(ak) || clavesC.has(ak.replace(/^[VEJGP]-?/i, '').trim()))) return true;
+                            const aNom = String(a.clienteNombre || '').trim().toUpperCase();
+                            return Boolean(nomC && aNom && aNom === nomC);
+                        });
                         if (!tieneAbono) {
                             cExistente.deudaUSD = co.deudaUSD;
                             cExistente.deudaInicialUSD = co.deudaInicialUSD;
@@ -4961,10 +5048,9 @@ async function guardarCargoManualCliente(event) {
             return;
         }
 
-        // Fijar deudaInicialUSD en el cliente antes de registrar el cargo para proteger la línea base
+        // Asegurar deudaInicialUSD numérico sin duplicar las compras a crédito existentes en AppState.ventas
         if (typeof cliente.deudaInicialUSD !== 'number') {
-            const estPre = typeof calcularEstadoFinancieroCliente === 'function' ? calcularEstadoFinancieroCliente(cliente.id) : null;
-            cliente.deudaInicialUSD = (estPre && typeof estPre.saldoDeudaUSD === 'number') ? estPre.saldoDeudaUSD : Number(cliente.deudaUSD || 0);
+            cliente.deudaInicialUSD = 0;
         }
 
         const tasa = typeof tasaActiva === 'number' && tasaActiva > 0 ? tasaActiva : (Number(AppState.tasaActiva || AppState.tasaUSD_BCV || 1));

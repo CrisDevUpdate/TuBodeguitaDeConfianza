@@ -175,36 +175,54 @@ async function procesarVerificacionTransaccion(id, opciones = {}) {
         tx.estado = 'Pago agregado';
         tx.fechaVerificacion = fechaLocalAhora;
         tx.observacion = 'Transacción validada y agregada al historial.';
-        tx.montoVES = Number(normalizarMontoTransaccion(tx.montoVES).toFixed(2));
-        tx.montoUSD = calcularMontoUSDDesdeBs(tx.montoVES);
 
-        // Localizar cliente con coincidencia flexible (id, cedula, usuarioId, codigoOficial, nombre)
-        const _txClaves = [tx.clienteId, tx.clienteCedula, tx.usuarioId, tx.codigoOficial]
-            .filter(Boolean)
-            .map(v => String(v).trim().toUpperCase());
-        const _txNom = String(tx.clienteNombre || '').trim().toLowerCase();
-        const clienteAsociado = (AppState.clientes || []).find(c => {
-            if (!c) return false;
-            const cKeys = [c.id, c.cedula, c.usuarioId, c.codigoOficial, ...(Array.isArray(c.codigosAnteriores) ? c.codigosAnteriores : [])]
-                .filter(Boolean)
-                .map(v => String(v).trim().toUpperCase());
-            if (_txClaves.some(k => cKeys.includes(k))) return true;
-            if (_txNom && c.nombre && c.nombre.trim().toLowerCase() === _txNom) return true;
-            return false;
-        });
+        const esDivisaTx = tx.esDivisasUSD === true || tx.monedaOriginal === 'USD' ||
+            String(tx.tipo || tx.metodo || '').includes('USD') ||
+            String(tx.tipo || tx.metodo || '').includes('Divisa');
+        const tasaTx = Number(tx.tasaMomento || tasaActiva || AppState.tasaActiva || AppState.tasaUSD_BCV || 0);
+        if (esDivisaTx) {
+            tx.montoUSD = Number(Number(tx.montoUSD || 0).toFixed(2));
+            if (tx.montoUSD <= 0 && Number(tx.montoVES || 0) > 0 && tasaTx > 0) {
+                tx.montoUSD = Number((Number(tx.montoVES) / tasaTx).toFixed(2));
+            }
+            if ((!tx.montoVES || Number(tx.montoVES) <= 0) && tx.montoUSD > 0 && tasaTx > 0) {
+                tx.montoVES = Number((tx.montoUSD * tasaTx).toFixed(2));
+            } else {
+                tx.montoVES = Number(normalizarMontoTransaccion(tx.montoVES).toFixed(2));
+            }
+        } else {
+            tx.montoVES = Number(normalizarMontoTransaccion(tx.montoVES).toFixed(2));
+            if (!tx.montoUSD || Number(tx.montoUSD) <= 0) {
+                tx.montoUSD = tasaTx > 0 ? Number((tx.montoVES / tasaTx).toFixed(2)) : calcularMontoUSDDesdeBs(tx.montoVES);
+            } else {
+                tx.montoUSD = Number(Number(tx.montoUSD).toFixed(2));
+            }
+        }
+        tx.esDivisasUSD = esDivisaTx;
+        tx.monedaOriginal = esDivisaTx ? 'USD' : 'VES';
 
-        let abonoAsociado = (Array.isArray(AppState.abonos) ? AppState.abonos : abonos).find(a => 
-            a.transaccionId === tx.id || a.id === tx.id || (a.referencia && tx.referencia && a.referencia === tx.referencia)
+        // Localizar cliente con coincidencia universal (id, cedula con/sin V-, usuarioId, codigoOficial, nombre)
+        const clienteAsociado = typeof encontrarClienteParaPago === 'function'
+            ? encontrarClienteParaPago(tx)
+            : (AppState.clientes || []).find(c => c && String(c.id).trim().toUpperCase() === String(tx.clienteId || '').trim().toUpperCase());
+
+        let abonoAsociado = (Array.isArray(AppState.abonos) ? AppState.abonos : abonos).find(a =>
+            a && (a.transaccionId === tx.id || a.id === tx.id || (a.referencia && tx.referencia && tx.referencia !== 'Efectivo' && tx.referencia !== 'N/A' && a.referencia === tx.referencia))
         );
         if (abonoAsociado) {
             abonoAsociado.estado = 'Pago agregado';
             abonoAsociado.fechaAprobacion = tx.fechaVerificacion;
             abonoAsociado.montoUSD = tx.montoUSD;
             abonoAsociado.montoVES = tx.montoVES;
+            abonoAsociado.esDivisasUSD = esDivisaTx;
+            abonoAsociado.monedaOriginal = esDivisaTx ? 'USD' : 'VES';
+            abonoAsociado.tasaMomento = tasaTx;
             if (clienteAsociado) {
                 abonoAsociado.clienteId = clienteAsociado.id || abonoAsociado.clienteId;
                 abonoAsociado.clienteCedula = clienteAsociado.cedula || abonoAsociado.clienteCedula || '';
                 abonoAsociado.clienteNombre = clienteAsociado.nombre || abonoAsociado.clienteNombre || '';
+                if (clienteAsociado.usuarioId) abonoAsociado.usuarioId = clienteAsociado.usuarioId;
+                if (clienteAsociado.codigoOficial) abonoAsociado.codigoOficial = clienteAsociado.codigoOficial;
             }
         } else {
             abonoAsociado = {
@@ -212,17 +230,21 @@ async function procesarVerificacionTransaccion(id, opciones = {}) {
                 transaccionId: tx.id,
                 clienteId: clienteAsociado?.id || tx.clienteId,
                 clienteCedula: clienteAsociado?.cedula || tx.clienteCedula || tx.clienteId || '',
+                usuarioId: clienteAsociado?.usuarioId || tx.usuarioId || '',
+                codigoOficial: clienteAsociado?.codigoOficial || tx.codigoOficial || '',
                 clienteNombre: clienteAsociado?.nombre || tx.clienteNombre || '',
-                fecha: tx.fechaVerificacion,
+                fecha: tx.fecha || tx.fechaVerificacion,
                 fechaAprobacion: tx.fechaVerificacion,
                 montoUSD: tx.montoUSD,
                 montoVES: tx.montoVES,
+                esDivisasUSD: esDivisaTx,
+                monedaOriginal: esDivisaTx ? 'USD' : 'VES',
                 metodo: tx.tipo,
+                formaPago: tx.tipo,
                 referencia: tx.referencia,
-                tasaMomento: tx.tasaMomento,
+                tasaMomento: tasaTx,
                 estado: 'Pago agregado'
             };
-            if (Array.isArray(abonos) && !abonos.some(a => a.id === abonoAsociado.id)) abonos.push(abonoAsociado);
             if (!AppState.abonos) AppState.abonos = [];
             if (!AppState.abonos.some(a => a.id === abonoAsociado.id)) AppState.abonos.push(abonoAsociado);
         }
@@ -2020,15 +2042,21 @@ function guardarAbono(e) {
     transacciones.push(tx);
 
     // Crear el abono como "PENDIENTE_CONFIRMACION" (NO descuenta deuda hasta ser aprobado)
+    const esDivisaAbono = metodo === 'Efectivo USD';
     const nuevoAbono = {
         id: 'A' + ((AppState.abonos || []).length + 1) + '_' + Date.now().toString().slice(-4),
         transaccionId: tx.id,
         clienteId,
         clienteNombre: clienteObj?.nombre || 'Cliente',
         clienteCedula: clienteObj?.cedula || clienteId,
+        usuarioId: clienteObj?.usuarioId || '',
+        codigoOficial: clienteObj?.codigoOficial || '',
         fecha: fechaAhora,
         montoUSD,
         montoVES,
+        esDivisasUSD: esDivisaAbono,
+        monedaOriginal: esDivisaAbono ? 'USD' : 'VES',
+        formaPago: tipoTx,
         metodo: tipoTx,
         referencia,
         tasaMomento: tasaActiva,
@@ -2214,22 +2242,28 @@ async function aprobarAbonoReportadoAdmin(abonoId) {
 
     if (!confirmado) return false;
 
-    // 1. Marcar abono como confirmado con fecha local consistente
+    const yaAprobadoPrevio = ['pago agregado', 'confirmado', 'aprobado', 'pagado'].includes(String(abono.estado || '').trim().toLowerCase());
+
+    // 1. Marcar abono como confirmado con fecha local consistente y metadatos de moneda íntegros
     abono.estado = 'Pago agregado';
     abono.fechaAprobacion = (typeof fechaHoraActual === 'function')
         ? fechaHoraActual()
         : ((typeof obtenerFechaHoraLocal === 'function')
             ? obtenerFechaHoraLocal()
             : new Date().toLocaleDateString('en-CA') + ' ' + new Date().toTimeString().slice(0, 5));
-    if (!abono.montoUSD || Number(abono.montoUSD) <= 0) abono.montoUSD = usdFmtVal;
-    if (!abono.montoVES || Number(abono.montoVES) <= 0) abono.montoVES = vesFmtVal;
+    abono.montoUSD = usdFmtVal;
+    abono.montoVES = vesFmtVal;
+    abono.esDivisasUSD = esDivisaAbn;
+    abono.monedaOriginal = abono.monedaOriginal || (esDivisaAbn ? 'USD' : 'VES');
+    if (!abono.tasaMomento && tasaActiva > 0) abono.tasaMomento = tasaActiva;
 
-    // 2. Localizar cliente de forma universal, enlazar claves y recalcular deuda real
+    // 2. Localizar cliente de forma universal, enlazar todas sus claves y recalcular deuda real
     const cliente = encontrarClienteParaPago(abono);
     if (cliente) {
         abono.clienteId = cliente.id || abono.clienteId;
         if (!abono.clienteCedula && cliente.cedula) abono.clienteCedula = cliente.cedula;
         if (!abono.clienteNombre && cliente.nombre) abono.clienteNombre = cliente.nombre;
+        if (cliente.usuarioId && !abono.usuarioId) abono.usuarioId = cliente.usuarioId;
         if (cliente.codigoOficial && !abono.codigoOficial) abono.codigoOficial = cliente.codigoOficial;
 
         cliente.ultimoAbonoFecha = new Date().toISOString();
@@ -2243,8 +2277,8 @@ async function aprobarAbonoReportadoAdmin(abonoId) {
         }
     }
 
-    // 3. Liberar y acreditar puntos de lealtad
-    if (typeof otorgarPuntosPorCompra === 'function' && Number(abono.montoUSD || 0) > 0) {
+    // 3. Liberar y acreditar puntos de lealtad (solo la primera vez que se aprueba)
+    if (!yaAprobadoPrevio && typeof otorgarPuntosPorCompra === 'function' && Number(abono.montoUSD || 0) > 0) {
         otorgarPuntosPorCompra(cliente?.id || abono.clienteId, Number(abono.montoUSD), 'Abono Conciliado por Admin');
     }
 
@@ -2707,16 +2741,18 @@ window.aprobarPagoPorVerificarAdmin = async function(id) {
         }
     }
 
-    // 2. Detectar CUALQUIER abono (ABONO, ABONO_DIRECTO_*, ABONO_EFECTIVO, ABN_*, o pago sin venta asociada)
+    // 2. Detectar CUALQUIER abono (ABONO, ABONO_DIRECTO_*, ABONO_EFECTIVO, ABN_*, o cualquier pago sin venta asociada)
     const tipoRegUpper = String(item.tipoRegistro || '').trim().toUpperCase();
     const origenLower = String(item.origen || '').trim().toLowerCase();
     const idUpper = String(item.id || '').trim().toUpperCase();
+    const esVentaRegistrada = Boolean(venta || tipoRegUpper === 'VENTA' || tipoRegUpper.includes('PEDIDO') || idUpper.startsWith('PED_') || idUpper.startsWith('V'));
     const esAbonoPago = Boolean(
         item.abonoId ||
         tipoRegUpper.includes('ABONO') ||
         origenLower.includes('abono') ||
         idUpper.startsWith('ABN_') ||
-        (/^A\d+_/.test(idUpper) && !venta)
+        (/^A\d+_/.test(idUpper) && !venta) ||
+        (!esVentaRegistrada && !venta)
     );
 
     const { esDivisa: esDivisaPago, montoUSD: montoUSDFmt, montoVES: montoVESFmt } = typeof sanitizarAbonoMonedas === 'function'
@@ -2733,6 +2769,7 @@ window.aprobarPagoPorVerificarAdmin = async function(id) {
             (refVenta && a.referencia && String(a.referencia).trim().toLowerCase() === refVenta && String(a.clienteId || '').toUpperCase() === String(item.clienteId || '').toUpperCase())
         ));
 
+        const yaAprobadoPrevio = Boolean(abono && ['pago agregado', 'confirmado', 'aprobado', 'pagado'].includes(String(abono.estado || '').trim().toLowerCase()));
         const cliente = encontrarClienteParaPago(abono || item);
 
         if (!abono) {
@@ -2742,10 +2779,13 @@ window.aprobarPagoPorVerificarAdmin = async function(id) {
                 transaccionId: item.transaccionId || '',
                 clienteId: cliente?.id || item.clienteId || item.clienteCedula || '',
                 clienteCedula: cliente?.cedula || item.clienteCedula || item.clienteId || '',
-                codigoOficial: cliente?.codigoOficial || '',
+                usuarioId: cliente?.usuarioId || item.usuarioId || '',
+                codigoOficial: cliente?.codigoOficial || item.codigoOficial || '',
                 clienteNombre: cliente?.nombre || item.clienteNombre || 'Cliente',
                 montoUSD: montoUSDFmt,
                 montoVES: montoVESFmt,
+                esDivisasUSD: esDivisaPago,
+                monedaOriginal: item.monedaOriginal || (esDivisaPago ? 'USD' : 'VES'),
                 formaPago: item.metodoPago || item.tipoPago || item.formaPago || 'Pago Móvil',
                 metodo: item.metodoPago || item.tipoPago || item.metodo || 'Pago Móvil',
                 referencia: item.referencia || 'N/A',
@@ -2755,18 +2795,19 @@ window.aprobarPagoPorVerificarAdmin = async function(id) {
                 estado: 'Pago agregado'
             };
             AppState.abonos.push(abono);
-            if (typeof abonos !== 'undefined' && Array.isArray(abonos) && !abonos.some(a => a.id === abono.id)) {
-                abonos.push(abono);
-            }
         } else {
             abono.estado = 'Pago agregado';
             abono.fechaAprobacion = fechaLocalAhora;
-            if (!abono.montoUSD || Number(abono.montoUSD) <= 0) abono.montoUSD = montoUSDFmt;
-            if (!abono.montoVES || Number(abono.montoVES) <= 0) abono.montoVES = montoVESFmt;
+            abono.montoUSD = montoUSDFmt;
+            abono.montoVES = montoVESFmt;
+            abono.esDivisasUSD = esDivisaPago;
+            abono.monedaOriginal = abono.monedaOriginal || item.monedaOriginal || (esDivisaPago ? 'USD' : 'VES');
+            if (!abono.tasaMomento) abono.tasaMomento = Number(item.tasaMomento || AppState.tasaActiva || AppState.tasaUSD_BCV || 0);
             if (cliente) {
                 abono.clienteId = cliente.id || abono.clienteId;
                 if (!abono.clienteCedula && cliente.cedula) abono.clienteCedula = cliente.cedula;
                 if (!abono.clienteNombre && cliente.nombre) abono.clienteNombre = cliente.nombre;
+                if (cliente.usuarioId && !abono.usuarioId) abono.usuarioId = cliente.usuarioId;
                 if (cliente.codigoOficial && !abono.codigoOficial) abono.codigoOficial = cliente.codigoOficial;
             }
         }
@@ -2791,8 +2832,8 @@ window.aprobarPagoPorVerificarAdmin = async function(id) {
             }
         }
 
-        // Liberación y acreditación proporcional de los puntos de lealtad congelados
-        if (typeof otorgarPuntosPorCompra === 'function' && Number(abono.montoUSD || 0) > 0) {
+        // Liberación y acreditación proporcional de los puntos de lealtad congelados (sin duplicar)
+        if (!yaAprobadoPrevio && typeof otorgarPuntosPorCompra === 'function' && Number(abono.montoUSD || 0) > 0) {
             otorgarPuntosPorCompra(cliente?.id || abono.clienteId, Number(abono.montoUSD), 'Abono Conciliado por Admin');
         }
     }

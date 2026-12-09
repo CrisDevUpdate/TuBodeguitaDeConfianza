@@ -1432,7 +1432,7 @@ async function deshacerVentaCompra(ventaId, clienteIdOpcional) {
         if (!it || !it.productoId || it.productoId === 'SALDO_INICIAL' || it.productoId === 'CARGO_MANUAL') return;
         const prod = prodsList.find(p => p.id === it.productoId || p.codigo === it.productoId);
         if (prod) {
-            const cant = Number(it.cantidad || 1);
+            const cant = Number(it.stockDescontado || (Number(it.cantidad || 1) * Number(it.factorStock || 1)));
             if (window.InventoryApp?.StockService?.devolver) {
                 window.InventoryApp.StockService.devolver(prod.id, cant);
             } else {
@@ -1452,15 +1452,22 @@ async function deshacerVentaCompra(ventaId, clienteIdOpcional) {
         ventas = ventas.filter(v => String(v.id) !== String(venta.id));
     }
 
-    // 3. Quitar de transacciones y pagos por verificar si estuvieran vinculados
+    // 3. Quitar de transacciones y pagos por verificar si estuvieran vinculados (sin borrar otras ventas por referencias genéricas)
+    const refsGenericas = new Set(['', 'n/a', 'sin ref', 'crédito-registrado', 'credito-registrado', 'cuenta corriente', 'venta-web', 'crédito auto-servicio', 'credito auto-servicio', 'efectivo', 'efectivo-usd', 'efectivo-ves']);
+    const refVentaLimpia = String(venta.referencia || '').trim().toLowerCase();
+    const usarRefUnica = Boolean(refVentaLimpia && !refsGenericas.has(refVentaLimpia));
     if (Array.isArray(AppState.transacciones)) {
-        AppState.transacciones = AppState.transacciones.filter(t => 
-            String(t.id) !== String(venta.id) && String(t.pedidoId) !== String(venta.id) && (!venta.referencia || t.referencia !== venta.referencia)
+        AppState.transacciones = AppState.transacciones.filter(t =>
+            String(t.id) !== String(venta.id) &&
+            String(t.pedidoId) !== String(venta.id) &&
+            (!usarRefUnica || String(t.referencia || '').trim().toLowerCase() !== refVentaLimpia)
         );
     }
     if (typeof transacciones !== 'undefined' && Array.isArray(transacciones)) {
-        transacciones = transacciones.filter(t => 
-            String(t.id) !== String(venta.id) && String(t.pedidoId) !== String(venta.id) && (!venta.referencia || t.referencia !== venta.referencia)
+        transacciones = transacciones.filter(t =>
+            String(t.id) !== String(venta.id) &&
+            String(t.pedidoId) !== String(venta.id) &&
+            (!usarRefUnica || String(t.referencia || '').trim().toLowerCase() !== refVentaLimpia)
         );
     }
     if (Array.isArray(AppState.pagosPorVerificar)) {
@@ -1500,7 +1507,7 @@ async function deshacerVentaCompra(ventaId, clienteIdOpcional) {
                 }
             }
             if (window.InventoryApp?.Firebase?.guardarCliente) {
-                window.InventoryApp.Firebase.guardarCliente(clienteTarget).catch(() => {});
+                window.InventoryApp.Firebase.guardarCliente(clienteTarget, { force: true }).catch(() => {});
             }
         }
     }

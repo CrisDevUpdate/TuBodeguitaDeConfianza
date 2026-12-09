@@ -2599,6 +2599,14 @@ ${notif.mensaje}
             return;
         }
 
+        if (typeof window.rechazarPagoOVerificacionUnificado !== 'function' && window.InventoryApp?.ModuleLoader?.cargarBundle) {
+            try {
+                await window.InventoryApp.ModuleLoader.cargarBundle('transacciones');
+            } catch (err) {
+                console.warn('[Notificaciones] No se pudo cargar el módulo de transacciones:', err);
+            }
+        }
+
         try {
             if (typeof window.rechazarPagoOVerificacionUnificado === 'function') {
                 await window.rechazarPagoOVerificacionUnificado(targetId);

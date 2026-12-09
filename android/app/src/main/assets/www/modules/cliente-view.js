@@ -1839,14 +1839,34 @@ function calcularMetricasCompradoCliente(estadoFin, usuario, ventasCliente, abon
     let totalCompradoCicloUSD = 0;
     let totalAbonadoCicloUSD = 0;
 
+    const parseFechaSeguro = (ent, esAbono = false) => {
+        if (!ent) return esAbono ? Number.MAX_SAFE_INTEGER : 0;
+        if (!esAbono) {
+            const idUp = String(ent.id || '').toUpperCase();
+            if (idUp.startsWith('V_FIADO_') || idUp.includes('FUSION') || (Array.isArray(ent.items) && ent.items.some(i => i && i.productoId === 'SALDO_INICIAL'))) {
+                return 0;
+            }
+        }
+        const raw = esAbono ? (ent.fechaAprobacion || ent.fecha || ent.fechaISO) : (ent.fecha || ent.fechaISO);
+        if (!raw) return esAbono ? Number.MAX_SAFE_INTEGER : 0;
+        const str = String(raw).trim();
+        const isoSpace = str.match(/^(\d{4})-(\d{2})-(\d{2})[\sT](\d{2}):(\d{2})(?::(\d{2}))?/);
+        if (isoSpace) {
+            const d = new Date(Number(isoSpace[1]), Number(isoSpace[2]) - 1, Number(isoSpace[3]), Number(isoSpace[4]), Number(isoSpace[5]), Number(isoSpace[6] || 0));
+            if (!isNaN(d.getTime())) return d.getTime();
+        }
+        const parsed = new Date(str).getTime();
+        return !isNaN(parsed) && parsed > 0 ? parsed : (esAbono ? Number.MAX_SAFE_INTEGER : 0);
+    };
+
     const eventos = [];
     (ventasCliente || []).forEach(v => {
-        const esCred = v.tipo === 'Crédito' || v.tipo === 'credito' || v.tipoPago === 'Crédito' || !v.tipo;
+        const esCred = v.tipo === 'Crédito' || v.tipo === 'credito' || v.tipoPago === 'Crédito' || v.esCredito === true || String(v.id || '').toUpperCase().startsWith('CRE_') || String(v.id || '').toUpperCase().startsWith('V_FIADO_') || !v.tipo;
         if (esCred) {
             eventos.push({
                 tipo: 'venta',
                 monto: Number(v.total || v.totalUSD || 0),
-                fecha: new Date(v.fecha || 0).getTime()
+                fecha: parseFechaSeguro(v, false)
             });
         }
     });
@@ -1857,11 +1877,15 @@ function calcularMetricasCompradoCliente(estadoFin, usuario, ventasCliente, abon
         eventos.push({
             tipo: 'abono',
             monto: montoUSD,
-            fecha: new Date(a.fecha || 0).getTime()
+            fecha: parseFechaSeguro(a, true)
         });
     });
 
-    eventos.sort((a, b) => a.fecha - b.fecha);
+    eventos.sort((a, b) => {
+        if (a.fecha !== b.fecha) return a.fecha - b.fecha;
+        if (a.tipo !== b.tipo) return a.tipo === 'venta' ? -1 : 1;
+        return 0;
+    });
 
     let bal = 0;
     let idxUltimoCero = -1;
@@ -1957,17 +1981,41 @@ async function renderizarEstadoCuentaCliente() {
 
     const ventasCliente = estadoFin?.ventasCliente || [];
     const abonosAprobados = estadoFin?.abonosCliente || [];
+    const clavesCliCuenta = new Set();
+    [
+        cedula,
+        usuario.id,
+        usuario.cedula,
+        usuario.clienteId,
+        clienteEncontrado?.id,
+        clienteEncontrado?.cedula,
+        clienteEncontrado?.usuarioId,
+        clienteEncontrado?.codigoOficial,
+        ...(Array.isArray(clienteEncontrado?.codigosAnteriores) ? clienteEncontrado.codigosAnteriores : [])
+    ].forEach(val => {
+        if (!val) return;
+        const up = String(val).trim().toUpperCase();
+        if (!up) return;
+        clavesCliCuenta.add(up);
+        const dig = up.replace(/^[VEJGP]-?/i, '').trim();
+        if (/^\d{5,}$/.test(dig)) {
+            clavesCliCuenta.add(dig);
+            clavesCliCuenta.add('V-' + dig);
+        }
+    });
+    const uNomCuenta = String(usuario.nombre || '').trim().toUpperCase();
+    const cNomCuenta = String(clienteEncontrado?.nombre || '').trim().toUpperCase();
+
     const todosAbonosCliente = (AppState.abonos || []).filter(a => {
         if (!a) return false;
-        const aCId = String(a.clienteId || '').toUpperCase();
-        const aCCed = String(a.clienteCedula || '').toUpperCase();
-        const aUId = String(a.usuarioId || '').toUpperCase();
-        const aNom = String(a.clienteNombre || '').toUpperCase();
-        const uCed = String(cedula || '').toUpperCase();
-        const uId = String(usuario.id || '').toUpperCase();
-        const uNom = String(usuario.nombre || '').toUpperCase();
-        const cId = clienteEncontrado ? String(clienteEncontrado.id || '').toUpperCase() : '';
-        return (cId && aCId === cId) || (uCed && (aCCed === uCed || aCId === uCed)) || (uId && aUId === uId) || (uNom && aNom === uNom);
+        const aKeys = [a.clienteId, a.clienteCedula, a.usuarioId, a.codigoOficial]
+            .filter(Boolean)
+            .map(v => String(v).trim().toUpperCase());
+        if (aKeys.some(ak => clavesCliCuenta.has(ak) || clavesCliCuenta.has(ak.replace(/^[VEJGP]-?/i, '').trim()))) {
+            return true;
+        }
+        const aNom = String(a.clienteNombre || '').trim().toUpperCase();
+        return Boolean(aNom && ((uNomCuenta && aNom === uNomCuenta) || (cNomCuenta && aNom === cNomCuenta)));
     });
 
     const tasa = Number(AppState.tasaActiva || AppState.tasaUSD_BCV || 0);
@@ -3143,29 +3191,32 @@ function obtenerDeudaActualCliente(opciones = {}) {
         }
     }
 
-    // 3. Cálculo directo mediante calcularEstadoFinancieroCliente
+    // 3. Cálculo directo mediante calcularEstadoFinancieroCliente (fuente de verdad única)
+    let calculoFinancieroValido = false;
     if (saldoUSD <= 0 && typeof calcularEstadoFinancieroCliente === 'function') {
         let estado = null;
         if (opciones && opciones.clienteId) {
             estado = calcularEstadoFinancieroCliente(opciones.clienteId);
         } else if (usuario) {
             estado = calcularEstadoFinancieroCliente(usuario);
-            if ((!estado || estado.saldoDeudaUSD <= 0) && usuario.clienteId) {
+            if (!estado && usuario.clienteId) {
                 estado = calcularEstadoFinancieroCliente(usuario.clienteId);
             }
-            if ((!estado || estado.saldoDeudaUSD <= 0) && usuario.cedula) {
+            if (!estado && usuario.cedula) {
                 estado = calcularEstadoFinancieroCliente(usuario.cedula);
             }
         }
 
-        if (estado && typeof estado.saldoDeudaUSD === 'number' && estado.saldoDeudaUSD > 0) {
-            saldoUSD = Number(estado.saldoDeudaUSD);
-            if (estado.saldoDeudaVES) saldoVES = Number(estado.saldoDeudaVES);
+        if (estado && typeof estado.saldoDeudaUSD === 'number') {
+            calculoFinancieroValido = true;
+            saldoUSD = Number(Math.max(0, estado.saldoDeudaUSD));
+            saldoVES = typeof estado.saldoDeudaVES === 'number' ? Number(Math.max(0, estado.saldoDeudaVES)) : 0;
         }
     }
 
-    // 4. Búsqueda directa en AppState.clientes y CLIENTES_OFICIALES
-    if (saldoUSD <= 0 && usuario) {
+    // 4. Búsqueda directa de respaldo SOLO si calcularEstadoFinancieroCliente no estuvo disponible
+    // (evita resucitar deudaInicialUSD o CLIENTES_OFICIALES.deudaUSD cuando el cliente ya está solvente en $0.00)
+    if (!calculoFinancieroValido && saldoUSD <= 0 && usuario) {
         const uCed = String(usuario.cedula || usuario.id || '').trim().toUpperCase();
         const uCliId = String(usuario.clienteId || '').trim().toUpperCase();
         const uNom = String(usuario.nombre || '').trim().toUpperCase();
@@ -3179,17 +3230,8 @@ function obtenerDeudaActualCliente(opciones = {}) {
         });
 
         if (cli) {
-            const d = Number(cli.deudaUSD || cli.deudaInicialUSD || 0);
+            const d = Number(cli.deudaUSD || 0);
             if (d > 0) saldoUSD = d;
-        }
-
-        if (saldoUSD <= 0 && typeof CLIENTES_OFICIALES !== 'undefined' && Array.isArray(CLIENTES_OFICIALES)) {
-            const co = CLIENTES_OFICIALES.find(c => {
-                const cId = String(c.id || '').trim().toUpperCase();
-                const cNom = String(c.nombre || '').trim().toUpperCase();
-                return (uCliId && cId === uCliId) || (uCed && cId === uCed) || (uNom && cNom === uNom);
-            });
-            if (co && Number(co.deudaUSD || 0) > 0) saldoUSD = Number(co.deudaUSD);
         }
     }
 
@@ -3646,6 +3688,7 @@ async function procesarReportePagoCliente() {
         clienteId: idCliFinal,
         clienteNombre: nomCliFinal,
         clienteCedula: cedCliFinal,
+        codigoOficial: cliVinculado?.codigoOficial || '',
         usuarioId: usuario.id || null,
         montoUSD: montoUSD,
         montoVES: montoVES,
