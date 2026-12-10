@@ -2079,100 +2079,193 @@ async function renderizarEstadoCuentaCliente() {
 
     const fInit = window._clienteCuentaFiltros;
 
+    // Calcular pagos pendientes de verificación para mostrar aviso proactivo al cliente
+    const abonosPendientes = todosAbonosCliente.filter(a => a && a.estado === 'PENDIENTE_CONFIRMACION');
+    let pendientesUSD = 0;
+    let pendientesVES = 0;
+    abonosPendientes.forEach(a => {
+        const tasaAb = Number(a.tasaMomento || tasa || 0);
+        const san = (typeof sanitizarAbonoMonedas === 'function')
+            ? sanitizarAbonoMonedas(a, tasaAb)
+            : { montoUSD: Number(a.montoUSD || 0), montoVES: Number(a.montoVES || 0) };
+        pendientesUSD += Number(san.montoUSD || 0);
+        pendientesVES += Number(san.montoVES || 0);
+    });
+
+    // Progreso de pago del ciclo activo (siempre coherente con saldoDeudaUSD)
+    const baseCicloUSD = Math.max(Number(totalCompradoUSD || 0), Number(saldoDeudaUSD || 0) + Number(totalAbonadoUSD || 0));
+    const pagadoCicloUSD = Math.max(0, Math.min(baseCicloUSD, baseCicloUSD - Number(saldoDeudaUSD || 0)));
+    const pctPagadoCiclo = baseCicloUSD > 0.01 ? Math.min(100, Math.max(0, Math.round((pagadoCicloUSD / baseCicloUSD) * 100))) : 0;
+
     container.innerHTML = `
         <div class="customer-account-container" id="customer-account-view">
-            <!-- 💳 TARJETA PRINCIPAL DE ESTADO DE CUENTA (HERO WALLET CARD) -->
-            <section class="hero-wallet-card ${esSolvente ? 'wallet-solvente' : 'wallet-deuda'}">
-                <div class="wallet-card-header">
-                    <span class="wallet-chip-label">
-                        <i class="fas ${esSolvente ? 'fa-shield-check' : 'fa-wallet'}"></i>
-                        ${esSolvente ? 'Billetera Solvente' : 'Saldo Pendiente de Pago'}
-                    </span>
-                    <span class="wallet-status-tag">
-                        <i class="fas ${esSolvente ? 'fa-circle-check' : 'fa-clock'}"></i>
-                        ${esSolvente ? 'Al día' : 'Pendiente'}
-                    </span>
-                </div>
-
-                <div class="wallet-balance-block">
-                    <span class="wallet-balance-title">
-                        ${esSolvente ? 'Deuda Actual' : 'Total a Pagar'}
-                    </span>
-                    <div class="wallet-balance-amount">
-                        $${saldoDeudaUSD.toFixed(2)}
-                        <span class="wallet-balance-currency">USD</span>
+            <!-- 💳 BLOQUE SUPERIOR: SALDO PRINCIPAL + RESUMEN DE MÉTRICAS -->
+            <div class="ca-overview-grid">
+                <section class="hero-wallet-card ${esSolvente ? 'wallet-solvente' : 'wallet-deuda'}">
+                    <div class="wallet-card-header">
+                        <span class="wallet-chip-label">
+                            <i class="fas ${esSolvente ? 'fa-shield-check' : 'fa-wallet'}"></i>
+                            ${esSolvente ? 'Estado de Cuenta' : 'Saldo Pendiente'}
+                        </span>
+                        <span class="wallet-status-indicator">
+                            <span class="wallet-status-dot"></span>
+                            ${esSolvente ? 'Al día' : 'Por pagar'}
+                        </span>
                     </div>
-                    <span class="wallet-balance-ves">
-                        ≈ Bs. ${tasa > 0 ? formatVES(saldoDeudaVES) : '—'}
-                    </span>
-                </div>
 
-                <button type="button" class="wallet-cta-btn" onclick="abrirModalReportarPagoCliente({ saldoUSD: ${saldoDeudaUSD}, saldoVES: ${saldoDeudaVES} })">
-                    <i class="fas fa-credit-card"></i>
-                    <span>Pagar / Reportar Abono</span>
-                </button>
-            </section>
-
-            <!-- 📊 3. GRILLA DE MÉTRICAS COMPACTA (2x2 GRID METRICS) -->
-            <section class="customer-metrics-grid">
-                <!-- Total Comprado -->
-                <div class="metric-soft-card" role="button" tabindex="0" onclick="cambiarVistaCuentaCliente('compras')" title="Ver mis compras y deudas" style="cursor:pointer;">
-                    <div class="metric-header">
-                        <div class="metric-icon-box metric-icon-blue">
-                            <i class="fas fa-bag-shopping"></i>
+                    <div class="wallet-balance-block">
+                        <span class="wallet-balance-title">
+                            ${esSolvente ? 'Deuda actual' : 'Total a pagar'}
+                        </span>
+                        <div class="wallet-balance-amount">
+                            $${saldoDeudaUSD.toFixed(2)}
+                            <span class="wallet-balance-currency">USD</span>
                         </div>
-                        <span class="metric-label">Total Comprado</span>
-                    </div>
-                    <div class="metric-value">$${totalCompradoUSD.toFixed(2)}</div>
-                    <span class="metric-subtext">Bs. ${formatVES(totalCompradoVES)}</span>
-                    ${esAdminReal 
-                        ? `<div style="margin-top:4px;"><span class="badge" style="background:#e0f2fe; color:#0369a1; font-size:0.65rem; font-weight:700; padding:2px 6px; border-radius:4px;" title="Total histórico visible solo para administración. El cliente solvente ve $0.00">👑 Histórico Admin: $${totalCompradoHistoricoUSD.toFixed(2)}</span></div>` 
-                        : (esSolvente ? `<div style="margin-top:4px;"><span class="badge" style="background:#dcfce7; color:#15803d; font-size:0.65rem; font-weight:700; padding:2px 6px; border-radius:4px;"><i class="fas fa-check"></i> Al día ($0.00)</span></div>` : `<div style="margin-top:4px;"><span class="badge" style="background:#fef3c7; color:#b45309; font-size:0.65rem; font-weight:700; padding:2px 6px; border-radius:4px;"><i class="fas fa-clock"></i> Ciclo activo</span></div>`)}
-                </div>
-
-                <!-- Total Abonado -->
-                <div class="metric-soft-card" role="button" tabindex="0" onclick="cambiarVistaCuentaCliente('pagos')" title="Ver mis pagos y abonos" style="cursor:pointer;">
-                    <div class="metric-header">
-                        <div class="metric-icon-box metric-icon-green">
-                            <i class="fas fa-receipt"></i>
+                        <div class="wallet-balance-secondary">
+                            <span>≈ Bs. ${tasa > 0 ? formatVES(saldoDeudaVES) : '—'}</span>
+                            ${tasa > 0 ? `<span class="wallet-rate-note">· Tasa Bs. ${formatVES(tasa)}</span>` : ''}
                         </div>
-                        <span class="metric-label">Total Abonado</span>
                     </div>
-                    <div class="metric-value">$${totalAbonadoUSD.toFixed(2)}</div>
-                    <span class="metric-subtext">Bs. ${formatVES(totalAbonadoVES)} ${esAdminReal ? `(${abonosAprobados.length})` : (esSolvente ? '(Cuenta saldada)' : `(${abonosAprobados.length})`)}</span>
-                    ${esAdminReal ? `<div style="margin-top:4px;"><span class="badge" style="background:#e0f2fe; color:#0369a1; font-size:0.65rem; font-weight:700; padding:2px 6px; border-radius:4px;">👑 Histórico Admin</span></div>` : (esSolvente ? `<div style="margin-top:4px;"><span class="badge" style="background:#dcfce7; color:#15803d; font-size:0.65rem; font-weight:700; padding:2px 6px; border-radius:4px;"><i class="fas fa-shield-check"></i> Solvente</span></div>` : '')}
-                </div>
 
-                <!-- Pedidos Activos -->
-                <div class="metric-soft-card" role="button" tabindex="0" onclick="cambiarVistaCuentaCliente('compras')" title="Ver mis compras y pedidos" style="cursor:pointer;">
-                    <div class="metric-header">
-                        <div class="metric-icon-box metric-icon-purple">
-                            <i class="fas fa-box"></i>
+                    ${(!esSolvente && baseCicloUSD > 0.01) ? `
+                        <div class="wallet-progress-wrap">
+                            <div class="wallet-progress-meta">
+                                <span>Abonado $${pagadoCicloUSD.toFixed(2)} de $${baseCicloUSD.toFixed(2)}</span>
+                                <span>${pctPagadoCiclo}%</span>
+                            </div>
+                            <div class="wallet-progress-track" role="progressbar" aria-valuenow="${pctPagadoCiclo}" aria-valuemin="0" aria-valuemax="100">
+                                <div class="wallet-progress-fill" style="width:${pctPagadoCiclo}%;"></div>
+                            </div>
                         </div>
-                        <span class="metric-label">Pedidos Activos</span>
-                    </div>
-                    <div class="metric-value">${ventasCliente.length} ${ventasCliente.length === 1 ? 'Pedido' : 'Pedidos'}</div>
-                    <span class="metric-subtext">Historial registrado</span>
-                </div>
-
-                <!-- Puntos por Liberar -->
-                <div class="metric-soft-card">
-                    <div class="metric-header">
-                        <div class="metric-icon-box metric-icon-amber">
-                            <i class="fas fa-lock"></i>
+                    ` : `
+                        <div class="wallet-solvente-note">
+                            <i class="fas fa-circle-check"></i>
+                            <span>Sin deuda pendiente. Todos tus pagos están al día.</span>
                         </div>
-                        <span class="metric-label">Puntos por Liberar</span>
-                    </div>
-                    <div class="metric-value" style="${puntosPorLiberar > 0 ? 'color:#b45309;' : ''}">+${puntosPorLiberar} Pts</div>
-                    <span class="metric-subtext">${esSolvente ? 'Todos liberados' : 'Bloqueados hasta pagar'}</span>
-                </div>
-            </section>
+                    `}
 
-            <!-- 🔀 SELECTOR RÁPIDO DE SECCIÓN (Evita scroll largo para ver Pagos y Deudas) -->
+                    <div class="wallet-actions-row">
+                        <button type="button" class="wallet-cta-btn" onclick="abrirModalReportarPagoCliente({ saldoUSD: ${saldoDeudaUSD}, saldoVES: ${saldoDeudaVES} })">
+                            <i class="fas fa-credit-card"></i>
+                            <span>${esSolvente ? 'Reportar Pago' : 'Pagar / Reportar Abono'}</span>
+                        </button>
+                        <button type="button" class="wallet-secondary-btn" onclick="descargarHistorialDeudaClienteExcel()" title="Descargar estado de cuenta en Excel (.xlsx)" aria-label="Descargar estado de cuenta en Excel">
+                            <i class="fas fa-file-excel"></i>
+                            <span>Excel</span>
+                        </button>
+                    </div>
+                </section>
+
+                <!-- 📊 GRILLA DE MÉTRICAS LIMPIA (2x2) -->
+                <section class="customer-metrics-grid" aria-label="Resumen de tu cuenta">
+                    <!-- Total Comprado -->
+                    <div class="metric-soft-card is-interactive" role="button" tabindex="0" onclick="cambiarVistaCuentaCliente('compras')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();this.click();}" title="Ver mis compras y deudas">
+                        <div class="metric-header">
+                            <div class="metric-header-left">
+                                <div class="metric-icon-box metric-icon-blue">
+                                    <i class="fas fa-bag-shopping"></i>
+                                </div>
+                                <span class="metric-label">Comprado</span>
+                            </div>
+                            <i class="fas fa-chevron-right metric-arrow" aria-hidden="true"></i>
+                        </div>
+                        <div class="metric-body">
+                            <div class="metric-value">$${totalCompradoUSD.toFixed(2)}</div>
+                            <span class="metric-subtext">Bs. ${formatVES(totalCompradoVES)}</span>
+                            ${esAdminReal
+                                ? `<span class="metric-meta-inline meta-admin" title="Total histórico visible solo para administración">Histórico: $${totalCompradoHistoricoUSD.toFixed(2)}</span>`
+                                : (esSolvente
+                                    ? `<span class="metric-meta-inline meta-ok"><i class="fas fa-check"></i> Ciclo al día</span>`
+                                    : `<span class="metric-meta-inline meta-warn"><i class="fas fa-clock"></i> Ciclo activo</span>`
+                                )}
+                        </div>
+                    </div>
+
+                    <!-- Total Abonado -->
+                    <div class="metric-soft-card is-interactive" role="button" tabindex="0" onclick="cambiarVistaCuentaCliente('pagos')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();this.click();}" title="Ver mis pagos y abonos">
+                        <div class="metric-header">
+                            <div class="metric-header-left">
+                                <div class="metric-icon-box metric-icon-green">
+                                    <i class="fas fa-receipt"></i>
+                                </div>
+                                <span class="metric-label">Abonado</span>
+                            </div>
+                            <i class="fas fa-chevron-right metric-arrow" aria-hidden="true"></i>
+                        </div>
+                        <div class="metric-body">
+                            <div class="metric-value">$${totalAbonadoUSD.toFixed(2)}</div>
+                            <span class="metric-subtext">Bs. ${formatVES(totalAbonadoVES)}</span>
+                            ${esAdminReal
+                                ? `<span class="metric-meta-inline meta-admin">${abonosAprobados.length} aprobados</span>`
+                                : (esSolvente
+                                    ? `<span class="metric-meta-inline meta-ok"><i class="fas fa-shield-check"></i> Cuenta saldada</span>`
+                                    : `<span class="metric-meta-inline meta-ok">${abonosAprobados.length} ${abonosAprobados.length === 1 ? 'pago aprobado' : 'pagos aprobados'}</span>`
+                                )}
+                        </div>
+                    </div>
+
+                    <!-- Pedidos -->
+                    <div class="metric-soft-card is-interactive" role="button" tabindex="0" onclick="cambiarVistaCuentaCliente('compras')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();this.click();}" title="Ver mis compras y pedidos">
+                        <div class="metric-header">
+                            <div class="metric-header-left">
+                                <div class="metric-icon-box metric-icon-purple">
+                                    <i class="fas fa-box"></i>
+                                </div>
+                                <span class="metric-label">Pedidos</span>
+                            </div>
+                            <i class="fas fa-chevron-right metric-arrow" aria-hidden="true"></i>
+                        </div>
+                        <div class="metric-body">
+                            <div class="metric-value">${ventasCliente.length}</div>
+                            <span class="metric-subtext">${ventasCliente.length === 1 ? 'Compra registrada' : 'Compras registradas'}</span>
+                        </div>
+                    </div>
+
+                    <!-- Puntos por Liberar -->
+                    <div class="metric-soft-card">
+                        <div class="metric-header">
+                            <div class="metric-header-left">
+                                <div class="metric-icon-box metric-icon-amber">
+                                    <i class="fas ${puntosPorLiberar > 0 ? 'fa-lock' : 'fa-star'}"></i>
+                                </div>
+                                <span class="metric-label">Puntos</span>
+                            </div>
+                        </div>
+                        <div class="metric-body">
+                            <div class="metric-value ${puntosPorLiberar > 0 ? 'metric-value-warning' : ''}">+${puntosPorLiberar} Pts</div>
+                            <span class="metric-subtext">${esSolvente || puntosPorLiberar === 0 ? 'Todos liberados' : 'Se liberan al pagar'}</span>
+                        </div>
+                    </div>
+                </section>
+            </div>
+
+            ${abonosPendientes.length > 0 ? `
+                <!-- ⏳ AVISO DE PAGOS EN VERIFICACIÓN -->
+                <div class="ca-pending-banner" role="status">
+                    <div class="ca-pending-banner-left">
+                        <div class="ca-pending-icon">
+                            <i class="fas fa-hourglass-half"></i>
+                        </div>
+                        <div class="ca-pending-copy">
+                            <span class="ca-pending-title">
+                                ${abonosPendientes.length === 1 ? 'Tienes 1 pago en verificación' : `Tienes ${abonosPendientes.length} pagos en verificación`}
+                            </span>
+                            <span class="ca-pending-sub">
+                                $${pendientesUSD.toFixed(2)} USD${pendientesVES > 0 ? ` (Bs. ${formatVES(pendientesVES)})` : ''} · Se descontará al aprobarse
+                            </span>
+                        </div>
+                    </div>
+                    <button type="button" class="ca-pending-action" onclick="cambiarVistaCuentaCliente('pagos'); filtrarPagosClientePanel({ estado: 'pendiente', dias: 'todos', fecha: '' });">
+                        Ver detalle
+                    </button>
+                </div>
+            ` : ''}
+
+            <!-- 🔀 SELECTOR SEGMENTADO DE SECCIÓN -->
             <div class="customer-account-tabs" id="cliente-cuenta-tabs" role="tablist" aria-label="Secciones de mi cuenta">
                 <button type="button" class="customer-tab-btn ${fInit.vista === 'compras' ? 'active' : ''}" data-vista-cuenta="compras" onclick="cambiarVistaCuentaCliente('compras')">
                     <i class="fas fa-bag-shopping"></i>
-                    <span>Compras y Deudas</span>
+                    <span>Compras</span>
                     <span class="customer-tab-count">${comprasOrdenadas.length}</span>
                 </button>
                 <button type="button" class="customer-tab-btn ${fInit.vista === 'pagos' ? 'active' : ''}" data-vista-cuenta="pagos" onclick="cambiarVistaCuentaCliente('pagos')">
@@ -2186,37 +2279,37 @@ async function renderizarEstadoCuentaCliente() {
                 </button>
             </div>
 
-            <!-- 📑 4. LISTADOS MÓVILES BASADOS EN TARJETAS (CARD-BASED LISTS) -->
-
             <!-- Sección A: Mis Compras y Pedidos -->
             <section class="customer-section" id="cliente-sec-compras">
                 <div class="customer-section-header">
-                    <h3 class="customer-section-title">
-                        <i class="fas fa-bag-shopping" style="color:#2563eb;"></i>
-                        <span>Mis Compras y Pedidos</span>
-                    </h3>
-                    <div style="display:flex; align-items:center; gap:8px;">
+                    <div class="customer-section-title-group">
+                        <h3 class="customer-section-title">
+                            <i class="fas fa-bag-shopping customer-section-title-icon-compras"></i>
+                            <span>Compras y Deudas</span>
+                        </h3>
                         <span class="customer-section-badge" id="cliente-compras-badge">${comprasOrdenadas.length} compras</span>
+                    </div>
+                    <div class="customer-section-actions">
                         <button type="button" class="customer-section-action-btn customer-btn-excel" onclick="descargarHistorialDeudaClienteExcel()" title="Descargar estado de cuenta e historial de deuda en Excel (.xlsx)">
-                            <i class="fas fa-file-excel" style="color:#10b981;"></i>
+                            <i class="fas fa-file-excel"></i>
                             <span>Excel</span>
                         </button>
                     </div>
                 </div>
 
-                <!-- Filtros de Compras y Deudas (Tipo + Días + Día exacto) -->
+                <!-- Filtros compactos de Compras -->
                 <div class="customer-filter-bar" id="cliente-compras-filtros">
                     <div class="customer-filter-row" role="group" aria-label="Filtrar compras por tipo">
                         <button type="button" class="customer-filter-btn active" data-compra-tipo="todas" onclick="filtrarComprasClientePanel({ tipo: 'todas' })">Todas</button>
-                        <button type="button" class="customer-filter-btn" data-compra-tipo="credito" onclick="filtrarComprasClientePanel({ tipo: 'credito' })"><i class="fas fa-clock"></i> Deudas / Crédito</button>
+                        <button type="button" class="customer-filter-btn" data-compra-tipo="credito" onclick="filtrarComprasClientePanel({ tipo: 'credito' })"><i class="fas fa-clock"></i> Crédito</button>
                         <button type="button" class="customer-filter-btn" data-compra-tipo="contado" onclick="filtrarComprasClientePanel({ tipo: 'contado' })"><i class="fas fa-check"></i> Contado</button>
                     </div>
                     <div class="customer-filter-row" role="group" aria-label="Filtrar compras por días">
-                        <button type="button" class="customer-filter-btn active" data-compra-dias="todos" onclick="filtrarComprasClientePanel({ dias: 'todos', fecha: '' })">Todos los días</button>
+                        <button type="button" class="customer-filter-btn active" data-compra-dias="todos" onclick="filtrarComprasClientePanel({ dias: 'todos', fecha: '' })">Todo</button>
                         <button type="button" class="customer-filter-btn" data-compra-dias="hoy" onclick="filtrarComprasClientePanel({ dias: 'hoy', fecha: '' })">Hoy</button>
-                        <button type="button" class="customer-filter-btn" data-compra-dias="7d" onclick="filtrarComprasClientePanel({ dias: '7d', fecha: '' })">7 días</button>
-                        <button type="button" class="customer-filter-btn" data-compra-dias="15d" onclick="filtrarComprasClientePanel({ dias: '15d', fecha: '' })">15 días</button>
-                        <button type="button" class="customer-filter-btn" data-compra-dias="30d" onclick="filtrarComprasClientePanel({ dias: '30d', fecha: '' })">30 días</button>
+                        <button type="button" class="customer-filter-btn" data-compra-dias="7d" onclick="filtrarComprasClientePanel({ dias: '7d', fecha: '' })">7d</button>
+                        <button type="button" class="customer-filter-btn" data-compra-dias="15d" onclick="filtrarComprasClientePanel({ dias: '15d', fecha: '' })">15d</button>
+                        <button type="button" class="customer-filter-btn" data-compra-dias="30d" onclick="filtrarComprasClientePanel({ dias: '30d', fecha: '' })">30d</button>
                         <div class="customer-filter-date-wrap">
                             <i class="far fa-calendar-alt"></i>
                             <input type="date" id="cliente-compras-fecha-input" class="customer-filter-date-input" onchange="filtrarComprasClientePanel({ dias: this.value ? 'fecha' : 'todos', fecha: this.value })" aria-label="Filtrar compras por día exacto" title="Elegir un día exacto">
@@ -2231,19 +2324,22 @@ async function renderizarEstadoCuentaCliente() {
             <!-- Sección B: Mis Pagos y Abonos Registrados -->
             <section class="customer-section" id="cliente-sec-pagos">
                 <div class="customer-section-header">
-                    <h3 class="customer-section-title">
-                        <i class="fas fa-money-bill-wave" style="color:#16a34a;"></i>
-                        <span>Mis Pagos y Abonos</span>
-                    </h3>
-                    <div style="display:flex; align-items:center; gap:8px;">
+                    <div class="customer-section-title-group">
+                        <h3 class="customer-section-title">
+                            <i class="fas fa-money-bill-wave customer-section-title-icon-pagos"></i>
+                            <span>Mis Pagos y Abonos</span>
+                        </h3>
                         <span class="customer-section-badge" id="cliente-pagos-badge">${pagosOrdenados.length} abonos</span>
-                        <button type="button" class="customer-section-action-btn" onclick="abrirModalReportarPagoCliente({ saldoUSD: ${saldoDeudaUSD}, saldoVES: ${saldoDeudaVES} })">
-                            <i class="fas fa-plus"></i> Reportar
+                    </div>
+                    <div class="customer-section-actions">
+                        <button type="button" class="customer-section-action-btn customer-btn-reportar" onclick="abrirModalReportarPagoCliente({ saldoUSD: ${saldoDeudaUSD}, saldoVES: ${saldoDeudaVES} })">
+                            <i class="fas fa-plus"></i>
+                            <span>Reportar</span>
                         </button>
                     </div>
                 </div>
 
-                <!-- Filtros de Pagos y Abonos (Estado + Días + Día exacto) -->
+                <!-- Filtros compactos de Pagos -->
                 <div class="customer-filter-bar" id="cliente-pagos-filtros">
                     <div class="customer-filter-row" role="group" aria-label="Filtrar pagos por estado">
                         <button type="button" class="customer-filter-btn active" data-pago-estado="todos" onclick="filtrarPagosClientePanel({ estado: 'todos' })">Todos</button>
@@ -2251,11 +2347,11 @@ async function renderizarEstadoCuentaCliente() {
                         <button type="button" class="customer-filter-btn" data-pago-estado="pendiente" onclick="filtrarPagosClientePanel({ estado: 'pendiente' })"><i class="fas fa-hourglass-half"></i> En verificación</button>
                     </div>
                     <div class="customer-filter-row" role="group" aria-label="Filtrar pagos por días">
-                        <button type="button" class="customer-filter-btn active" data-pago-dias="todos" onclick="filtrarPagosClientePanel({ dias: 'todos', fecha: '' })">Todos los días</button>
+                        <button type="button" class="customer-filter-btn active" data-pago-dias="todos" onclick="filtrarPagosClientePanel({ dias: 'todos', fecha: '' })">Todo</button>
                         <button type="button" class="customer-filter-btn" data-pago-dias="hoy" onclick="filtrarPagosClientePanel({ dias: 'hoy', fecha: '' })">Hoy</button>
-                        <button type="button" class="customer-filter-btn" data-pago-dias="7d" onclick="filtrarPagosClientePanel({ dias: '7d', fecha: '' })">7 días</button>
-                        <button type="button" class="customer-filter-btn" data-pago-dias="15d" onclick="filtrarPagosClientePanel({ dias: '15d', fecha: '' })">15 días</button>
-                        <button type="button" class="customer-filter-btn" data-pago-dias="30d" onclick="filtrarPagosClientePanel({ dias: '30d', fecha: '' })">30 días</button>
+                        <button type="button" class="customer-filter-btn" data-pago-dias="7d" onclick="filtrarPagosClientePanel({ dias: '7d', fecha: '' })">7d</button>
+                        <button type="button" class="customer-filter-btn" data-pago-dias="15d" onclick="filtrarPagosClientePanel({ dias: '15d', fecha: '' })">15d</button>
+                        <button type="button" class="customer-filter-btn" data-pago-dias="30d" onclick="filtrarPagosClientePanel({ dias: '30d', fecha: '' })">30d</button>
                         <div class="customer-filter-date-wrap">
                             <i class="far fa-calendar-alt"></i>
                             <input type="date" id="cliente-pagos-fecha-input" class="customer-filter-date-input" onchange="filtrarPagosClientePanel({ dias: this.value ? 'fecha' : 'todos', fecha: this.value })" aria-label="Filtrar pagos por día exacto" title="Elegir un día exacto">
@@ -2391,6 +2487,13 @@ function renderizarListasCuentaCliente() {
             const visiblesC = comprasFiltradas.slice(0, limiteC);
             const restantesC = Math.max(0, comprasFiltradas.length - visiblesC.length);
 
+            const escCuenta = (str) => String(str == null ? '' : str)
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;')
+                .replace(/'/g, '&#39;');
+
             const cardsHtmlC = visiblesC.map(v => {
                 const totalUSD = Number(v.total || 0);
                 const tasaVenta = Number(v.tasa || tasa || 1);
@@ -2398,60 +2501,67 @@ function renderizarListasCuentaCliente() {
                 const esCredito = _esVentaCreditoClienteCuenta(v);
                 const esPendiente = v.estado === 'PENDIENTE_CONFIRMACION';
                 const itemsCount = (v.items || []).reduce((acc, it) => acc + (Number(it.cantidad) || 1), 0);
-                const itemsDesc = (v.items || []).map(i => `${i.cantidad}x ${i.nombre}`).join(', ') || 'Compra de productos';
+                const itemsDescRaw = (v.items || []).map(i => `${i.cantidad}x ${i.nombre}`).join(', ') || 'Compra de productos';
+                const fechaLegible = (typeof formatearFechaLegible === 'function') ? formatearFechaLegible(v.fecha) : (v.fecha || 'Fecha N/A');
 
-                let badgeClass = 'badge-approved';
-                let badgeText = 'Contado';
-                let badgeIcon = 'fa-check';
+                let statusClass = 'status-approved';
+                let statusText = 'Contado';
+                let statusIcon = 'fa-check';
 
                 if (esPendiente) {
-                    badgeClass = 'badge-pending';
-                    badgeText = 'Por Confirmar';
-                    badgeIcon = 'fa-hourglass-half';
+                    statusClass = 'status-pending';
+                    statusText = 'Por confirmar';
+                    statusIcon = 'fa-hourglass-half';
                 } else if (esCredito) {
-                    if (saldoDeudaUSD > 0) {
-                        badgeClass = 'badge-pending';
-                        badgeText = 'Pendiente';
-                        badgeIcon = 'fa-clock';
+                    if (saldoDeudaUSD > 0.01) {
+                        statusClass = 'status-pending';
+                        statusText = 'Pendiente';
+                        statusIcon = 'fa-clock';
                     } else {
-                        badgeClass = 'badge-settled';
-                        badgeText = 'Liquidado';
-                        badgeIcon = 'fa-circle-check';
+                        statusClass = 'status-settled';
+                        statusText = 'Liquidado';
+                        statusIcon = 'fa-circle-check';
                     }
                 }
 
-                // Motivo explicativo de la deuda ("¿Por qué debo esto?")
-                let motivoIcon = 'fa-hand-holding-dollar';
-                let motivoColor = '#2563eb';
-                let motivoBg = '#eff6ff';
-                let motivoTitulo = 'Compra a Crédito (Fiado) en Tienda';
-                let motivoDesc = `Esta compra fue registrada a crédito (fiado) en caja el ${v.fecha || 'la fecha indicada'}. Retiraste los productos detallados abajo sin pago de contado inmediato, cargándose el importe de $${totalUSD.toFixed(2)} USD a tu cuenta pendiente de pago.`;
+                // Motivo explicativo de la deuda con clases semánticas (compatible Modo Claro y Oscuro)
+                const esCargoManual = Boolean(v.esCargoManual || (v.items && v.items.some(i => i.productoId === 'CARGO_MANUAL')) || String(v.id).startsWith('CARGO_'));
+                const esLibretaFiada = Boolean(v.id && String(v.id).startsWith('V_FIADO_'));
+                const esKiosco = Boolean(v.origen === 'Kiosco' || String(v.id).startsWith('PED_'));
 
-                if (v.esCargoManual || (v.items && v.items.some(i => i.productoId === 'CARGO_MANUAL')) || String(v.id).startsWith('CARGO_')) {
+                let motivoIcon = 'fa-hand-holding-dollar';
+                let motivoClass = 'motivo-credito';
+                let motivoTitulo = 'Compra a Crédito en Tienda';
+                let motivoDesc = `Compra registrada a crédito en caja el ${v.fecha || 'día indicado'}. Se cargó $${totalUSD.toFixed(2)} USD a tu cuenta pendiente.`;
+
+                if (esCargoManual) {
                     motivoIcon = 'fa-hand-holding-dollar';
-                    motivoColor = '#dc2626';
-                    motivoBg = '#fef2f2';
-                    motivoTitulo = 'Préstamo de Dinero / Cargo Manual a Cuenta';
-                    motivoDesc = `Se registró un préstamo o cargo directo a tu cuenta de $${totalUSD.toFixed(2)} USD el ${v.fecha || 'la fecha indicada'}. Motivo registrado: "${v.motivo || v.referencia || 'Préstamo de dinero en efectivo'}". Este importe fue sumado a tu cuenta sin retiro de productos de inventario.`;
-                } else if (v.id && String(v.id).startsWith('V_FIADO_')) {
+                    motivoClass = 'motivo-cargo';
+                    motivoTitulo = 'Préstamo / Cargo Manual a Cuenta';
+                    motivoDesc = `Se registró un préstamo o cargo directo de $${totalUSD.toFixed(2)} USD el ${v.fecha || 'día indicado'}. Motivo: "${v.motivo || v.referencia || 'Préstamo de dinero en efectivo'}".`;
+                } else if (esLibretaFiada) {
                     motivoIcon = 'fa-book-bookmark';
-                    motivoColor = '#b45309';
-                    motivoBg = '#fef3c7';
-                    motivoTitulo = 'Saldo Deudor de Libreta Fiada Histórica';
-                    motivoDesc = `Este importe de $${totalUSD.toFixed(2)} USD proviene de la libreta física de cuentas fiadas de la bodega, transferida por la administración (Josna). Corresponde a compras previas pendientes de pago.`;
-                } else if (v.origen === 'Kiosco' || String(v.id).startsWith('PED_')) {
+                    motivoClass = 'motivo-fiado';
+                    motivoTitulo = 'Saldo de Libreta Fiada Histórica';
+                    motivoDesc = `Saldo de $${totalUSD.toFixed(2)} USD transferido desde la libreta física de cuentas fiadas de la bodega.`;
+                } else if (esKiosco) {
                     motivoIcon = 'fa-store';
-                    motivoColor = '#7c3aed';
-                    motivoBg = '#f5f3ff';
+                    motivoClass = 'motivo-kiosco';
                     motivoTitulo = 'Pedido a Crédito en Auto-servicio';
-                    motivoDesc = `Pedido solicitado a través de la plataforma de Auto-servicio con modalidad de pago a crédito/fiado pendiente de liquidación.`;
+                    motivoDesc = `Pedido solicitado en Auto-servicio con modalidad de pago a crédito pendiente de liquidación.`;
                 } else if (!esCredito) {
                     motivoIcon = 'fa-circle-check';
-                    motivoColor = '#15803d';
-                    motivoBg = '#f0fdf4';
+                    motivoClass = 'motivo-contado';
                     motivoTitulo = 'Compra de Contado (Saldada)';
-                    motivoDesc = `Esta compra fue cobrada y pagada en su totalidad de contado al momento de la entrega de la mercancía. No genera deuda pendiente.`;
+                    motivoDesc = `Compra pagada en su totalidad al momento de la entrega. No genera saldo pendiente.`;
                 }
+
+                // Título principal legible para humanos
+                const tituloCompraRaw = esCargoManual
+                    ? (v.motivo || v.referencia || 'Préstamo / Cargo manual')
+                    : (esLibretaFiada
+                        ? 'Saldo de Libreta Fiada'
+                        : ((Array.isArray(v.items) && v.items.length > 0) ? itemsDescRaw : (v.referencia || 'Compra de productos')));
 
                 // Filas de la tabla de artículos ("¿Qué debo exactamente?")
                 const tieneItems = Array.isArray(v.items) && v.items.length > 0;
@@ -2464,25 +2574,25 @@ function renderizarListasCuentaCliente() {
                     return `
                         <tr>
                             <td>
-                                <div style="font-weight:700; color:#0f172a;">${it.nombre || 'Producto'}</div>
+                                <div class="tx-item-name">${escCuenta(it.nombre || 'Producto')}</div>
                             </td>
                             <td style="text-align:center;">
                                 <span class="tx-item-qty">${cant}x</span>
                             </td>
                             <td style="text-align:right;">
                                 <div>$${pUSD.toFixed(2)}</div>
-                                <div style="font-size:0.68rem; color:#64748b;">Bs. ${formatVES(pVES)}</div>
+                                <div class="tx-item-ves">Bs. ${formatVES(pVES)}</div>
                             </td>
                             <td style="text-align:right; font-weight:700;">
                                 <div>$${subUSD.toFixed(2)}</div>
-                                <div style="font-size:0.68rem; color:#2563eb;">Bs. ${formatVES(subVES)}</div>
+                                <div class="tx-item-sub-ves">Bs. ${formatVES(subVES)}</div>
                             </td>
                         </tr>
                     `;
                 }).join('') : `
                     <tr>
                         <td>
-                            <div style="font-weight:700; color:#0f172a;">${v.referencia || 'Compra de productos'}</div>
+                            <div class="tx-item-name">${escCuenta(v.referencia || 'Compra de productos')}</div>
                         </td>
                         <td style="text-align:center;"><span class="tx-item-qty">1x</span></td>
                         <td style="text-align:right;">$${totalUSD.toFixed(2)}</td>
@@ -2490,71 +2600,59 @@ function renderizarListasCuentaCliente() {
                     </tr>
                 `;
 
+                const vIdSafe = escCuenta(v.id);
+
                 return `
-                    <div class="transaction-card tx-card-expandable" id="tx-card-${v.id}" onclick="toggleDesgloseVentaCliente('${v.id}')" role="button" tabindex="0" title="Toca para desglosar qué debes exactamente y por qué">
+                    <div class="transaction-card tx-card-expandable" id="tx-card-${vIdSafe}" onclick="toggleDesgloseVentaCliente('${vIdSafe}')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();toggleDesgloseVentaCliente('${vIdSafe}');}" role="button" tabindex="0" aria-expanded="false" title="Toca para ver el desglose detallado de esta compra">
                         <div class="tx-card-main-row">
                             <div class="tx-left">
                                 <div class="tx-icon-pill ${esCredito ? 'tx-icon-credit' : 'tx-icon-sale'}">
-                                    <i class="fas ${esCredito ? 'fa-hand-holding-dollar' : 'fa-cart-shopping'}"></i>
+                                    <i class="fas ${esCargoManual ? 'fa-money-bill-transfer' : (esCredito ? 'fa-hand-holding-dollar' : 'fa-cart-shopping')}"></i>
                                 </div>
                                 <div class="tx-details">
-                                    <div class="tx-ref">
-                                        <span>#${v.id}</span>
-                                        <span class="tx-type-tag">${esCredito ? 'Crédito' : (v.tipo || 'Contado')}</span>
+                                    <div class="tx-title" title="${escCuenta(tituloCompraRaw)}">${escCuenta(tituloCompraRaw)}</div>
+                                    <div class="tx-meta-line">
+                                        <span>${esCredito ? 'Crédito' : escCuenta(v.tipo || 'Contado')}</span>
+                                        ${itemsCount > 0 ? `<span class="tx-meta-sep">·</span><span>${itemsCount} ${itemsCount === 1 ? 'art.' : 'arts.'}</span>` : ''}
+                                        <span class="tx-meta-sep">·</span>
+                                        <span>${escCuenta(fechaLegible)}</span>
+                                        <span class="tx-meta-sep">·</span>
+                                        <span class="tx-meta-ref">#${vIdSafe}</span>
                                     </div>
-                                    <span class="tx-desc" title="${itemsDesc}">
-                                        ${itemsCount > 0 ? `${itemsCount} art. • ` : ''}${itemsDesc}
-                                    </span>
-                                    <span class="tx-date">
-                                        <i class="far fa-calendar-alt"></i> ${(typeof formatearFechaLegible === 'function') ? formatearFechaLegible(v.fecha) : (v.fecha || 'Fecha N/A')}
-                                    </span>
                                 </div>
                             </div>
                             <div class="tx-right">
                                 <span class="tx-amount">$${totalUSD.toFixed(2)}</span>
                                 <span class="tx-amount-ves">Bs. ${formatVES(totalVES)}</span>
-                                <div style="display:flex; align-items:center; gap:6px;">
-                                    <span class="tx-status-badge ${badgeClass}">
-                                        <i class="fas ${badgeIcon}"></i>
-                                        ${badgeText}
+                                <div class="tx-status-row">
+                                    <span class="tx-status-text ${statusClass}">
+                                        <i class="fas ${statusIcon}"></i>
+                                        ${statusText}
                                     </span>
-                                    <span class="tx-chevron-wrap" id="chevron-wrap-${v.id}">
-                                        <i class="fas fa-chevron-down tx-chevron" id="chevron-${v.id}"></i>
+                                    <span class="tx-chevron-wrap" id="chevron-wrap-${vIdSafe}">
+                                        <i class="fas fa-chevron-down tx-chevron" id="chevron-${vIdSafe}"></i>
                                     </span>
                                 </div>
                             </div>
-                        </div>
-
-                        <div class="tx-expand-bar">
-                            <span class="tx-expand-hint">
-                                <i class="fas fa-list-check"></i> Toca para saber qué debes exactamente y por qué
-                            </span>
-                            <span style="font-size:0.7rem; color:#94a3b8;">
-                                ${itemsCount} ${itemsCount === 1 ? 'artículo' : 'artículos'}
-                            </span>
                         </div>
 
                         <!-- Panel Desplegable de Desglose Exacto -->
-                        <div class="tx-desglose-panel" id="desglose-${v.id}" style="display:none;" onclick="event.stopPropagation()">
-                            <!-- 1. Explicación de la Deuda (Por qué debo esto) -->
-                            <div class="tx-desglose-motivo-box" style="background:${motivoBg}; border:1px solid ${motivoColor}33;">
-                                <div class="tx-desglose-motivo-icon" style="color:${motivoColor};">
+                        <div class="tx-desglose-panel" id="desglose-${vIdSafe}" style="display:none;" onclick="event.stopPropagation()">
+                            <!-- 1. Explicación de la Deuda -->
+                            <div class="tx-desglose-motivo-box ${motivoClass}">
+                                <div class="tx-desglose-motivo-icon">
                                     <i class="fas ${motivoIcon}"></i>
                                 </div>
                                 <div class="tx-desglose-motivo-content">
-                                    <h4 class="tx-desglose-motivo-title" style="color:${motivoColor};">
-                                        ¿Por qué debo esto? — ${motivoTitulo}
-                                    </h4>
-                                    <p class="tx-desglose-motivo-desc">
-                                        ${motivoDesc}
-                                    </p>
+                                    <h4 class="tx-desglose-motivo-title">${escCuenta(motivoTitulo)}</h4>
+                                    <p class="tx-desglose-motivo-desc">${escCuenta(motivoDesc)}</p>
                                 </div>
                             </div>
 
-                            <!-- 2. Desglose Ítem por Ítem (Qué debo exactamente) -->
-                            <div style="font-size:0.78rem; font-weight:800; color:#1e293b; margin-bottom:6px; display:flex; align-items:center; gap:6px;">
-                                <i class="fas fa-list-check" style="color:#2563eb;"></i>
-                                <span>Artículos Adquiridos en esta Operación:</span>
+                            <!-- 2. Desglose Ítem por Ítem -->
+                            <div class="tx-desglose-section-heading">
+                                <i class="fas fa-list-check"></i>
+                                <span>Detalle de artículos (${itemsCount || 1})</span>
                             </div>
 
                             <div class="tx-items-table-wrapper">
@@ -2563,7 +2661,7 @@ function renderizarListasCuentaCliente() {
                                         <tr>
                                             <th>Producto / Concepto</th>
                                             <th style="text-align:center;">Cant.</th>
-                                            <th style="text-align:right;">Precio Unit.</th>
+                                            <th style="text-align:right;">Unit.</th>
                                             <th style="text-align:right;">Subtotal</th>
                                         </tr>
                                     </thead>
@@ -2573,29 +2671,29 @@ function renderizarListasCuentaCliente() {
                                 </table>
                             </div>
 
-                            <!-- 3. Resumen Financiero y Estado de Deuda de esta Compra -->
+                            <!-- 3. Resumen Financiero -->
                             <div class="tx-desglose-totales-box">
                                 <div class="tx-totales-row">
-                                    <span>Subtotal Artículos:</span>
+                                    <span>Subtotal artículos</span>
                                     <strong>$${totalUSD.toFixed(2)} USD</strong>
                                 </div>
                                 <div class="tx-totales-row">
-                                    <span>Tasa de Cambio Referencial:</span>
+                                    <span>Tasa referencial</span>
                                     <span>Bs. ${formatVES(tasaVenta)} / USD</span>
                                 </div>
                                 <div class="tx-totales-row highlight">
-                                    <span>Total de la Compra:</span>
-                                    <span style="color:#2563eb;">$${totalUSD.toFixed(2)} USD ≈ Bs. ${formatVES(totalVES)}</span>
+                                    <span>Total de la compra</span>
+                                    <span class="tx-totales-accent">$${totalUSD.toFixed(2)} · Bs. ${formatVES(totalVES)}</span>
                                 </div>
-                                <div class="tx-totales-row" style="margin-top:4px;">
-                                    <span>Estado Financiero:</span>
+                                <div class="tx-totales-row">
+                                    <span>Estado financiero</span>
                                     <span>
-                                        ${esCredito 
-                                            ? (saldoDeudaUSD > 0.01 
-                                                ? `<strong style="color:#b45309;"><i class="fas fa-clock"></i> Pendiente por Pagar: $${totalUSD.toFixed(2)} USD</strong>`
-                                                : `<strong style="color:#16a34a;"><i class="fas fa-circle-check"></i> Totalmente Liquidado</strong>`
+                                        ${esCredito
+                                            ? (saldoDeudaUSD > 0.01
+                                                ? `<span class="tx-totales-state-pending"><i class="fas fa-clock"></i> Pendiente ($${totalUSD.toFixed(2)})</span>`
+                                                : `<span class="tx-totales-state-ok"><i class="fas fa-circle-check"></i> Totalmente liquidado</span>`
                                               )
-                                            : `<strong style="color:#16a34a;"><i class="fas fa-check"></i> Pagado de Contado</strong>`
+                                            : `<span class="tx-totales-state-ok"><i class="fas fa-check"></i> Pagado de contado</span>`
                                         }
                                     </span>
                                 </div>
@@ -2604,12 +2702,12 @@ function renderizarListasCuentaCliente() {
                             <!-- 4. Botones de Acción -->
                             <div class="tx-desglose-actions">
                                 ${(esCredito && saldoDeudaUSD > 0.01) ? `
-                                    <button type="button" class="btn-desglose-pagar" onclick="abrirModalReportarPagoCliente({ referenciaCompra: '${v.id}', montoUSD: ${totalUSD} })">
-                                        <i class="fas fa-credit-card"></i> Pagar / Abonar a esta Compra
+                                    <button type="button" class="btn-desglose-pagar" onclick="abrirModalReportarPagoCliente({ referenciaCompra: '${vIdSafe}', montoUSD: ${totalUSD} })">
+                                        <i class="fas fa-credit-card"></i> Pagar / Abonar esta compra
                                     </button>
                                 ` : ''}
-                                <button type="button" class="btn-desglose-cerrar" onclick="toggleDesgloseVentaCliente('${v.id}')">
-                                    <i class="fas fa-chevron-up"></i> Ocultar Desglose
+                                <button type="button" class="btn-desglose-cerrar" onclick="toggleDesgloseVentaCliente('${vIdSafe}')">
+                                    <i class="fas fa-chevron-up"></i> Ocultar
                                 </button>
                             </div>
                         </div>
@@ -2676,6 +2774,13 @@ function renderizarListasCuentaCliente() {
             const visiblesP = pagosFiltrados.slice(0, limiteP);
             const restantesP = Math.max(0, pagosFiltrados.length - visiblesP.length);
 
+            const escPago = (str) => String(str == null ? '' : str)
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;')
+                .replace(/'/g, '&#39;');
+
             const cardsHtmlP = visiblesP.map(a => {
                 const esPendiente = a.estado === 'PENDIENTE_CONFIRMACION';
                 const esRechazado = a.estado === 'RECHAZADO';
@@ -2686,56 +2791,62 @@ function renderizarListasCuentaCliente() {
                     : { esDivisa: false, montoUSD: Number(a.montoUSD || 0), montoVES: Number(a.montoVES || 0) };
 
                 const montoPrincipal = esDivisa
-                    ? `$${usdVal.toFixed(2)} USD`
+                    ? `$${usdVal.toFixed(2)}`
                     : `Bs. ${formatVES(vesVal)}`;
                 const montoSecundario = esDivisa
                     ? (vesVal > 0 ? `Bs. ${formatVES(vesVal)}` : '')
                     : (usdVal > 0 ? `$${usdVal.toFixed(2)} USD` : '');
 
                 const metodoTxt = a.formaPago || a.metodo || 'Pago Móvil';
+                const fechaLegibleP = (typeof formatearFechaLegible === 'function') ? formatearFechaLegible(a.fecha) : (a.fecha || 'Fecha N/A');
 
-                let statusClass = 'badge-approved';
+                let statusClass = 'status-approved';
+                let amountClass = 'tx-amount-approved';
+                let iconClass = esDivisa ? 'tx-icon-pago' : 'tx-icon-ves';
                 let statusText = 'Aprobado';
                 let statusIcon = 'fa-check';
 
                 if (esPendiente) {
-                    statusClass = 'badge-pending';
-                    statusText = 'En Verificación';
+                    statusClass = 'status-pending';
+                    amountClass = 'tx-amount-pending';
+                    iconClass = 'tx-icon-credit';
+                    statusText = 'En verificación';
                     statusIcon = 'fa-hourglass-half';
                 } else if (esRechazado) {
-                    statusClass = 'badge-rejected';
+                    statusClass = 'status-rejected';
+                    amountClass = 'tx-amount-rejected';
+                    iconClass = 'tx-icon-rejected';
                     statusText = 'Rechazado';
                     statusIcon = 'fa-times-circle';
                 }
 
                 return `
-                    <div class="transaction-card">
+                    <div class="transaction-card tx-pago-card">
                         <div class="tx-left">
-                            <div class="tx-icon-pill ${esDivisa ? 'tx-icon-pago' : 'tx-icon-ves'}">
-                                <i class="fas ${esDivisa ? 'fa-dollar-sign' : 'fa-mobile-screen'}"></i>
+                            <div class="tx-icon-pill ${iconClass}">
+                                <i class="fas ${esRechazado ? 'fa-ban' : (esDivisa ? 'fa-dollar-sign' : 'fa-mobile-screen')}"></i>
                             </div>
                             <div class="tx-details">
-                                <div class="tx-ref">
-                                    <span>Ref: ${a.referencia || 'S/R'}</span>
-                                    <span class="tx-type-tag">${metodoTxt}</span>
+                                <div class="tx-title">${escPago(metodoTxt)}</div>
+                                <div class="tx-meta-line">
+                                    <span>${escPago(fechaLegibleP)}</span>
+                                    <span class="tx-meta-sep">·</span>
+                                    <span class="tx-meta-ref">Ref. ${escPago(a.referencia || 'S/R')}</span>
                                 </div>
-                                <span class="tx-desc">
-                                    ${a.nota ? `Nota: ${a.nota}` : metodoTxt}
-                                </span>
-                                <span class="tx-date">
-                                    <i class="far fa-calendar-alt"></i> ${(typeof formatearFechaLegible === 'function') ? formatearFechaLegible(a.fecha) : (a.fecha || 'Fecha N/A')}
-                                </span>
+                                ${a.nota ? `<div class="tx-note-line" title="${escPago(a.nota)}">${escPago(a.nota)}</div>` : ''}
                             </div>
                         </div>
                         <div class="tx-right">
-                            <span class="tx-amount" style="color:${esPendiente ? '#d97706' : (esRechazado ? '#dc2626' : '#16a34a')};">
-                                ${montoPrincipal}
+                            <span class="tx-amount ${amountClass}">
+                                ${esRechazado ? '' : '+'}${montoPrincipal}
                             </span>
                             ${montoSecundario ? `<span class="tx-amount-ves">${montoSecundario}</span>` : ''}
-                            <span class="tx-status-badge ${statusClass}">
-                                <i class="fas ${statusIcon}"></i>
-                                ${statusText}
-                            </span>
+                            <div class="tx-status-row">
+                                <span class="tx-status-text ${statusClass}">
+                                    <i class="fas ${statusIcon}"></i>
+                                    ${statusText}
+                                </span>
+                            </div>
                         </div>
                     </div>
                 `;
@@ -2824,7 +2935,7 @@ function toggleDesgloseVentaCliente(vId) {
         }
         if (chevron) chevron.classList.remove('tx-chevron-rotated');
     } else {
-        panel.style.display = 'block';
+        panel.style.display = 'flex';
         if (card) {
             card.classList.add('tx-card-expanded');
             card.setAttribute('aria-expanded', 'true');
