@@ -749,9 +749,9 @@ window.InventoryApp = window.InventoryApp || {};
 
                     guardar(true);
 
-                    // Sincronizar hacia Firebase
+                    // Sincronizar hacia Firebase (restauración explícita de respaldo autoriza sobrescribir stocks)
                     if (window.InventoryApp.Firebase && typeof window.InventoryApp.Firebase.syncToCloud === 'function') {
-                        await window.InventoryApp.Firebase.syncToCloud();
+                        await window.InventoryApp.Firebase.syncToCloud({ incluirStock: true });
                     }
 
                     resolve(true);
@@ -977,9 +977,9 @@ window.InventoryApp = window.InventoryApp || {};
                     asegurarUsuarioAdminInicial();
                     guardar(true);
 
-                    // Sincronizar hacia Firebase si está disponible
+                    // Sincronizar hacia Firebase si está disponible (importación maestra autoriza sobrescribir stocks)
                     if (window.InventoryApp.Firebase && typeof window.InventoryApp.Firebase.syncToCloud === 'function') {
-                        await window.InventoryApp.Firebase.syncToCloud();
+                        await window.InventoryApp.Firebase.syncToCloud({ incluirStock: true });
                     }
 
                     resolve(true);

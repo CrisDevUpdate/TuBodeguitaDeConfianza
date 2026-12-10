@@ -194,10 +194,10 @@
 
         try {
             if (window.InventoryApp.Firebase?.syncToCloud) {
-                await window.InventoryApp.Firebase.syncToCloud();
+                await window.InventoryApp.Firebase.syncToCloud({ incluirStock: false });
                 actualizarEstadisticasModalCloud();
                 if (window.InventoryApp.Modal?.toast) {
-                    window.InventoryApp.Modal.toast('Todos los datos locales se han subido a Firestore', 'success');
+                    window.InventoryApp.Modal.toast('Datos subidos a Firestore (stocks de la nube protegidos contra sobrescritura)', 'success');
                 }
             }
         } catch (err) {

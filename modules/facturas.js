@@ -1515,7 +1515,10 @@ window.InventoryApp = window.InventoryApp || {};
      * - Registra en el Kardex y en el historial inmutable de facturas.
      * - Sincroniza con Firestore.
      */
+    let _procesandoFacturaEnCurso = false;
+
     async function procesarFacturaCompra() {
+        if (_procesandoFacturaEnCurso) return;
         const inputNumero = document.getElementById('factura-numero');
         const inputProveedor = document.getElementById('factura-proveedor');
         const inputFecha = document.getElementById('factura-fecha');
@@ -1598,12 +1601,16 @@ window.InventoryApp = window.InventoryApp || {};
         }
 
         if (!confirmado) return;
+        if (_procesandoFacturaEnCurso) return;
+        _procesandoFacturaEnCurso = true;
 
         const btnProcesar = document.getElementById('btn-procesar-factura');
         if (btnProcesar) {
             btnProcesar.disabled = true;
             btnProcesar.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Procesando...';
         }
+
+        try {
 
         const usuarioNombre = AppState.usuarioActual?.nombre || AppState.usuarioActual?.id || 'SuperAdmin';
         const timestamp = new Date().toISOString().replace('T', ' ').substring(0, 16);
@@ -1716,10 +1723,12 @@ window.InventoryApp = window.InventoryApp || {};
                         window.InventoryApp.Firebase.ajustarStockDelta(prod.id, cantidad, {
                             costo: Number(prod.costo) || 0,
                             precio: Number(prod.precio) || 0,
-                            ganancia: Number(prod.ganancia) || 0
+                            ganancia: Number(prod.ganancia) || 0,
+                            _origenStock: 'FACTURA_COMPRA',
+                            _detalleStock: `Factura ${numero} (${proveedor})`
                         }).catch(() => {});
                     } else if (typeof window.InventoryApp.Firebase.guardarProducto === 'function') {
-                        window.InventoryApp.Firebase.guardarProducto(prod, { incluirStock: true }).catch(() => {});
+                        window.InventoryApp.Firebase.guardarProducto(prod, { incluirStock: true, origen: 'FACTURA_COMPRA' }).catch(() => {});
                     }
                 });
             }
@@ -1745,11 +1754,6 @@ window.InventoryApp = window.InventoryApp || {};
         renderizarHistorialFacturas();
         renderizarKardex();
 
-        if (btnProcesar) {
-            btnProcesar.disabled = false;
-            btnProcesar.innerHTML = '<i class="fas fa-check-double"></i> Procesar e Ingresar Mercancía';
-        }
-
         if (typeof showCustomAlert === 'function') {
             showCustomAlert(
                 '¡Mercancía Ingresada con Éxito!',
@@ -1759,6 +1763,13 @@ window.InventoryApp = window.InventoryApp || {};
                 `• Registro inmutable generado en el Kardex e historial.`,
                 'success'
             );
+        }
+        } finally {
+            _procesandoFacturaEnCurso = false;
+            if (btnProcesar) {
+                btnProcesar.disabled = false;
+                btnProcesar.innerHTML = '<i class="fas fa-check-double"></i> Procesar e Ingresar Mercancía';
+            }
         }
     }
 

@@ -575,7 +575,7 @@ window.ejecutarCargaMasivaInventarioPDF = async function (preguntar = true) {
 
         // Persistir en Firestore si el servicio está disponible
         if (window.InventoryApp?.Firebase?.syncToCloud) {
-            await window.InventoryApp.Firebase.syncToCloud();
+            await window.InventoryApp.Firebase.syncToCloud({ incluirStock: true });
         } else if (window.InventoryApp?.Persistence?.guardar) {
             window.InventoryApp.Persistence.guardar(true);
         }

@@ -1458,9 +1458,12 @@ async function deshacerVentaCompra(ventaId, clienteIdOpcional) {
                         prod.stock = Math.max(0, (Number(prod.stock) || 0) + cant);
                     }
                     if (window.InventoryApp?.Firebase?.ajustarStockDelta) {
-                        await window.InventoryApp.Firebase.ajustarStockDelta(prod.id, cant).catch(() => {});
+                        await window.InventoryApp.Firebase.ajustarStockDelta(prod.id, cant, {
+                            _origenStock: 'DEVOLUCION_DESHACER_VENTA',
+                            _detalleStock: `Venta deshecha ${venta.id}`
+                        }).catch(() => {});
                     } else if (window.InventoryApp?.Firebase?.guardarProducto) {
-                        window.InventoryApp.Firebase.guardarProducto(prod, { incluirStock: true }).catch(() => {});
+                        window.InventoryApp.Firebase.guardarProducto(prod, { incluirStock: true, origen: 'DEVOLUCION_DESHACER_VENTA' }).catch(() => {});
                     }
                 }
             }

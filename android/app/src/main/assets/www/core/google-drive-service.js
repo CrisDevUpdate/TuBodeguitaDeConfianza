@@ -310,9 +310,9 @@ window.InventoryApp = window.InventoryApp || {};
                 window.InventoryApp.Persistence.guardar(true);
             }
 
-            // Sincronizar hacia Firestore
+            // Sincronizar hacia Firestore (restauración explícita de respaldo autoriza sobrescribir stocks)
             if (window.InventoryApp.Firebase) {
-                await window.InventoryApp.Firebase.syncToCloud();
+                await window.InventoryApp.Firebase.syncToCloud({ incluirStock: true });
             }
 
             alert('¡Base de datos restaurada exitosamente desde Google Drive!');

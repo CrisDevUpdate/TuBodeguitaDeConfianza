@@ -2982,11 +2982,14 @@ window.rechazarPagoPorVerificarAdmin = async function(id) {
 
                 // Sincronizar devolución de stock de forma ATÓMICA (delta +cant) en Firestore
                 if (window.InventoryApp?.Firebase?.ajustarStockDelta) {
-                    await window.InventoryApp.Firebase.ajustarStockDelta(pId, cant).catch(() => {});
+                    await window.InventoryApp.Firebase.ajustarStockDelta(pId, cant, {
+                        _origenStock: 'DEVOLUCION_RECHAZO',
+                        _detalleStock: `Rechazo de pago/venta ${venta?.id || ''}`.trim()
+                    }).catch(() => {});
                 } else {
                     const prodActualizado = (AppState.productos || []).find(p => String(p.id) === String(pId));
                     if (prodActualizado && window.InventoryApp?.Firebase?.guardarProducto) {
-                        window.InventoryApp.Firebase.guardarProducto(prodActualizado, { incluirStock: true }).catch(() => {});
+                        window.InventoryApp.Firebase.guardarProducto(prodActualizado, { incluirStock: true, origen: 'DEVOLUCION_RECHAZO' }).catch(() => {});
                     }
                 }
                 huboDevolucionStock = true;

@@ -250,7 +250,7 @@ export default function AdminComboBuilder({
 
       // 2. Persistir en Firestore (en collections 'products' y 'productos' para sincronización total)
       if (typeof window !== 'undefined' && window.InventoryApp?.Firebase?.guardarProducto) {
-        await window.InventoryApp.Firebase.guardarProducto(comboData);
+        await window.InventoryApp.Firebase.guardarProducto(comboData, { incluirStock: true, esNuevo: true, origen: 'CREACION_COMBO' });
       } else if (typeof window !== 'undefined' && window.firebase?.firestore) {
         const db = window.firebase.firestore();
         const batch = db.batch();

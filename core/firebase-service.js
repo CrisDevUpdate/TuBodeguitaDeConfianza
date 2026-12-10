@@ -1373,8 +1373,9 @@ window.InventoryApp = window.InventoryApp || {};
     /**
      * Sube todos los datos locales actuales a Firestore en lote (batch)
      */
-    async function subirTodoALaNube() {
+    async function subirTodoALaNube(opciones = {}) {
         if (!db || isQuotaExhausted) return false;
+        const incluirStock = Boolean(opciones && opciones.incluirStock === true);
 
         actualizarUIEstadoNube('sincronizando', 'Subiendo datos a Firestore...');
 
@@ -1392,7 +1393,7 @@ window.InventoryApp = window.InventoryApp || {};
                 const esComboP = (typeof esProductoCombo === 'function')
                     ? esProductoCombo(p)
                     : Boolean((Array.isArray(p.items) && p.items.length > 0) || String(p.categoria || '').toLowerCase().includes('combo'));
-                batch.set(ref, {
+                const prodPayload = {
                     codigo: p.codigo || '',
                     codigoBarras: String(p.codigoBarras || p.barcode || p.ean || '').trim(),
                     nombre: p.nombre || '',
@@ -1400,7 +1401,6 @@ window.InventoryApp = window.InventoryApp || {};
                     costo: Number(p.costo) || 0,
                     ganancia: Number(p.ganancia) || 0,
                     precio: Number(p.precio) || 0,
-                    stock: Number(p.stock) || 0,
                     descripcion: p.descripcion || '',
                     contenido: p.contenido || '',
                     imagen: safeImagen,
@@ -1428,7 +1428,14 @@ window.InventoryApp = window.InventoryApp || {};
                     precioOferta: Number(p.precioOferta || 0),
                     etiquetaOferta: String(p.etiquetaOferta || '').trim(),
                     updatedAt: firebase.firestore.FieldValue.serverTimestamp()
-                }, { merge: true });
+                };
+                // Seguridad de integridad: syncToCloud nunca sobrescribe stocks en la nube salvo restauración explícita
+                if (incluirStock) {
+                    const stVal = Math.max(0, Number(p.stock) || 0);
+                    prodPayload.stock = stVal;
+                    Object.assign(prodPayload, construirRastroStock('RESTAURACION_MASIVA', null, stVal, 'Sincronización completa autorizada'));
+                }
+                batch.set(ref, prodPayload, { merge: true });
             });
 
             // Clientes
@@ -1681,10 +1688,31 @@ window.InventoryApp = window.InventoryApp || {};
             // Listener de productos
             const unsubProds = db.collection(COLLECTIONS.PRODUCTOS).onSnapshot(snapshot => {
                 if (!snapshot.metadata.hasPendingWrites) {
+                    const prevStockMap = new Map();
+                    (Array.isArray(AppState.productos) ? AppState.productos : []).forEach(p => {
+                        if (p && p.id !== undefined) prevStockMap.set(String(p.id), Number(p.stock || 0));
+                    });
                     const newProds = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
                     const hash = calcularHashColeccion(newProds);
                     if (lastCollectionHashes[COLLECTIONS.PRODUCTOS] !== hash) {
                         lastCollectionHashes[COLLECTIONS.PRODUCTOS] = hash;
+                        // Si el stock de un producto cambió en la nube (por ej. venta o compra desde otro dispositivo/cliente),
+                        // invalidar cualquier borrador viejo en conteosFisicos para evitar que un ajuste masivo posterior
+                        // revierta el stock a una cifra anterior.
+                        if (AppState.conteosFisicos && typeof AppState.conteosFisicos === 'object') {
+                            newProds.forEach(np => {
+                                if (!np || np.id === undefined) return;
+                                const keyId = String(np.id);
+                                if (prevStockMap.has(keyId)) {
+                                    const oldSt = prevStockMap.get(keyId);
+                                    const newSt = Number(np.stock || 0);
+                                    if (Math.abs(oldSt - newSt) > 0.0001) {
+                                        delete AppState.conteosFisicos[np.id];
+                                        if (np.codigo) delete AppState.conteosFisicos[np.codigo];
+                                    }
+                                }
+                            });
+                        }
                         AppState.productos = newProds;
                         if (typeof sanitizarProductosCombos === 'function') sanitizarProductosCombos();
                         guardarCacheLocal();
@@ -2787,6 +2815,35 @@ window.InventoryApp = window.InventoryApp || {};
     // =========================================================================
 
     /**
+     * Genera metadatos ligeros de trazabilidad forense de stock (0 escrituras extra en Firestore:
+     * se fusionan dentro de la misma escritura del documento del producto).
+     */
+    function construirRastroStock(origen, stockAntes, stockDespues, detalle = '') {
+        const u = (typeof window !== 'undefined' && window.AppState && window.AppState.usuarioActual)
+            ? window.AppState.usuarioActual
+            : null;
+        const usuario = (u && (u.nombre || u.usuario || u.id || u.cedula)) || 'Sistema';
+        const antesNum = (stockAntes !== null && stockAntes !== undefined && Number.isFinite(Number(stockAntes)))
+            ? Number(Number(stockAntes).toFixed(4))
+            : null;
+        const despuesNum = (stockDespues !== null && stockDespues !== undefined && Number.isFinite(Number(stockDespues)))
+            ? Number(Number(stockDespues).toFixed(4))
+            : null;
+        const deltaNum = (antesNum !== null && despuesNum !== null)
+            ? Number((despuesNum - antesNum).toFixed(4))
+            : null;
+        return {
+            stockUltimoOrigen: String(origen || 'ACTUALIZACION').slice(0, 60),
+            stockUltimoAntes: antesNum,
+            stockUltimoDespues: despuesNum,
+            stockUltimoDelta: deltaNum,
+            stockUltimoUsuario: String(usuario).slice(0, 60),
+            stockUltimoDetalle: String(detalle || '').slice(0, 140),
+            stockUltimaFechaISO: new Date().toISOString()
+        };
+    }
+
+    /**
      * CRUD: Guardar / Actualizar Producto en Firestore
      */
     async function guardarProductoCloud(producto, opciones = {}) {
@@ -2807,6 +2864,9 @@ window.InventoryApp = window.InventoryApp || {};
         actualizarUIEstadoNube('sincronizando', 'Guardando producto en Firestore...');
 
         try {
+            if (!db) {
+                await inicializarFirebase();
+            }
             if (db) {
                 let imagenUrl = producto.imagen || '';
                 // Si la imagen está en formato base64/dataURI, asegurar su subida a Vercel Blob y respaldo en Firebase
@@ -2877,7 +2937,17 @@ window.InventoryApp = window.InventoryApp || {};
                 // en la nube con un valor local posiblemente desactualizado. Solo se escribe stock en creación
                 // nueva o cuando el llamador lo autoriza explícitamente.
                 if (incluirStock) {
-                    payloadProducto.stock = Math.max(0, Number(producto.stock) || 0);
+                    const stockVal = Math.max(0, Number(producto.stock) || 0);
+                    payloadProducto.stock = stockVal;
+                    Object.assign(
+                        payloadProducto,
+                        construirRastroStock(
+                            opciones.origen || (opciones.esNuevo ? 'CREACION_PRODUCTO' : 'EDICION_PRODUCTO'),
+                            opciones.esNuevo ? 0 : (opciones.stockAntes ?? null),
+                            stockVal,
+                            producto.nombre || ''
+                        )
+                    );
                 }
                 await docRef.set(payloadProducto, { merge: true });
 
@@ -2929,12 +2999,22 @@ window.InventoryApp = window.InventoryApp || {};
             if (!db) return false;
 
             const prodRef = db.collection(COLLECTIONS.PRODUCTOS).doc(docId);
+            const origenRastro = (camposExtra && camposExtra._origenStock)
+                ? String(camposExtra._origenStock)
+                : (deltaNum > 0 ? 'INGRESO_O_DEVOLUCION' : 'SALIDA_DELTA');
+            const detalleRastro = (camposExtra && camposExtra._detalleStock)
+                ? String(camposExtra._detalleStock)
+                : `Delta ${deltaNum > 0 ? '+' : ''}${Number(deltaNum.toFixed(4))}`;
+
             const extraLimpio = (camposExtra && typeof camposExtra === 'object')
                 ? (sanitizarObjetoParaFirestore(camposExtra) || {})
                 : {};
             delete extraLimpio.stock;
+            delete extraLimpio._origenStock;
+            delete extraLimpio._detalleStock;
 
             let stockFinalServidor = null;
+            let rastroAplicado = null;
             try {
                 await db.runTransaction(async (tx) => {
                     const snap = await tx.get(prodRef);
@@ -2943,8 +3023,10 @@ window.InventoryApp = window.InventoryApp || {};
                         : Number(prodLocal?.stock || 0);
                     const nuevoStock = Math.max(0, Number((stockBase + deltaNum).toFixed(4)));
                     stockFinalServidor = nuevoStock;
+                    rastroAplicado = construirRastroStock(origenRastro, stockBase, nuevoStock, detalleRastro);
                     tx.set(prodRef, {
                         ...extraLimpio,
+                        ...rastroAplicado,
                         stock: nuevoStock,
                         updatedAt: firebase.firestore.FieldValue.serverTimestamp()
                     }, { merge: true });
@@ -2954,8 +3036,11 @@ window.InventoryApp = window.InventoryApp || {};
                 const msg = String(txErr?.message || '').toLowerCase();
                 if (esErrorDeCuota(txErr)) throw txErr;
                 if (msg.includes('offline') || msg.includes('unavailable') || msg.includes('network') || txErr?.code === 'unavailable') {
+                    rastroAplicado = construirRastroStock(origenRastro + '_OFFLINE', null, null, detalleRastro);
+                    rastroAplicado.stockUltimoDelta = Number(deltaNum.toFixed(4));
                     await prodRef.set({
                         ...extraLimpio,
+                        ...rastroAplicado,
                         stock: firebase.firestore.FieldValue.increment(Number(deltaNum.toFixed(4))),
                         updatedAt: firebase.firestore.FieldValue.serverTimestamp()
                     }, { merge: true });
@@ -2966,6 +3051,7 @@ window.InventoryApp = window.InventoryApp || {};
 
             if (prodLocal && stockFinalServidor !== null) {
                 prodLocal.stock = stockFinalServidor;
+                if (rastroAplicado) Object.assign(prodLocal, rastroAplicado);
                 if (window.InventoryApp?.Persistence?.guardar) {
                     window.InventoryApp.Persistence.guardar(false);
                 }
@@ -3149,13 +3235,23 @@ window.InventoryApp = window.InventoryApp || {};
 
                         tx.set(ventaRef, ventaDataLimpia, { merge: true });
 
+                        const origenVentaTag = venta.esKiosco
+                            ? 'VENTA_KIOSCO'
+                            : (venta.origen ? `VENTA_${String(venta.origen).toUpperCase().replace(/[^A-Z0-9_]/g, '_')}` : 'VENTA_POS');
                         lecturasProds.forEach(({ entry, prodRef, prodSnap }) => {
                             const serverStock = prodSnap.exists
                                 ? Number(prodSnap.data()?.stock || 0)
                                 : Math.max(0, Number(entry.prodActual?.stock || 0) + entry.consumo);
                             const nuevoStock = Math.max(0, Number((serverStock - entry.consumo).toFixed(4)));
-                            nuevosStocksConfirmados.set(entry.docId, { prodActual: entry.prodActual, nuevoStock });
+                            const rastroVenta = construirRastroStock(
+                                origenVentaTag,
+                                serverStock,
+                                nuevoStock,
+                                `Venta ${venta.id} (${venta.clienteNombre || 'Cliente'})`
+                            );
+                            nuevosStocksConfirmados.set(entry.docId, { prodActual: entry.prodActual, nuevoStock, rastroVenta });
                             tx.set(prodRef, {
+                                ...rastroVenta,
                                 stock: nuevoStock,
                                 updatedAt: firebase.firestore.FieldValue.serverTimestamp()
                             }, { merge: true });
@@ -3163,8 +3259,11 @@ window.InventoryApp = window.InventoryApp || {};
                     });
 
                     // Alinear el stock en memoria local con el stock real recién confirmado en Firestore
-                    nuevosStocksConfirmados.forEach(({ prodActual, nuevoStock }) => {
-                        if (prodActual) prodActual.stock = nuevoStock;
+                    nuevosStocksConfirmados.forEach(({ prodActual, nuevoStock, rastroVenta }) => {
+                        if (prodActual) {
+                            prodActual.stock = nuevoStock;
+                            if (rastroVenta) Object.assign(prodActual, rastroVenta);
+                        }
                     });
                     if (nuevosStocksConfirmados.size > 0 && window.InventoryApp?.Persistence?.guardar) {
                         window.InventoryApp.Persistence.guardar(false);
@@ -3178,7 +3277,10 @@ window.InventoryApp = window.InventoryApp || {};
                         batch.set(ventaRef, ventaDataLimpia, { merge: true });
                         consumoPorDoc.forEach((entry) => {
                             const prodRef = db.collection(COLLECTIONS.PRODUCTOS).doc(entry.docId);
+                            const rastroOff = construirRastroStock('VENTA_OFFLINE', null, null, `Venta ${venta.id}`);
+                            rastroOff.stockUltimoDelta = -entry.consumo;
                             batch.set(prodRef, {
+                                ...rastroOff,
                                 stock: firebase.firestore.FieldValue.increment(-entry.consumo),
                                 updatedAt: firebase.firestore.FieldValue.serverTimestamp()
                             }, { merge: true });
@@ -4315,6 +4417,9 @@ window.InventoryApp = window.InventoryApp || {};
         actualizarUIEstadoNube('sincronizando', 'Guardando ajuste de auditoría...');
 
         try {
+            if (!db) {
+                await inicializarFirebase();
+            }
             if (db) {
                 const batch = db.batch();
                 const audId = registroAuditoria.id || `AUD-${Date.now()}`;
@@ -4330,13 +4435,22 @@ window.InventoryApp = window.InventoryApp || {};
                     const prodObj = (AppState.productos || []).find(p => String(p.id).trim() === String(productoId).trim() || String(p.codigo).trim() === String(productoId).trim());
                     const targetId = prodObj ? prodObj.id : productoId;
                     const prodRef = db.collection(COLLECTIONS.PRODUCTOS).doc(String(targetId));
+                    const stockFinalAud = Math.max(0, Number(nuevoStock) || 0);
+                    const rastroAud = construirRastroStock(
+                        'AUDITORIA_AJUSTE',
+                        registroAuditoria.stockAnterior ?? registroAuditoria.stockTeorico ?? null,
+                        stockFinalAud,
+                        registroAuditoria.motivo || 'Ajuste de auditoría física'
+                    );
                     batch.set(prodRef, {
-                        stock: Math.max(0, Number(nuevoStock) || 0),
+                        ...rastroAud,
+                        stock: stockFinalAud,
                         updatedAt: firebase.firestore.FieldValue.serverTimestamp()
                     }, { merge: true });
 
                     if (prodObj) {
-                        prodObj.stock = Math.max(0, Number(nuevoStock) || 0);
+                        prodObj.stock = stockFinalAud;
+                        Object.assign(prodObj, rastroAud);
                     }
                 }
 
@@ -4601,6 +4715,9 @@ window.InventoryApp = window.InventoryApp || {};
         actualizarUIEstadoNube('sincronizando', 'Registrando retiro en Firestore...');
 
         try {
+            if (!db) {
+                await inicializarFirebase();
+            }
             if (db) {
                 const id = registroEliminacion.id || `EL-${Date.now()}`;
                 const elimRef = db.collection(COLLECTIONS.ELIMINACIONES).doc(String(id));
@@ -4624,25 +4741,39 @@ window.InventoryApp = window.InventoryApp || {};
                 } else if (productoId && cantRetirada > 0) {
                     const prodRef = db.collection(COLLECTIONS.PRODUCTOS).doc(String(productoId));
                     let stockResultante = null;
+                    let rastroRetiro = null;
                     await db.runTransaction(async (tx) => {
                         const snap = await tx.get(prodRef);
                         const stockBase = snap.exists ? Number(snap.data()?.stock || 0) : Math.max(0, Number(nuevoStock || 0) + cantRetirada);
                         stockResultante = Math.max(0, Number((stockBase - cantRetirada).toFixed(4)));
+                        rastroRetiro = construirRastroStock(
+                            'MERMA_RETIRO',
+                            stockBase,
+                            stockResultante,
+                            registroEliminacion.motivo || registroEliminacion.tipo || 'Retiro / Merma'
+                        );
                         tx.set(elimRef, elimPayload, { merge: true });
                         tx.set(prodRef, {
+                            ...rastroRetiro,
                             stock: stockResultante,
                             updatedAt: firebase.firestore.FieldValue.serverTimestamp()
                         }, { merge: true });
                     });
                     const prodLocal = (AppState.productos || []).find(p => String(p.id) === String(productoId));
-                    if (prodLocal && stockResultante !== null) prodLocal.stock = stockResultante;
+                    if (prodLocal && stockResultante !== null) {
+                        prodLocal.stock = stockResultante;
+                        if (rastroRetiro) Object.assign(prodLocal, rastroRetiro);
+                    }
                 } else {
                     const batch = db.batch();
                     batch.set(elimRef, elimPayload, { merge: true });
                     if (productoId && nuevoStock !== null && nuevoStock !== undefined) {
                         const prodRef = db.collection(COLLECTIONS.PRODUCTOS).doc(String(productoId));
+                        const stFinal = Math.max(0, Number(nuevoStock) || 0);
+                        const rastroRet = construirRastroStock('MERMA_RETIRO', null, stFinal, registroEliminacion.motivo || 'Retiro / Merma');
                         batch.set(prodRef, {
-                            stock: Math.max(0, Number(nuevoStock) || 0),
+                            ...rastroRet,
+                            stock: stFinal,
                             updatedAt: firebase.firestore.FieldValue.serverTimestamp()
                         }, { merge: true });
                     }

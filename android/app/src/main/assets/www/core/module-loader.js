@@ -36,25 +36,25 @@
             'modules/caja-turnos.js?v=20261123_caja_opcional'
         ],
         historial: [
-            'modules/historial-ventas.js?v=20261210_stock_integrity_v1'
+            'modules/historial-ventas.js?v=20261210_stock_integrity_v2'
         ],
         inventario: [
-            'modules/productos.js?v=20261210_stock_integrity_v1',
-            'modules/movimientos-stock.js?v=20261210_stock_integrity_v1',
+            'modules/productos.js?v=20261210_stock_integrity_v2',
+            'modules/movimientos-stock.js?v=20261210_stock_integrity_v2',
             `modules/reposicion-compras.js?v=${VERSION_LAZY}`
         ],
         transacciones: [
-            'modules/pagos-transacciones.js?v=20261210_stock_integrity_v1'
+            'modules/pagos-transacciones.js?v=20261210_stock_integrity_v2'
         ],
         facturas: [
-            'modules/facturas.js?v=20261210_stock_integrity_v1'
+            'modules/facturas.js?v=20261210_stock_integrity_v2'
         ],
         auditoria: [
-            'modules/auditoria.js?v=20261210_stock_integrity_v1',
-            'modules/perdidas.js?v=20261210_stock_integrity_v1'
+            'modules/auditoria.js?v=20261210_stock_integrity_v2',
+            'modules/perdidas.js?v=20261210_stock_integrity_v2'
         ],
         configuracion: [
-            'core/google-drive-service.js?v=4.5.0_anti_dup',
+            'core/google-drive-service.js?v=20261210_stock_integrity_v2',
             'modules/configuracion.js?v=20261205_invierno_fix_v1'
         ],
         cierreDiario: [

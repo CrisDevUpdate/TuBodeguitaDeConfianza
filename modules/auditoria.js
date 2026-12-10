@@ -965,8 +965,10 @@ async function confirmarAjusteAuditoria() {
         window.InventoryApp.Persistence.guardar(true);
     }
 
-    // Conservamos el conteo físico verificado solo por ID en la sesión actual (queda en 0 · Al día)
-    conteosFisicos[p.id] = stockFisico;
+    // Limpiar el borrador de conteo una vez aplicado para que ventas posteriores en otros dispositivos
+    // jamás sean revertidas por un número viejo retenido en conteosFisicos.
+    delete conteosFisicos[p.id];
+    if (p.codigo) delete conteosFisicos[p.codigo];
     guardarConteosSesion();
 
     cerrarModalAjusteAuditoria();
@@ -1042,7 +1044,8 @@ async function aplicarAjusteInventarioLegacy(productoId) {
         window.InventoryApp.Firebase.registrarAuditoria(registroAuditoria, productoId, stockFisico).catch(() => {});
     }
 
-    conteosFisicos[productoId] = stockFisico;
+    delete conteosFisicos[productoId];
+    if (p && p.codigo) delete conteosFisicos[p.codigo];
     guardarConteosSesion();
     renderizarAuditoria();
     renderizarHistorialAuditoria();
@@ -1083,7 +1086,18 @@ async function aplicarTodosLosAjustes(opciones = {}) {
 
     if (!saltarConfirmacion) {
         let confirmado = false;
-        const msg = `¿Confirmar ajuste contable para <b>${pendientes.length} producto(s)</b> con discrepancias detectadas?<br><br>El Stock Digital de cada producto se actualizará para coincidir con el inventario físico verificado y se archivará el registro en el Historial de Conteos.`;
+        const prodsPrev = Array.isArray(productos) ? productos : (AppState.productos || []);
+        const previewItems = pendientes.slice(0, 12).map(id => {
+            const pr = prodsPrev.find(x => x.id === id);
+            const stAct = Number(pr?.stock || 0);
+            const stFis = Number(conteosFisicos[id] || 0);
+            const dif = Number((stFis - stAct).toFixed(4));
+            const difStr = dif > 0 ? `<span style="color:#b45309; font-weight:700;">(+${dif})</span>` : `<span style="color:#dc2626; font-weight:700;">(${dif})</span>`;
+            const nomEsc = String(pr?.nombre || id).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+            return `<div style="display:flex; justify-content:space-between; gap:8px; padding:3px 0; border-bottom:1px dashed #e2e8f0; font-size:0.82rem;"><span>${nomEsc}</span><span><strong>${stAct}</strong> → <strong>${stFis}</strong> ${difStr}</span></div>`;
+        }).join('');
+        const extraRestantes = pendientes.length > 12 ? `<div style="font-size:0.78rem; color:#64748b; margin-top:4px;">...y ${pendientes.length - 12} producto(s) más.</div>` : '';
+        const msg = `¿Confirmar ajuste contable para <b>${pendientes.length} producto(s)</b> con discrepancias detectadas?<div style="max-height:190px; overflow-y:auto; margin:10px 0; padding:8px 10px; background:#f8fafc; border:1px solid #e2e8f0; border-radius:8px; text-align:left;">${previewItems}${extraRestantes}</div>El Stock Digital de cada producto listado se actualizará para coincidir con el inventario físico verificado y se archivará el registro en el Historial de Conteos.`;
         if (typeof showCustomConfirm === 'function') {
             confirmado = await showCustomConfirm('Ajuste Masivo de Inventario', msg, {
                 confirmText: 'Sí, aplicar ajustes',
@@ -1179,9 +1193,15 @@ async function aplicarTodosLosAjustes(opciones = {}) {
                 await window.InventoryApp.Firebase.registrarAuditoria(registroAuditoria, productoId, stockFisico).catch(() => {});
             }
         }
-        // Mantiene el conteo físico en memoria solo por ID para que quede registrado como Conforme (Al día)
-        conteosFisicos[productoId] = stockFisico;
+        // Limpiar el borrador de conteo aplicado para evitar que valores antiguos vuelvan a sobrescribir ventas futuras
+        delete conteosFisicos[productoId];
+        if (p && p.codigo) delete conteosFisicos[p.codigo];
     }
+
+    // Limpiar también cualquier conteo restante que ya quedó conforme en esta sesión cerrada
+    todosContados.forEach(id => {
+        delete conteosFisicos[id];
+    });
 
     // Rotar token para que la próxima auditoría siempre genere un nuevo ciclo independiente
     rotarTokenSesionAuditoria();
@@ -1836,20 +1856,41 @@ function cerrarModalDetalleSesionConteo() {
 /**
  * Carga los conteos físicos de una sesión específica en la mesa de trabajo activa
  */
-function cargarSesionConteoEnMesa(sesionId) {
+async function cargarSesionConteoEnMesa(sesionId, opciones = {}) {
     const sesiones = obtenerSesionesConteo();
     const s = sesiones.find(x => x.id === sesionId);
-    if (!s) return;
+    if (!s) return false;
 
-    if (!Array.isArray(s.productos) || s.productos.length === 0) {
+    const listaProds = Array.isArray(s.productos) ? s.productos : (Array.isArray(s.items) ? s.items : []);
+    if (listaProds.length === 0) {
         if (typeof showCustomToast === 'function') {
             showCustomToast('La sesión seleccionada no contiene productos para cargar.', 'warning');
         }
-        return;
+        return false;
     }
 
-    s.productos.forEach(item => {
-        conteosFisicos[item.productoId] = Number(item.stockFisico);
+    if (!opciones?.saltarAdvertencia) {
+        const avisoHtml = `Estás a punto de cargar los números de una toma anterior (<strong>${s.fecha || 'sin fecha'}</strong>${s.ajustado ? ' · <strong>ya ajustada</strong>' : ''}).<br><br>⚠️ Si luego presionas <strong>"Aplicar Todos los Ajustes"</strong>, las ventas o facturas posteriores a esa fecha podrían revertirse a los números antiguos.<br><br>¿Deseas cargar este conteo en la mesa de todas formas?`;
+        let ok = false;
+        if (typeof showCustomConfirm === 'function') {
+            ok = await showCustomConfirm('Cargar Conteo de Fecha Anterior', avisoHtml, {
+                confirmText: 'Sí, cargar en mesa',
+                cancelText: 'Cancelar',
+                tipo: 'warning'
+            });
+        } else {
+            ok = confirm(`Este conteo es del ${s.fecha || 'pasado'}. Cargar sus cantidades puede revertir ventas recientes si luego aplicas ajustes. ¿Continuar?`);
+        }
+        if (!ok) return false;
+    }
+
+    // Limpiar cualquier borrador previo antes de cargar la sesión elegida
+    Object.keys(conteosFisicos).forEach(k => delete conteosFisicos[k]);
+
+    listaProds.forEach(item => {
+        if (item && item.productoId) {
+            conteosFisicos[item.productoId] = Number(item.stockFisico);
+        }
     });
 
     guardarConteosSesion();
@@ -1878,8 +1919,9 @@ function cargarSesionConteoEnMesa(sesionId) {
     }
 
     if (typeof showCustomToast === 'function') {
-        showCustomToast(`Se cargaron los ${s.productos.length} productos del conteo "${s.titulo}" en la mesa de trabajo.`, 'success');
+        showCustomToast(`Se cargaron los ${listaProds.length} productos del conteo "${s.titulo}" en la mesa de trabajo.`, 'success');
     }
+    return true;
 }
 
 /**
@@ -2033,8 +2075,16 @@ async function aplicarAjustesDesdeSesion(sesionId) {
     const s = sesiones.find(x => x.id === sesionId);
     if (!s) return;
 
-    // Cargar los productos de la sesión a la mesa y ejecutar el ajuste masivo
-    cargarSesionConteoEnMesa(sesionId);
+    if (s.ajustado) {
+        if (typeof showCustomToast === 'function') {
+            showCustomToast('Esta sesión ya tuvo sus ajustes aplicados anteriormente.', 'info');
+        }
+        return;
+    }
+
+    // Cargar los productos de la sesión a la mesa y ejecutar el ajuste masivo con vista previa obligatoria
+    const cargado = await cargarSesionConteoEnMesa(sesionId, { saltarAdvertencia: true });
+    if (!cargado) return;
     const aplicado = await aplicarTodosLosAjustes({
         omitirGuardarSesion: true,
         tituloAuditoria: s.titulo,
@@ -2111,6 +2161,42 @@ function _parsearTimestampIntegridad(valorFecha, fallbackISO) {
     return 0;
 }
 
+function _formatearRastroForense(p) {
+    if (!p || !p.stockUltimoOrigen) return 'Sin rastro previo (cambio anterior a esta actualización)';
+    const mapaOrigen = {
+        VENTA_POS: 'Venta POS',
+        VENTA_KIOSCO: 'Venta Kiosco',
+        VENTA_CATALOGO: 'Venta Catálogo',
+        VENTA_OFFLINE: 'Venta Offline',
+        FACTURA_COMPRA: 'Factura de Compra',
+        AUDITORIA_AJUSTE: 'Ajuste de Auditoría',
+        MERMA_RETIRO: 'Merma / Retiro',
+        DEVOLUCION_RECHAZO: 'Devolución por Rechazo',
+        DEVOLUCION_DESHACER_VENTA: 'Venta Deshecha',
+        CREACION_PRODUCTO: 'Creación Producto',
+        CREACION_COMBO: 'Creación Combo',
+        RESTAURACION_MASIVA: 'Restauración Respaldo'
+    };
+    const labelOrigen = mapaOrigen[p.stockUltimoOrigen] || p.stockUltimoOrigen;
+    const cambio = (p.stockUltimoAntes !== null && p.stockUltimoAntes !== undefined && p.stockUltimoDespues !== null && p.stockUltimoDespues !== undefined)
+        ? `${p.stockUltimoAntes} → ${p.stockUltimoDespues}`
+        : (p.stockUltimoDelta !== null && p.stockUltimoDelta !== undefined ? `Δ ${p.stockUltimoDelta > 0 ? '+' : ''}${p.stockUltimoDelta}` : '');
+    let fechaCorta = '';
+    if (p.stockUltimaFechaISO) {
+        try {
+            const d = new Date(p.stockUltimaFechaISO);
+            if (!Number.isNaN(d.getTime())) {
+                fechaCorta = d.toLocaleString('es-VE', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+            }
+        } catch (_) {}
+    }
+    const partes = [labelOrigen];
+    if (cambio) partes.push(cambio);
+    if (p.stockUltimoUsuario) partes.push(`por ${p.stockUltimoUsuario}`);
+    if (fechaCorta) partes.push(fechaCorta);
+    return partes.join(' · ');
+}
+
 function diagnosticarIntegridadStockCompleto() {
     const prods = Array.isArray(AppState.productos) ? AppState.productos : (typeof productos !== 'undefined' ? productos : []);
     const ventasLista = Array.isArray(AppState.ventas) ? AppState.ventas : [];
@@ -2129,14 +2215,19 @@ function diagnosticarIntegridadStockCompleto() {
     };
 
     const hallazgos = [];
+    const resumenTodos = [];
     let totalConReferencia = 0;
 
     for (const p of prods) {
         if (!p || !p.id) continue;
         const stockActual = Number(p.stock);
         const esInvalido = !Number.isFinite(stockActual) || stockActual < 0;
+        const rastroForense = _formatearRastroForense(p);
 
-        // 1. Buscar la referencia más reciente verificada (último ajuste de auditoría o sesión de conteo guardada)
+        // 1. Buscar la referencia verificada más reciente:
+        //    (a) Último ajuste de auditoría
+        //    (b) Última sesión de conteo guardada (soporta tanto s.productos como s.items)
+        //    (c) Último movimiento de Kardex con stockNuevo registrado (captura productos sin auditoría como De Todito)
         let ancla = null;
 
         audLista.forEach(a => {
@@ -2149,28 +2240,132 @@ function diagnosticarIntegridadStockCompleto() {
                     ts,
                     fechaLabel: String(a.fecha || a.fechaAplicacionISO || '').slice(0, 16) || 'Auditoría previa',
                     stockBase: Number(a.stockFisico),
-                    origen: 'Ajuste de Auditoría'
+                    origen: 'Ajuste de Auditoría',
+                    tipoAncla: 'AUDITORIA'
                 };
             }
         });
 
         sesionesLista.forEach(s => {
-            if (!s || !Array.isArray(s.items)) return;
-            const itemS = s.items.find(it => it && matchProd(p, it.productoId, it.codigo, it.nombre));
+            if (!s) return;
+            const itemsSesion = Array.isArray(s.productos) ? s.productos : (Array.isArray(s.items) ? s.items : []);
+            if (itemsSesion.length === 0) return;
+            const itemS = itemsSesion.find(it => it && matchProd(p, it.productoId, it.codigo, it.nombre));
             if (!itemS || itemS.stockFisico === undefined || itemS.stockFisico === null) return;
-            const ts = _parsearTimestampIntegridad(s.fecha, s.fechaGuardadoISO || s.updatedAt);
+            const ts = _parsearTimestampIntegridad(s.fecha, s.fechaCreacion || s.fechaGuardadoISO || s.updatedAt);
             if (!ancla || ts > ancla.ts) {
                 ancla = {
                     ts,
                     fechaLabel: String(s.fecha || '').slice(0, 16) || 'Sesión de Conteo',
                     stockBase: Number(itemS.stockFisico),
-                    origen: s.ajustado ? 'Sesión Conteo (Ajustada)' : 'Sesión Conteo'
+                    origen: s.ajustado ? 'Sesión Conteo (Ajustada)' : 'Sesión Conteo',
+                    tipoAncla: 'SESION'
                 };
             }
         });
 
+        // También evaluar último registro de Kardex con stockNuevo (si es más reciente que el ancla o si no hubo auditoría previa)
+        kardexLista.forEach(k => {
+            if (!k || !matchProd(p, k.productoId, k.codigo, k.nombre)) return;
+            const stDespuesK = (k.stockNuevo !== undefined && k.stockNuevo !== null) ? Number(k.stockNuevo) : ((k.stockFinal !== undefined && k.stockFinal !== null) ? Number(k.stockFinal) : null);
+            if (stDespuesK === null || !Number.isFinite(stDespuesK)) return;
+            const ts = _parsearTimestampIntegridad(k.fecha, k.createdAt);
+            if (ts <= 0) return;
+            if (!ancla || ts > ancla.ts) {
+                ancla = {
+                    ts,
+                    fechaLabel: String(k.fecha || '').slice(0, 16) || 'Kardex',
+                    stockBase: stDespuesK,
+                    origen: k.facturaNumero ? `Factura ${k.facturaNumero} (Kardex)` : 'Movimiento Kardex',
+                    tipoAncla: 'KARDEX'
+                };
+            }
+        });
+
+        // Helper para sumar movimientos posteriores a un timestamp dado (o todos si desdeTs === 0)
+        const calcularMovimientosDesde = (desdeTs) => {
+            let entradas = 0;
+            let salidasVentas = 0;
+            let salidasMermas = 0;
+            let numVentas = 0;
+            let numFacturas = 0;
+            const facturasVistas = new Set();
+
+            kardexLista.forEach(k => {
+                if (!k) return;
+                const esCompra = k.tipo === 'COMPRA_FACTURA' || String(k.tipo || '').includes('COMPRA');
+                if (!esCompra) return;
+                if (!matchProd(p, k.productoId, k.codigo, k.nombre)) return;
+                const ts = _parsearTimestampIntegridad(k.fecha, k.createdAt);
+                if (desdeTs > 0 && ts <= desdeTs) return;
+                const cant = Math.abs(Number(k.cantidad || 0));
+                if (cant > 0) {
+                    entradas += cant;
+                    numFacturas++;
+                    facturasVistas.add(`${k.facturaNumero || ''}_${String(k.fecha || '').slice(0, 10)}`);
+                }
+            });
+
+            facturasLista.forEach(f => {
+                if (!f || !Array.isArray(f.items)) return;
+                const ts = _parsearTimestampIntegridad(f.fechaRegistro || f.fecha, f.createdAt);
+                if (desdeTs > 0 && ts <= desdeTs) return;
+                const fKey = `${f.numero || f.numeroFactura || ''}_${String(f.fechaRegistro || f.fecha || '').slice(0, 10)}`;
+                if (facturasVistas.has(fKey)) return;
+                f.items.forEach(it => {
+                    if (!it || !matchProd(p, it.productoId, it.codigo, it.nombre)) return;
+                    const cant = Math.abs(Number(it.cantidad || 0));
+                    if (cant > 0) {
+                        entradas += cant;
+                        numFacturas++;
+                    }
+                });
+            });
+
+            ventasLista.forEach(v => {
+                if (!v || !Array.isArray(v.items)) return;
+                const est = String(v.estado || '').trim().toUpperCase();
+                if (est === 'RECHAZADO' || est === 'CANCELADO' || est === 'ANULADO' || est === 'FALLIDO') return;
+                if (v.afectaInventario === false || v.descontadoInventario === false || v.stockDevuelto === true) return;
+                if (v.esCargoManual === true || v.esPrestamo === true) return;
+                if (String(v.id || '').toUpperCase().startsWith('V_FIADO_') || String(v.id || '').toUpperCase().startsWith('CARGO_')) return;
+
+                const ts = _parsearTimestampIntegridad(v.fecha, v.createdAt);
+                if (desdeTs > 0 && ts <= desdeTs) return;
+
+                v.items.forEach(it => {
+                    if (!it) return;
+                    const pidIt = String(it.productoId || it.id || '').trim();
+                    if (pidIt === 'SALDO_INICIAL' || pidIt === 'CARGO_MANUAL') return;
+                    if (!matchProd(p, pidIt, it.codigo, it.nombre)) return;
+                    const factor = Number(it.factorStock || 1);
+                    const cant = Math.abs(Number(it.stockDescontado || (Number(it.cantidad || 0) * factor)) || 0);
+                    if (cant > 0) {
+                        salidasVentas += cant;
+                        numVentas++;
+                    }
+                });
+            });
+
+            elimLista.forEach(el => {
+                if (!el || !matchProd(p, el.productoId, el.codigo, el.nombre)) return;
+                const ts = _parsearTimestampIntegridad(el.fecha, el.createdAt);
+                if (desdeTs > 0 && ts <= desdeTs) return;
+                const cant = Math.abs(Number(el.cantidadRetirada || el.cantidad || 0));
+                if (cant > 0) salidasMermas += cant;
+            });
+
+            return {
+                entradas: Number(entradas.toFixed(4)),
+                salidasVentas: Number(salidasVentas.toFixed(4)),
+                salidasMermas: Number(salidasMermas.toFixed(4)),
+                numVentas,
+                numFacturas
+            };
+        };
+
         if (esInvalido) {
-            hallazgos.push({
+            const itemHallazgo = {
                 productoId: p.id,
                 codigo: p.codigo || '-',
                 nombre: p.nombre || p.id,
@@ -2182,87 +2377,23 @@ function diagnosticarIntegridadStockCompleto() {
                 entradas: 0,
                 salidasVentas: 0,
                 salidasMermas: 0,
+                rastroForense,
                 motivo: 'Stock numérico inválido o negativo'
-            });
+            };
+            hallazgos.push(itemHallazgo);
+            resumenTodos.push({ ...itemHallazgo, tieneAlerta: true });
             continue;
         }
 
-        if (!ancla || ancla.ts <= 0) continue;
-        totalConReferencia++;
+        if (ancla && ancla.ts > 0) {
+            totalConReferencia++;
+            const corteTs = ancla.ts + 60000;
+            const movs = calcularMovimientosDesde(corteTs);
+            const stockEsperado = Math.max(0, Number((ancla.stockBase + movs.entradas - movs.salidasVentas - movs.salidasMermas).toFixed(4)));
+            const descuadre = Number((stockActual - stockEsperado).toFixed(4));
+            const tieneAlerta = Math.abs(descuadre) > 0.001;
 
-        // 2. Sumar movimientos estrictamente posteriores al ancla (tolerancia +60s para evitar incluir el mismo minuto de cierre)
-        const corteTs = ancla.ts + 60000;
-        let entradas = 0;
-        let salidasVentas = 0;
-        let salidasMermas = 0;
-        const facturasVistas = new Set();
-
-        // Compras desde kardex
-        kardexLista.forEach(k => {
-            if (!k) return;
-            const esCompra = k.tipo === 'COMPRA_FACTURA' || String(k.tipo || '').includes('COMPRA');
-            if (!esCompra) return;
-            if (!matchProd(p, k.productoId, k.codigo, k.nombre)) return;
-            const ts = _parsearTimestampIntegridad(k.fecha, k.createdAt);
-            if (ts <= corteTs) return;
-            const cant = Math.abs(Number(k.cantidad || 0));
-            if (cant > 0) {
-                entradas += cant;
-                facturasVistas.add(`${k.facturaNumero || ''}_${String(k.fecha || '').slice(0, 10)}`);
-            }
-        });
-
-        // Compras desde facturas no duplicadas en kardex
-        facturasLista.forEach(f => {
-            if (!f || !Array.isArray(f.items)) return;
-            const ts = _parsearTimestampIntegridad(f.fechaRegistro || f.fecha, f.createdAt);
-            if (ts <= corteTs) return;
-            const fKey = `${f.numero || f.numeroFactura || ''}_${String(f.fechaRegistro || f.fecha || '').slice(0, 10)}`;
-            if (facturasVistas.has(fKey)) return;
-            f.items.forEach(it => {
-                if (!it || !matchProd(p, it.productoId, it.codigo, it.nombre)) return;
-                const cant = Math.abs(Number(it.cantidad || 0));
-                if (cant > 0) entradas += cant;
-            });
-        });
-
-        // Ventas válidas que descontaron inventario
-        ventasLista.forEach(v => {
-            if (!v || !Array.isArray(v.items)) return;
-            const est = String(v.estado || '').trim().toUpperCase();
-            if (est === 'RECHAZADO' || est === 'CANCELADO' || est === 'ANULADO' || est === 'FALLIDO') return;
-            if (v.afectaInventario === false || v.descontadoInventario === false || v.stockDevuelto === true) return;
-            if (v.esCargoManual === true || v.esPrestamo === true) return;
-            if (String(v.id || '').toUpperCase().startsWith('V_FIADO_') || String(v.id || '').toUpperCase().startsWith('CARGO_')) return;
-
-            const ts = _parsearTimestampIntegridad(v.fecha, v.createdAt);
-            if (ts <= corteTs) return;
-
-            v.items.forEach(it => {
-                if (!it) return;
-                const pidIt = String(it.productoId || it.id || '').trim();
-                if (pidIt === 'SALDO_INICIAL' || pidIt === 'CARGO_MANUAL') return;
-                if (!matchProd(p, pidIt, it.codigo, it.nombre)) return;
-                const factor = Number(it.factorStock || 1);
-                const cant = Math.abs(Number(it.stockDescontado || (Number(it.cantidad || 0) * factor)) || 0);
-                if (cant > 0) salidasVentas += cant;
-            });
-        });
-
-        // Bajas / Mermas / Retiros
-        elimLista.forEach(el => {
-            if (!el || !matchProd(p, el.productoId, el.codigo, el.nombre)) return;
-            const ts = _parsearTimestampIntegridad(el.fecha, el.createdAt);
-            if (ts <= corteTs) return;
-            const cant = Math.abs(Number(el.cantidadRetirada || el.cantidad || 0));
-            if (cant > 0) salidasMermas += cant;
-        });
-
-        const stockEsperado = Math.max(0, Number((ancla.stockBase + entradas - salidasVentas - salidasMermas).toFixed(4)));
-        const descuadre = Number((stockActual - stockEsperado).toFixed(4));
-
-        if (Math.abs(descuadre) > 0.001) {
-            hallazgos.push({
+            const registro = {
                 productoId: p.id,
                 codigo: p.codigo || '-',
                 nombre: p.nombre || p.id,
@@ -2271,19 +2402,54 @@ function diagnosticarIntegridadStockCompleto() {
                 descuadre,
                 anclaLabel: `${ancla.origen} (${ancla.fechaLabel})`,
                 stockBase: ancla.stockBase,
-                entradas: Number(entradas.toFixed(4)),
-                salidasVentas: Number(salidasVentas.toFixed(4)),
-                salidasMermas: Number(salidasMermas.toFixed(4)),
+                entradas: movs.entradas,
+                salidasVentas: movs.salidasVentas,
+                salidasMermas: movs.salidasMermas,
+                rastroForense,
+                tieneAlerta,
                 motivo: descuadre > 0
                     ? `Stock digital inflado (+${descuadre} unds sin factura ni ajuste que lo justifique)`
-                    : `Stock digital por debajo de lo esperado (${descuadre} unds)`
-            });
+                    : (descuadre < 0 ? `Stock digital por debajo de lo esperado (${descuadre} unds)` : 'Conforme con su última referencia')
+            };
+            resumenTodos.push(registro);
+            if (tieneAlerta) hallazgos.push(registro);
+        } else {
+            // Sin auditoría ni Kardex previo: analizar balance histórico completo de facturas vs ventas/mermas
+            const movsHist = calcularMovimientosDesde(0);
+            const balanceHistorico = Number((movsHist.entradas - movsHist.salidasVentas - movsHist.salidasMermas).toFixed(4));
+            const sospechosoPorBalance = movsHist.entradas > 0 && balanceHistorico <= 0 && stockActual > 0;
+            const registroSinAncla = {
+                productoId: p.id,
+                codigo: p.codigo || '-',
+                nombre: p.nombre || p.id,
+                stockActual,
+                stockEsperado: sospechosoPorBalance ? 0 : stockActual,
+                descuadre: sospechosoPorBalance ? stockActual : 0,
+                anclaLabel: movsHist.entradas > 0
+                    ? `Sin auditoría previa (Histórico: +${movsHist.entradas} compras / -${Number((movsHist.salidasVentas + movsHist.salidasMermas).toFixed(4))} salidas)`
+                    : `Sin auditoría ni factura previa (${movsHist.numVentas} ventas registradas)`,
+                stockBase: 0,
+                entradas: movsHist.entradas,
+                salidasVentas: movsHist.salidasVentas,
+                salidasMermas: movsHist.salidasMermas,
+                rastroForense,
+                tieneAlerta: sospechosoPorBalance,
+                motivo: sospechosoPorBalance
+                    ? `Las ventas/mermas históricas (${Number((movsHist.salidasVentas + movsHist.salidasMermas).toFixed(4))}) igualan o superan las compras en factura (${movsHist.entradas}), pero el sistema marca ${stockActual}`
+                    : 'Sin conteo base previo (puedes auditarlo para fijar su punto de partida)'
+            };
+            resumenTodos.push(registroSinAncla);
+            if (sospechosoPorBalance) {
+                totalConReferencia++;
+                hallazgos.push(registroSinAncla);
+            }
         }
     }
 
     hallazgos.sort((a, b) => Math.abs(b.descuadre) - Math.abs(a.descuadre));
     window._ultimosHallazgosIntegridadStock = hallazgos;
-    return { hallazgos, totalProductos: prods.length, totalConReferencia };
+    window._ultimoResumenIntegridadTodos = resumenTodos;
+    return { hallazgos, resumenTodos, totalProductos: prods.length, totalConReferencia };
 }
 
 function cargarDescuadreEnConteoAuditoria(productoId, stockEsperado) {
@@ -2321,81 +2487,106 @@ function cerrarModalIntegridadStock() {
     if (modal) modal.remove();
 }
 
+function _renderFilasTablaIntegridad(lista, esBusquedaLibre = false) {
+    const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    if (!Array.isArray(lista) || lista.length === 0) {
+        if (esBusquedaLibre) {
+            return `<div style="text-align:center; padding:24px 16px; color:var(--text-muted); font-size:0.86rem;">No se encontraron productos que coincidan con tu búsqueda.</div>`;
+        }
+        return `<div style="text-align:center; padding:28px 16px; color:var(--text-muted);">
+            <i class="fas fa-circle-check" style="font-size:2.2rem; color:#10b981; margin-bottom:10px; display:block;"></i>
+            <strong style="font-size:1rem; color:var(--text-main); display:block; margin-bottom:6px;">Sin descuadres automáticos detectados</strong>
+            <span style="font-size:0.84rem;">Usa el buscador de arriba para inspeccionar cualquier producto puntual (ej. "De Todito" o "Gomitas") y ver su último movimiento y rastro de stock.</span>
+        </div>`;
+    }
+
+    return `
+        <div style="overflow-x:auto; max-height:48vh; border:1px solid var(--border-light, #e2e8f0); border-radius:12px;">
+            <table style="width:100%; border-collapse:collapse; font-size:0.83rem;">
+                <thead>
+                    <tr style="background:var(--bg-secondary, #f8fafc); border-bottom:1px solid var(--border-light, #e2e8f0); text-align:left;">
+                        <th style="padding:10px 12px;">Producto y Rastro</th>
+                        <th style="padding:10px 8px; text-align:center;">Base</th>
+                        <th style="padding:10px 8px; text-align:center;">Movimientos</th>
+                        <th style="padding:10px 8px; text-align:center;">Esperado</th>
+                        <th style="padding:10px 8px; text-align:center;">Sistema</th>
+                        <th style="padding:10px 8px; text-align:center;">Estado</th>
+                        <th style="padding:10px 12px; text-align:right;">Acción</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    ${lista.map(h => {
+                        const difSign = h.descuadre > 0 ? `+${h.descuadre}` : `${h.descuadre}`;
+                        const difColor = h.descuadre > 0 ? '#b45309' : (h.descuadre < 0 ? '#dc2626' : '#15803d');
+                        const difBg = h.descuadre > 0 ? 'rgba(245,158,11,0.16)' : (h.descuadre < 0 ? 'rgba(239,68,68,0.14)' : 'rgba(16,185,129,0.14)');
+                        const badgeTxt = Math.abs(h.descuadre) > 0.001 ? difSign : 'OK';
+                        return `
+                            <tr style="border-bottom:1px solid var(--border-light, #e2e8f0);">
+                                <td style="padding:10px 12px;">
+                                    <div style="font-weight:700; color:var(--text-main);">${esc(h.nombre)}</div>
+                                    <div style="font-size:0.73rem; color:var(--text-muted);">${esc(h.codigo)} · ${esc(h.anclaLabel)}</div>
+                                    <div style="font-size:0.71rem; color:#475569; margin-top:2px;"><i class="fas fa-fingerprint" style="opacity:0.7;"></i> ${esc(h.rastroForense || 'Sin rastro previo')}</div>
+                                </td>
+                                <td style="padding:10px 8px; text-align:center; font-weight:700;">${h.stockBase}</td>
+                                <td style="padding:10px 8px; text-align:center; font-size:0.76rem; color:var(--text-muted); white-space:nowrap;">
+                                    <span style="color:#10b981; font-weight:700;">+${h.entradas}</span> /
+                                    <span style="color:#ef4444; font-weight:700;">-${Number((h.salidasVentas + h.salidasMermas).toFixed(4))}</span>
+                                </td>
+                                <td style="padding:10px 8px; text-align:center; font-weight:800; color:#2563eb;">${h.stockEsperado}</td>
+                                <td style="padding:10px 8px; text-align:center; font-weight:800; color:var(--text-main);">${h.stockActual}</td>
+                                <td style="padding:10px 8px; text-align:center;">
+                                    <span style="display:inline-block; padding:3px 9px; border-radius:999px; font-weight:800; color:${difColor}; background:${difBg};">${badgeTxt}</span>
+                                </td>
+                                <td style="padding:10px 12px; text-align:right; white-space:nowrap;">
+                                    <button type="button" class="btn btn-sm btn-outline" onclick="cerrarModalIntegridadStock(); if(window.InventoryApp?.MovimientosStock?.abrirModal){ window.InventoryApp.MovimientosStock.abrirModal('${esc(h.productoId)}'); }" style="padding:5px 8px; font-size:0.75rem; margin-right:4px;" title="Ver Kardex y movimientos">
+                                        <i class="fas fa-list-ul"></i>
+                                    </button>
+                                    <button type="button" class="btn btn-sm btn-primary" onclick="cargarDescuadreEnConteoAuditoria('${esc(h.productoId)}', ${h.stockEsperado})" style="padding:5px 10px; font-size:0.75rem; background:#2563eb; border-color:#1d4ed8; color:#fff;">
+                                        ${Math.abs(h.descuadre) > 0.001 ? `Cargar ${h.stockEsperado}` : 'Auditar'}
+                                    </button>
+                                </td>
+                            </tr>
+                        `;
+                    }).join('')}
+                </tbody>
+            </table>
+        </div>
+    `;
+}
+
+function filtrarInspectorIntegridadStock(query) {
+    const bodyEl = document.getElementById('modal-integridad-stock-body');
+    if (!bodyEl) return;
+    const q = String(query || '').trim().toLowerCase();
+    if (!q) {
+        const hallazgos = Array.isArray(window._ultimosHallazgosIntegridadStock) ? window._ultimosHallazgosIntegridadStock : [];
+        bodyEl.innerHTML = _renderFilasTablaIntegridad(hallazgos, false);
+        return;
+    }
+    const todos = Array.isArray(window._ultimoResumenIntegridadTodos) ? window._ultimoResumenIntegridadTodos : [];
+    const filtrados = todos.filter(item =>
+        String(item.nombre || '').toLowerCase().includes(q) ||
+        String(item.codigo || '').toLowerCase().includes(q)
+    );
+    bodyEl.innerHTML = _renderFilasTablaIntegridad(filtrados, true);
+}
+
 function abrirVerificadorIntegridadStock() {
     const { hallazgos, totalProductos, totalConReferencia } = diagnosticarIntegridadStockCompleto();
     cerrarModalIntegridadStock();
 
-    const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-
-    const filasHtml = hallazgos.length === 0
-        ? `<div style="text-align:center; padding:32px 16px; color:var(--text-muted);">
-                <i class="fas fa-circle-check" style="font-size:2.4rem; color:#10b981; margin-bottom:10px; display:block;"></i>
-                <strong style="font-size:1.05rem; color:var(--text-main); display:block; margin-bottom:6px;">Sin descuadres detectados contra tus auditorías previas</strong>
-                <span style="font-size:0.86rem;">Se evaluaron ${totalConReferencia} producto(s) con conteo/auditoría base (de ${totalProductos} en catálogo) y todos coinciden con sus entradas y salidas registradas.</span>
-           </div>`
-        : `
-            <div style="overflow-x:auto; max-height:52vh; border:1px solid var(--border-light, #e2e8f0); border-radius:12px;">
-                <table style="width:100%; border-collapse:collapse; font-size:0.85rem;">
-                    <thead>
-                        <tr style="background:var(--bg-secondary, #f8fafc); border-bottom:1px solid var(--border-light, #e2e8f0); text-align:left;">
-                            <th style="padding:10px 12px;">Producto</th>
-                            <th style="padding:10px 10px; text-align:center;">Últ. Conteo</th>
-                            <th style="padding:10px 10px; text-align:center;">Movimientos</th>
-                            <th style="padding:10px 10px; text-align:center;">Esperado</th>
-                            <th style="padding:10px 10px; text-align:center;">Sistema Dice</th>
-                            <th style="padding:10px 10px; text-align:center;">Descuadre</th>
-                            <th style="padding:10px 12px; text-align:right;">Acción</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        ${hallazgos.map(h => {
-                            const difSign = h.descuadre > 0 ? `+${h.descuadre}` : `${h.descuadre}`;
-                            const difColor = h.descuadre > 0 ? '#b45309' : '#dc2626';
-                            const difBg = h.descuadre > 0 ? 'rgba(245,158,11,0.16)' : 'rgba(239,68,68,0.14)';
-                            return `
-                                <tr style="border-bottom:1px solid var(--border-light, #e2e8f0);">
-                                    <td style="padding:10px 12px;">
-                                        <div style="font-weight:700; color:var(--text-main);">${esc(h.nombre)}</div>
-                                        <div style="font-size:0.74rem; color:var(--text-muted);">${esc(h.codigo)} · ${esc(h.anclaLabel)}</div>
-                                    </td>
-                                    <td style="padding:10px 10px; text-align:center; font-weight:700;">${h.stockBase}</td>
-                                    <td style="padding:10px 10px; text-align:center; font-size:0.78rem; color:var(--text-muted);">
-                                        <span style="color:#10b981; font-weight:700;">+${h.entradas}</span> /
-                                        <span style="color:#ef4444; font-weight:700;">-${Number((h.salidasVentas + h.salidasMermas).toFixed(4))}</span>
-                                    </td>
-                                    <td style="padding:10px 10px; text-align:center; font-weight:800; color:#2563eb;">${h.stockEsperado}</td>
-                                    <td style="padding:10px 10px; text-align:center; font-weight:800; color:var(--text-main);">${h.stockActual}</td>
-                                    <td style="padding:10px 10px; text-align:center;">
-                                        <span style="display:inline-block; padding:3px 9px; border-radius:999px; font-weight:800; color:${difColor}; background:${difBg};">${difSign}</span>
-                                    </td>
-                                    <td style="padding:10px 12px; text-align:right; white-space:nowrap;">
-                                        <button type="button" class="btn btn-sm btn-outline" onclick="cerrarModalIntegridadStock(); if(window.InventoryApp?.MovimientosStock?.abrirModal){ window.InventoryApp.MovimientosStock.abrirModal('${esc(h.productoId)}'); }" style="padding:5px 8px; font-size:0.75rem; margin-right:4px;" title="Ver Kardex detallado">
-                                            <i class="fas fa-list-ul"></i>
-                                        </button>
-                                        <button type="button" class="btn btn-sm btn-primary" onclick="cargarDescuadreEnConteoAuditoria('${esc(h.productoId)}', ${h.stockEsperado})" style="padding:5px 10px; font-size:0.75rem; background:#2563eb; border-color:#1d4ed8; color:#fff;">
-                                            Cargar ${h.stockEsperado}
-                                        </button>
-                                    </td>
-                                </tr>
-                            `;
-                        }).join('')}
-                    </tbody>
-                </table>
-            </div>
-        `;
-
     const modalHtml = `
         <div id="modal-integridad-stock" style="position:fixed; inset:0; z-index:99999; background:rgba(15,23,42,0.65); backdrop-filter:blur(4px); display:flex; align-items:center; justify-content:center; padding:16px;">
-            <div style="background:var(--bg-card, #ffffff); color:var(--text-main, #0f172a); width:100%; max-width:860px; border-radius:16px; box-shadow:0 24px 60px rgba(0,0,0,0.35); border:1px solid var(--border-light, #e2e8f0); overflow:hidden;">
+            <div style="background:var(--bg-card, #ffffff); color:var(--text-main, #0f172a); width:100%; max-width:920px; border-radius:16px; box-shadow:0 24px 60px rgba(0,0,0,0.35); border:1px solid var(--border-light, #e2e8f0); overflow:hidden;">
                 <div style="display:flex; align-items:center; justify-content:space-between; gap:12px; padding:16px 20px; border-bottom:1px solid var(--border-light, #e2e8f0);">
                     <div style="display:flex; align-items:center; gap:10px;">
                         <div style="width:38px; height:38px; border-radius:10px; background:rgba(245,158,11,0.16); color:#d97706; display:flex; align-items:center; justify-content:center; font-size:1.1rem;">
                             <i class="fas fa-shield-halved"></i>
                         </div>
                         <div>
-                            <h3 style="margin:0; font-size:1.05rem; font-weight:800;">Detector de Descuadres de Stock</h3>
+                            <h3 style="margin:0; font-size:1.05rem; font-weight:800;">Detector de Descuadres e Inspector de Stock</h3>
                             <p style="margin:2px 0 0; font-size:0.8rem; color:var(--text-muted);">
-                                Compara tu último conteo/auditoría + facturas − ventas/mermas contra el stock actual (${hallazgos.length} alerta${hallazgos.length === 1 ? '' : 's'}).
+                                Cruza auditorías, sesiones de conteo, facturas/Kardex y ventas/mermas (${hallazgos.length} alerta${hallazgos.length === 1 ? '' : 's'} detectada${hallazgos.length === 1 ? '' : 's'}).
                             </p>
                         </div>
                     </div>
@@ -2403,13 +2594,19 @@ function abrirVerificadorIntegridadStock() {
                         <i class="fas fa-xmark"></i>
                     </button>
                 </div>
-                <div style="padding:16px 20px;">
-                    ${filasHtml}
+                <div style="padding:12px 20px 0;">
+                    <div style="position:relative; display:flex; align-items:center;">
+                        <i class="fas fa-magnifying-glass" style="position:absolute; left:12px; color:#94a3b8; font-size:0.85rem;"></i>
+                        <input type="text" id="inspector-integridad-search" oninput="filtrarInspectorIntegridadStock(this.value)" placeholder="Inspeccionar cualquier producto (ej: De Todito, Gomitas) para ver su balance y último rastro..." style="width:100%; padding:9px 12px 9px 36px; border-radius:10px; border:1px solid var(--border-light, #cbd5e1); background:var(--bg-secondary, #f8fafc); color:var(--text-main, #0f172a); font-size:0.85rem; outline:none;" />
+                    </div>
+                </div>
+                <div id="modal-integridad-stock-body" style="padding:14px 20px;">
+                    ${_renderFilasTablaIntegridad(hallazgos, false)}
                 </div>
                 <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; padding:14px 20px; border-top:1px solid var(--border-light, #e2e8f0); background:var(--bg-secondary, #f8fafc);">
-                    <span style="font-size:0.78rem; color:var(--text-muted);">Evaluados: <strong>${totalConReferencia}</strong> con auditoría previa / <strong>${totalProductos}</strong> totales</span>
+                    <span style="font-size:0.78rem; color:var(--text-muted);">Evaluados con referencia: <strong>${totalConReferencia}</strong> / <strong>${totalProductos}</strong> productos totales</span>
                     <div style="display:flex; gap:8px; flex-wrap:wrap;">
-                        ${hallazgos.length > 0 ? `<button type="button" class="btn btn-primary" onclick="cargarTodosDescuadresEnConteoAuditoria()" style="font-weight:700; font-size:0.84rem; padding:8px 14px; background:#d97706; border-color:#b45309; color:#fff;"><i class="fas fa-wand-magic-sparkles"></i> Cargar los ${hallazgos.length} en Conteo para Revisar</button>` : ''}
+                        ${hallazgos.length > 0 ? `<button type="button" class="btn btn-primary" onclick="cargarTodosDescuadresEnConteoAuditoria()" style="font-weight:700; font-size:0.84rem; padding:8px 14px; background:#d97706; border-color:#b45309; color:#fff;"><i class="fas fa-wand-magic-sparkles"></i> Cargar los ${hallazgos.length} en Conteo</button>` : ''}
                         <button type="button" class="btn btn-outline" onclick="cerrarModalIntegridadStock()" style="font-weight:700; font-size:0.84rem; padding:8px 14px;">Cerrar</button>
                     </div>
                 </div>
@@ -2425,6 +2622,7 @@ window.abrirVerificadorIntegridadStock = abrirVerificadorIntegridadStock;
 window.cerrarModalIntegridadStock = cerrarModalIntegridadStock;
 window.cargarDescuadreEnConteoAuditoria = cargarDescuadreEnConteoAuditoria;
 window.cargarTodosDescuadresEnConteoAuditoria = cargarTodosDescuadresEnConteoAuditoria;
+window.filtrarInspectorIntegridadStock = filtrarInspectorIntegridadStock;
 
 // Calcula la pérdida pendiente real, compensando faltantes con sobrantes/reposiciones
 // posteriores del mismo producto. Se procesa en orden cronológico y cada sobrante
