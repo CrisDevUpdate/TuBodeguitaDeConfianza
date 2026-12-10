@@ -4,9 +4,9 @@
 // 3. Shell PWA (Network-First): Resiliencia offline para la interfaz.
 // 4. Web Push API: Recepción y apertura de notificaciones incluso con la pantalla bloqueada.
 
-const SHELL_CACHE_NAME = 'bodeguita-shell-v16';
+const SHELL_CACHE_NAME = 'bodeguita-shell-v17';
 const IMAGE_CACHE_NAME = 'bodeguita-images-v1';
-const STATIC_CACHE_NAME = 'bodeguita-static-v8';
+const STATIC_CACHE_NAME = 'bodeguita-static-v9';
 const APP_SHELL = [
   '/',
   '/manifest.json?v=6',

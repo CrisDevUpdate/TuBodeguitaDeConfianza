@@ -4817,11 +4817,34 @@ header.bodeguita-main-header .widget-user-rate-box {
 header.bodeguita-main-header .user-session-badge {
     display: flex;
     align-items: center;
-    gap: 6px;
+    gap: 8px;
     justify-content: space-between;
     width: 100%;
     box-sizing: border-box;
-    overflow: hidden;
+    overflow: visible;
+}
+
+header.bodeguita-main-header .user-session-identity {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex: 1 1 auto;
+    min-width: 0;
+}
+
+header.bodeguita-main-header .user-status-row {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin-top: 2px;
+    flex-wrap: wrap;
+}
+
+header.bodeguita-main-header .user-session-actions {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-shrink: 0;
 }
 
 header.bodeguita-main-header .user-avatar-mini {
@@ -4847,9 +4870,10 @@ header.bodeguita-main-header .user-info-mini {
 }
 
 header.bodeguita-main-header .user-name-txt {
-    font-size: 0.82rem;
+    font-size: 0.85rem;
     font-weight: 700;
     color: #ffffff;
+    max-width: none;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -4985,6 +5009,42 @@ header.bodeguita-main-header .btn-action-carrito:active {
     header.bodeguita-main-header .categories-tagline {
         font-size: 0.56rem !important;
         letter-spacing: 1px !important;
+    }
+    /* En móvil: separar identidad del usuario (fila superior) y botones de acción (fila inferior) para que el nombre nunca se corte ni se tape */
+    header.bodeguita-main-header .user-session-badge {
+        flex-direction: column !important;
+        align-items: stretch !important;
+        gap: 8px !important;
+        padding: 10px 12px !important;
+        overflow: visible !important;
+    }
+    header.bodeguita-main-header .user-session-identity {
+        width: 100% !important;
+        gap: 10px !important;
+    }
+    header.bodeguita-main-header .user-avatar-mini {
+        width: 36px !important;
+        height: 36px !important;
+    }
+    header.bodeguita-main-header .user-name-txt {
+        max-width: 100% !important;
+        font-size: 0.92rem !important;
+        line-height: 1.2 !important;
+    }
+    header.bodeguita-main-header .user-session-actions {
+        width: 100% !important;
+        justify-content: space-between !important;
+        gap: 8px !important;
+        padding-top: 8px !important;
+        border-top: 1px solid rgba(255, 255, 255, 0.08) !important;
+        flex-wrap: wrap !important;
+    }
+    header.bodeguita-main-header .user-session-actions .btn-icon-tasa {
+        flex: 1 1 0 !important;
+        min-width: 38px !important;
+        min-height: 38px !important;
+        height: 38px !important;
+        margin-left: 0 !important;
     }
     /* Ocultar barra redundante de pestañas de cliente en teléfono (ya existe en cabezal y barra inferior) */
     #main-nav-tabs .nav-cliente-only,

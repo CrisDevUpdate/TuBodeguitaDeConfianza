@@ -60,7 +60,7 @@
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" media="print" onload="this.media='all'">
     <!-- SheetJS (xlsx.bundle.js) ahora se carga bajo demanda solo al exportar/importar Excel -->
     <!-- CSS crítico de arranque -->
-    <link rel="stylesheet" href="styles.css?v=20261205_notif_queue_v1">
+    <link rel="stylesheet" href="styles.css?v=20261209_mobile_header_v1">
     <link rel="stylesheet" href="styles/fluid-scroll.css?v=20261130_perf_v3">
     <link rel="stylesheet" href="styles/themeEngine.css?v=20260916_v2">
     <link rel="stylesheet" href="styles/customerAccountMobile.css?v=20261130_cuenta_filtro">
@@ -2949,36 +2949,40 @@
             <div class="widget-user-rate-box">
                 <!-- Sesión de Usuario -->
                 <div class="user-session-badge" id="btn-user-session-header" title="Gestionar sesión de usuario, permisos o cambiar operador">
-                    <div class="user-avatar-mini"><i class="fas fa-user"></i></div>
-                    <div class="user-info-mini">
-                        <span id="header-user-name" class="user-name-txt">Administrador Principal</span>
-                        <div style="display:flex; align-items:center; gap:6px; margin-top:2px;">
-                            <span id="header-user-status" class="badge-status-pill badge-success">CLIENTE</span>
-                            <span id="header-user-pts-pill" style="display:inline-flex; font-size:0.72rem; font-weight:700; color:#fbbf24; background:rgba(245,158,11,0.2); border:1px solid rgba(245,158,11,0.4); padding:2px 8px; border-radius:12px;">
-                                <i class="fas fa-star" style="color:#fbbf24;"></i> <span id="header-user-pts-val">VIP</span>
-                            </span>
+                    <div class="user-session-identity">
+                        <div class="user-avatar-mini"><i class="fas fa-user"></i></div>
+                        <div class="user-info-mini">
+                            <span id="header-user-name" class="user-name-txt">Administrador Principal</span>
+                            <div class="user-status-row">
+                                <span id="header-user-status" class="badge-status-pill badge-success">CLIENTE</span>
+                                <span id="header-user-pts-pill" style="display:inline-flex; font-size:0.72rem; font-weight:700; color:#fbbf24; background:rgba(245,158,11,0.2); border:1px solid rgba(245,158,11,0.4); padding:2px 8px; border-radius:12px;">
+                                    <i class="fas fa-star" style="color:#fbbf24;"></i> <span id="header-user-pts-val">VIP</span>
+                                </span>
+                            </div>
                         </div>
                     </div>
-                    <button type="button" class="btn btn-sm btn-warning" id="btn-volver-admin" onclick="event.stopPropagation(); volverASesionAdmin();" title="Regresar al modo Administrador" style="display:none; font-size:0.75rem; padding:3px 8px; margin-left:6px; font-weight:700; border-radius:6px; white-space:nowrap;">
-                        <i class="fas fa-shield-halved"></i> Volver Admin
-                    </button>
-                    <button type="button" class="btn-icon-tasa" id="btn-header-notificaciones" onclick="switchTab('notificaciones')" title="Centro de Notificaciones" style="margin-left:6px; color:#f59e0b; position:relative;">
-                        <i class="fas fa-bell"></i>
-                        <span id="badge-header-notificaciones" class="badge-pill-counter" style="position:absolute; top:-5px; right:-5px; background:#ef4444; color:#ffffff; font-size:0.65rem; padding:1px 5px; display:none;">0</span>
-                    </button>
-                    <button type="button" class="js-pwa-install-btn" id="btn-pwa-install-header" onclick="event.stopPropagation(); window.InventoryApp && window.InventoryApp.PWAPush && window.InventoryApp.PWAPush.instalarApp();" title="Instalar Tu Bodeguita como App" style="display:none; align-items:center; gap:5px; margin-left:4px; padding:4px 9px; border-radius:8px; border:1px solid rgba(56,189,248,0.45); background:rgba(2,132,199,0.28); color:#e0f2fe; font-size:0.73rem; font-weight:700; cursor:pointer; white-space:nowrap;">
-                        <i class="fas fa-download"></i> <span class="js-pwa-install-label">Instalar App</span>
-                    </button>
-                    <button type="button" class="btn-icon-tasa" id="btn-pwa-push-header" onclick="event.stopPropagation(); window.InventoryApp && window.InventoryApp.PWAPush && window.InventoryApp.PWAPush.abrirModal();" title="App Instalable y Alertas Push" style="margin-left:4px; color:#38bdf8; position:relative;">
-                        <i class="fas fa-mobile-screen-button"></i>
-                        <span class="pwa-push-active-dot" style="display:none; position:absolute; top:-2px; right:-2px; width:8px; height:8px; border-radius:50%; background:#10b981; border:1.5px solid #0f172a;"></span>
-                    </button>
-                    <button type="button" class="btn-icon-tasa" id="btn-editar-tasa-manual" onclick="abrirModalTasaManual()" title="Ajustar o fijar tasa manualmente">
-                        <i class="fas fa-sliders"></i>
-                    </button>
-                    <button type="button" class="btn-icon-tasa" onclick="event.stopPropagation(); cerrarSesionUsuario();" title="Cerrar sesión" style="margin-left:6px; color:#f87171;">
-                        <i class="fas fa-power-off"></i>
-                    </button>
+                    <div class="user-session-actions">
+                        <button type="button" class="btn btn-sm btn-warning" id="btn-volver-admin" onclick="event.stopPropagation(); volverASesionAdmin();" title="Regresar al modo Administrador" style="display:none; font-size:0.75rem; padding:3px 8px; font-weight:700; border-radius:6px; white-space:nowrap;">
+                            <i class="fas fa-shield-halved"></i> Volver Admin
+                        </button>
+                        <button type="button" class="btn-icon-tasa" id="btn-header-notificaciones" onclick="switchTab('notificaciones')" title="Centro de Notificaciones" style="color:#f59e0b; position:relative;">
+                            <i class="fas fa-bell"></i>
+                            <span id="badge-header-notificaciones" class="badge-pill-counter" style="position:absolute; top:-5px; right:-5px; background:#ef4444; color:#ffffff; font-size:0.65rem; padding:1px 5px; display:none;">0</span>
+                        </button>
+                        <button type="button" class="js-pwa-install-btn" id="btn-pwa-install-header" onclick="event.stopPropagation(); window.InventoryApp && window.InventoryApp.PWAPush && window.InventoryApp.PWAPush.instalarApp();" title="Instalar Tu Bodeguita como App" style="display:none; align-items:center; gap:5px; padding:4px 9px; border-radius:8px; border:1px solid rgba(56,189,248,0.45); background:rgba(2,132,199,0.28); color:#e0f2fe; font-size:0.73rem; font-weight:700; cursor:pointer; white-space:nowrap;">
+                            <i class="fas fa-download"></i> <span class="js-pwa-install-label">Instalar App</span>
+                        </button>
+                        <button type="button" class="btn-icon-tasa" id="btn-pwa-push-header" onclick="event.stopPropagation(); window.InventoryApp && window.InventoryApp.PWAPush && window.InventoryApp.PWAPush.abrirModal();" title="App Instalable y Alertas Push" style="color:#38bdf8; position:relative;">
+                            <i class="fas fa-mobile-screen-button"></i>
+                            <span class="pwa-push-active-dot" style="display:none; position:absolute; top:-2px; right:-2px; width:8px; height:8px; border-radius:50%; background:#10b981; border:1.5px solid #0f172a;"></span>
+                        </button>
+                        <button type="button" class="btn-icon-tasa" id="btn-editar-tasa-manual" onclick="abrirModalTasaManual()" title="Ajustar o fijar tasa manualmente">
+                            <i class="fas fa-sliders"></i>
+                        </button>
+                        <button type="button" class="btn-icon-tasa" onclick="event.stopPropagation(); cerrarSesionUsuario();" title="Cerrar sesión" style="color:#f87171;">
+                            <i class="fas fa-power-off"></i>
+                        </button>
+                    </div>
                 </div>
 
                 <!-- Tasa Oficial -->
