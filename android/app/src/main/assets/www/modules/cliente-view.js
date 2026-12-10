@@ -768,10 +768,12 @@ function renderizarCarritoCliente() {
     if (tbody) {
         if (carrito.length === 0) {
             tbody.innerHTML = `
-                <div style="text-align:center; padding:24px 12px; color:var(--text-muted);">
-                    <i class="fas fa-shopping-basket" style="font-size:2.2rem; color:#cbd5e1; margin-bottom:8px; display:block;"></i>
-                    <p style="margin:0 0 4px 0; font-size:0.92rem; font-weight:700; color:#475569;">Tu carrito está vacío</p>
-                    <small style="color:#94a3b8; font-size:0.78rem;">Agrega productos desde el catálogo para continuar</small>
+                <div class="cf-empty-state">
+                    <div class="cf-empty-icon" aria-hidden="true">
+                        <i class="fas fa-shopping-basket"></i>
+                    </div>
+                    <h4 class="cf-empty-title">Tu carrito está vacío</h4>
+                    <p class="cf-empty-desc">Agrega productos desde el catálogo para continuar</p>
                 </div>
             `;
         } else {

@@ -1,0 +1,154 @@
+<!DOCTYPE html><html lang="es"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Mi Carrito de Compras — Minimalista Fintech</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            display: ['"Plus Jakarta Sans"', 'sans-serif'],
+            sans: ['"Inter"', 'sans-serif'],
+          },
+          colors: {
+            surface: '#F8FAFC',
+            card: '#FFFFFF',
+            ink: '#0F172A',
+            muted: '#64748B',
+            border: '#E2E8F0',
+            primary: '#047857',
+            'primary-hover': '#065F46',
+            secondary: '#2563EB',
+            'secondary-soft': '#EFF6FF',
+            danger: '#DC2626',
+          }
+        }
+      }
+    }
+  </script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&amp;family=Plus+Jakarta+Sans:wght@600;700&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined {
+      display: inline-block;
+      width: 1em;
+      height: 1em;
+      line-height: 1 !important;
+      box-sizing: content-box;
+      overflow: hidden;
+      white-space: nowrap;
+      direction: ltr;
+      vertical-align: middle;
+    }
+  </style>
+</head>
+<body class="bg-slate-200/70 font-sans text-ink antialiased">
+  <div class="min-h-[884px] w-full flex items-center justify-center p-3 sm:p-4" data-stitch-vh="min-h-[884px]===min-h-screen">
+    <!-- Modal / Drawer Container -->
+    <div class="w-full max-w-[390px] bg-card rounded-3xl shadow-xl shadow-slate-900/10 border border-border overflow-hidden flex flex-col">
+
+      <!-- Header -->
+      <header class="px-5 py-4 bg-ink text-white flex items-center justify-between gap-3">
+        <div class="flex items-center gap-3">
+          <div class="w-9 h-9 rounded-xl bg-white/10 border border-white/15 text-blue-300 flex items-center justify-center">
+            <span class="material-symbols-outlined text-[20px]">shopping_cart</span>
+          </div>
+          <h1 class="font-display font-bold text-[17px] tracking-tight text-white">Mi Carrito de Compras</h1>
+        </div>
+        <button type="button" aria-label="Cerrar carrito" class="w-8 h-8 rounded-full bg-white/10 hover:bg-white/20 text-slate-300 hover:text-white flex items-center justify-center transition-colors">
+          <span class="material-symbols-outlined text-[18px]">close</span>
+        </button>
+      </header>
+
+      <!-- Main Body -->
+      <main class="px-5 py-5 bg-surface flex flex-col gap-4">
+
+        <!-- Empty State -->
+        <section class="py-6 px-4 rounded-2xl bg-card border border-border/80 shadow-sm flex flex-col items-center text-center gap-2">
+          <div class="w-12 h-12 rounded-2xl bg-secondary-soft text-secondary ring-4 ring-blue-50/70 flex items-center justify-center mb-1">
+            <span class="material-symbols-outlined text-[26px]">shopping_basket</span>
+          </div>
+          <h2 class="font-display font-bold text-[15px] text-ink">Tu carrito está vacío</h2>
+          <p class="text-[13px] text-muted leading-snug max-w-[230px] text-pretty">Agrega productos desde el catálogo para continuar</p>
+        </section>
+
+        <!-- Action & Sync Bar -->
+        <div class="flex items-center justify-between gap-2 text-[12px]">
+          <button type="button" class="inline-flex items-center gap-1.5 font-semibold text-red-700 hover:text-red-800 bg-red-50/80 hover:bg-red-100/80 border border-red-200/60 px-2.5 py-1 rounded-full transition-colors">
+            <span class="material-symbols-outlined text-[15px]">delete</span>
+            <span>Vaciar Carrito</span>
+          </button>
+          <span class="inline-flex items-center gap-1.5 text-slate-600 font-medium bg-card px-2.5 py-1 rounded-full border border-border shadow-xs">
+            <span class="material-symbols-outlined text-[14px] text-primary">sync</span>
+            <span>Sincronizado al Dólar BCV</span>
+          </span>
+        </div>
+
+        <!-- Total Summary Card -->
+        <section class="px-4 py-3.5 rounded-2xl bg-card border border-border shadow-sm flex items-center justify-between gap-3">
+          <span class="text-[13px] font-semibold text-muted">Total a Pagar:</span>
+          <div class="flex items-center gap-2 tabular-nums">
+            <span class="font-display font-bold text-[20px] text-ink">$0.00</span>
+            <span class="font-display font-semibold text-[13px] text-primary bg-emerald-50 border border-emerald-200/70 px-2 py-0.5 rounded-lg">Bs. —</span>
+          </div>
+        </section>
+
+        <!-- Payment Method -->
+        <section class="flex flex-col gap-2.5">
+          <label for="payment-method-fintech" class="text-[13px] font-semibold text-ink">
+            Método de Pago <span class="text-danger">*</span>
+          </label>
+          <div class="relative">
+            <span class="material-symbols-outlined text-[18px] text-amber-500 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" style="font-variation-settings: &#39;FILL&#39; 1;">stars</span>
+            <select id="payment-method-fintech" class="w-full appearance-none bg-card border border-border rounded-xl shadow-xs pl-10 pr-9 py-2.5 text-[13px] font-medium text-ink focus:outline-none focus:ring-2 focus:ring-secondary/20 focus:border-secondary transition-colors">
+              <option value="credito" selected>Crédito / Fiado (Confirmación Directa)</option>
+              <option value="pagomovil">Pago Móvil</option>
+              <option value="efectivo">Efectivo (USD / Bs.)</option>
+            </select>
+            <span class="material-symbols-outlined text-[18px] text-muted absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none">keyboard_arrow_down</span>
+          </div>
+
+          <!-- Info Callout -->
+          <div class="p-3 rounded-xl bg-secondary-soft/80 border border-blue-200/80 flex items-start gap-2.5 text-[12px] leading-relaxed text-slate-700">
+            <span class="material-symbols-outlined text-[16px] text-secondary shrink-0 mt-0.5" style="font-variation-settings: &#39;FILL&#39; 1;">info</span>
+            <p class="text-pretty">* Al comprar a <strong class="font-semibold text-ink">Crédito</strong> el inventario se descontará de inmediato, sumará a tu historial de deudas y puntos, y podrás notificar a la tienda.</p>
+          </div>
+        </section>
+
+        <!-- Store Observation -->
+        <section class="flex flex-col gap-2">
+          <label for="store-note-fintech" class="inline-flex items-center gap-1.5 text-[13px] font-semibold text-ink">
+            <span class="material-symbols-outlined text-[16px] text-secondary">chat_bubble_outline</span>
+            <span>Observación para la Tienda (Opcional):</span>
+          </label>
+          <textarea id="store-note-fintech" rows="2" placeholder="Ej: Entregar por la tarde, cambio para $20..." class="w-full bg-card border border-border rounded-xl shadow-xs px-3.5 py-2.5 text-[13px] text-ink placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-secondary/20 focus:border-secondary resize-none transition-colors"></textarea>
+        </section>
+
+      </main>
+
+      <!-- Footer Actions -->
+      <footer class="px-5 py-4 bg-card border-t border-border flex flex-col gap-2.5">
+        <button type="button" class="w-full py-3 px-4 rounded-xl bg-primary hover:bg-primary-hover text-white font-display font-bold text-[14px] flex items-center justify-center gap-2 shadow-md shadow-emerald-900/15 transition-colors">
+          <span class="material-symbols-outlined text-[18px]" style="font-variation-settings: &#39;FILL&#39; 1;">check_circle</span>
+          <span>Confirmar Pedido a Crédito</span>
+        </button>
+
+        <button type="button" class="w-full py-2.5 px-4 rounded-xl bg-card hover:bg-secondary-soft border border-secondary/30 hover:border-secondary/60 text-secondary font-display font-semibold text-[13px] flex items-center justify-center gap-2 transition-colors">
+          <span class="material-symbols-outlined text-[17px]" style="font-variation-settings: &#39;FILL&#39; 1;">shopping_bag</span>
+          <span>Enviar como Encargo (Retiro / Delivery)</span>
+        </button>
+
+        <button type="button" class="w-full pt-1 pb-0.5 text-[13px] font-medium text-muted hover:text-ink flex items-center justify-center gap-1.5 transition-colors">
+          <span class="material-symbols-outlined text-[16px]">arrow_back</span>
+          <span>Continuar Comprando</span>
+        </button>
+      </footer>
+
+    </div>
+  </div>
+
+
+</body></html>

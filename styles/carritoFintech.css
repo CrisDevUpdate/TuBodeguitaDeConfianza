@@ -1,0 +1,833 @@
+/* ==========================================================================
+   MI CARRITO DE COMPRAS — ESTILO MINIMALISTA FINTECH
+   100% scoped a #modal-cliente-carrito (no afecta ningún otro modal ni vista).
+   Mantiene intactos todos los IDs, formularios, eventos y lógica del carrito.
+   ========================================================================== */
+
+#modal-cliente-carrito {
+    --cf-surface: #F8FAFC;
+    --cf-card: #FFFFFF;
+    --cf-ink: #0F172A;
+    --cf-text: #334155;
+    --cf-muted: #64748B;
+    --cf-border: #E2E8F0;
+    --cf-border-soft: rgba(226, 232, 240, 0.85);
+    --cf-primary: #047857;
+    --cf-primary-hover: #065F46;
+    --cf-primary-soft: #ECFDF5;
+    --cf-primary-border: rgba(167, 243, 208, 0.85);
+    --cf-secondary: #2563EB;
+    --cf-secondary-hover: #1D4ED8;
+    --cf-secondary-soft: #EFF6FF;
+    --cf-secondary-border: rgba(191, 219, 254, 0.9);
+    --cf-danger: #DC2626;
+    --cf-danger-text: #B91C1C;
+    --cf-danger-soft: rgba(254, 242, 242, 0.92);
+    --cf-danger-border: rgba(254, 202, 202, 0.75);
+    --cf-amber: #B45309;
+    --cf-amber-soft: #FFFBEB;
+    --cf-amber-border: rgba(253, 230, 138, 0.9);
+    --cf-font-display: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+    --cf-font-sans: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+    background: rgba(15, 23, 42, 0.56) !important;
+    backdrop-filter: blur(4px);
+    -webkit-backdrop-filter: blur(4px);
+}
+
+/* Soporte completo para Modo Oscuro */
+html.dark-theme #modal-cliente-carrito,
+body.dark-theme #modal-cliente-carrito,
+html[data-mode="dark"] #modal-cliente-carrito {
+    --cf-surface: #0B1120;
+    --cf-card: #131B2E;
+    --cf-ink: #F8FAFC;
+    --cf-text: #CBD5E1;
+    --cf-muted: #94A3B8;
+    --cf-border: #243047;
+    --cf-border-soft: rgba(51, 65, 85, 0.78);
+    --cf-primary: #10B981;
+    --cf-primary-hover: #059669;
+    --cf-primary-soft: rgba(16, 185, 129, 0.14);
+    --cf-primary-border: rgba(16, 185, 129, 0.32);
+    --cf-secondary: #60A5FA;
+    --cf-secondary-hover: #3B82F6;
+    --cf-secondary-soft: rgba(37, 99, 235, 0.14);
+    --cf-secondary-border: rgba(96, 165, 250, 0.32);
+    --cf-danger: #F87171;
+    --cf-danger-text: #FCA5A5;
+    --cf-danger-soft: rgba(220, 38, 38, 0.14);
+    --cf-danger-border: rgba(248, 113, 113, 0.32);
+    --cf-amber: #FBBF24;
+    --cf-amber-soft: rgba(245, 158, 11, 0.14);
+    --cf-amber-border: rgba(251, 191, 36, 0.32);
+}
+
+/* Contenedor Modal / Drawer Principal */
+#modal-cliente-carrito .cliente-cart-modal-content {
+    max-width: 420px !important;
+    width: 100% !important;
+    max-height: 90dvh !important;
+    display: flex !important;
+    flex-direction: column !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    overflow: hidden !important;
+    border-radius: 24px 24px 0 0 !important;
+    background: var(--cf-card) !important;
+    border: 1px solid var(--cf-border) !important;
+    box-shadow: 0 24px 48px -12px rgba(15, 23, 42, 0.28) !important;
+    font-family: var(--cf-font-sans);
+    color: var(--cf-ink);
+    -webkit-font-smoothing: antialiased;
+}
+
+/* Ocultar el viejo indicador gris ::before para que la cabecera oscura quede al ras */
+#modal-cliente-carrito .modal-content::before,
+#modal-cliente-carrito .cliente-cart-modal-content::before {
+    content: none !important;
+    display: none !important;
+}
+
+@media (min-width: 641px) {
+    #modal-cliente-carrito {
+        align-items: center !important;
+        padding: 20px !important;
+    }
+    #modal-cliente-carrito .cliente-cart-modal-content {
+        border-radius: 24px !important;
+        max-height: 88vh !important;
+    }
+}
+
+/* 1. Cabecera Oscura Fintech */
+#modal-cliente-carrito .cf-header {
+    padding: 16px 20px !important;
+    background: #0F172A !important;
+    color: #FFFFFF !important;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.08) !important;
+    display: flex !important;
+    align-items: center !important;
+    justify-content: space-between !important;
+    gap: 12px !important;
+    flex-shrink: 0 !important;
+}
+
+#modal-cliente-carrito .cf-header-brand {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-width: 0;
+}
+
+#modal-cliente-carrito .cf-header-icon {
+    width: 36px;
+    height: 36px;
+    border-radius: 12px;
+    background: rgba(255, 255, 255, 0.1);
+    border: 1px solid rgba(255, 255, 255, 0.15);
+    color: #93C5FD;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 16px;
+    flex-shrink: 0;
+}
+
+#modal-cliente-carrito .cf-header-title {
+    margin: 0 !important;
+    font-family: var(--cf-font-display) !important;
+    font-weight: 700 !important;
+    font-size: 17px !important;
+    line-height: 22px !important;
+    letter-spacing: -0.02em !important;
+    color: #FFFFFF !important;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+#modal-cliente-carrito .cf-close-btn {
+    width: 34px !important;
+    height: 34px !important;
+    min-height: 34px !important;
+    padding: 0 !important;
+    border-radius: 9999px !important;
+    border: none !important;
+    background: rgba(255, 255, 255, 0.1) !important;
+    color: #CBD5E1 !important;
+    display: inline-flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    font-size: 15px !important;
+    cursor: pointer;
+    flex-shrink: 0;
+    transition: background-color 150ms ease, color 150ms ease, transform 150ms ease;
+}
+
+#modal-cliente-carrito .cf-close-btn:hover {
+    background: rgba(255, 255, 255, 0.2) !important;
+    color: #FFFFFF !important;
+}
+
+#modal-cliente-carrito .cf-close-btn:focus-visible {
+    outline: 2px solid #93C5FD;
+    outline-offset: 2px;
+}
+
+/* Formulario envolvente */
+#modal-cliente-carrito #form-cliente-checkout {
+    display: flex;
+    flex-direction: column;
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow: hidden;
+    margin: 0;
+}
+
+/* 2. Cuerpo Desplazable */
+#modal-cliente-carrito .cf-body {
+    flex: 1 1 auto;
+    overflow-y: auto;
+    overflow-x: hidden !important;
+    -webkit-overflow-scrolling: touch;
+    padding: 18px 20px !important;
+    background: var(--cf-surface) !important;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    min-height: 0;
+    scrollbar-width: thin;
+    scrollbar-color: rgba(148, 163, 184, 0.5) transparent;
+}
+
+/* Evita que flexbox comprima a 0px cualquier sección dentro del scroll en pantallas móviles */
+#modal-cliente-carrito .cf-body > * {
+    flex-shrink: 0 !important;
+}
+
+/* Lista de Productos y Estado Vacío */
+#modal-cliente-carrito #cliente-carrito-body {
+    display: flex !important;
+    flex-direction: column !important;
+    flex: 0 0 auto !important;
+    flex-shrink: 0 !important;
+    height: auto !important;
+    gap: 8px;
+    margin: 0 !important;
+    overflow: visible !important;
+}
+
+#modal-cliente-carrito .cf-empty-state {
+    padding: 24px 16px;
+    border-radius: 16px;
+    background: var(--cf-card);
+    border: 1px solid var(--cf-border-soft);
+    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    text-align: center;
+    gap: 6px;
+}
+
+#modal-cliente-carrito .cf-empty-icon {
+    width: 48px;
+    height: 48px;
+    border-radius: 16px;
+    background: var(--cf-secondary-soft);
+    color: var(--cf-secondary);
+    box-shadow: 0 0 0 4px rgba(239, 246, 255, 0.75);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 21px;
+    margin-bottom: 4px;
+}
+
+html.dark-theme #modal-cliente-carrito .cf-empty-icon,
+body.dark-theme #modal-cliente-carrito .cf-empty-icon {
+    box-shadow: 0 0 0 4px rgba(37, 99, 235, 0.14);
+}
+
+#modal-cliente-carrito .cf-empty-title {
+    margin: 0 !important;
+    font-family: var(--cf-font-display);
+    font-weight: 700;
+    font-size: 15px;
+    line-height: 20px;
+    color: var(--cf-ink) !important;
+}
+
+#modal-cliente-carrito .cf-empty-desc {
+    margin: 0 !important;
+    font-size: 13px;
+    line-height: 18px;
+    color: var(--cf-muted) !important;
+    max-width: 240px;
+}
+
+/* Filas de Productos en el Carrito */
+#modal-cliente-carrito .cliente-cart-item-row {
+    display: flex;
+    align-items: center;
+    flex-shrink: 0;
+    width: 100%;
+    max-width: 100%;
+    gap: 10px;
+    padding: 10px 12px;
+    margin: 0 !important;
+    background: var(--cf-card);
+    border: 1px solid var(--cf-border-soft);
+    border-radius: 14px;
+    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+    transition: border-color 150ms ease, background-color 150ms ease;
+}
+
+#modal-cliente-carrito .cliente-cart-item-row:hover {
+    background: var(--cf-card);
+    border-color: var(--cf-secondary-border);
+}
+
+#modal-cliente-carrito .cliente-cart-item-img {
+    width: 48px;
+    height: 48px;
+    min-width: 48px;
+    border-radius: 11px;
+    overflow: hidden;
+    background: var(--cf-surface);
+    border: 1px solid var(--cf-border);
+}
+
+#modal-cliente-carrito .cliente-cart-item-name {
+    font-family: var(--cf-font-display);
+    font-weight: 700;
+    font-size: 13.5px;
+    line-height: 18px;
+    color: var(--cf-ink);
+}
+
+#modal-cliente-carrito .cliente-cart-item-meta {
+    margin-top: 3px;
+    font-size: 12px;
+    font-variant-numeric: tabular-nums;
+    color: var(--cf-muted);
+}
+
+#modal-cliente-carrito .cliente-cart-item-price {
+    color: var(--cf-muted);
+}
+
+#modal-cliente-carrito .cliente-cart-item-subtotal {
+    font-family: var(--cf-font-display);
+    font-weight: 700;
+    font-size: 13px;
+    color: var(--cf-primary);
+    font-variant-numeric: tabular-nums;
+}
+
+#modal-cliente-carrito .cliente-cart-item-qty {
+    display: inline-flex;
+    align-items: center;
+    background: var(--cf-surface);
+    border: 1px solid var(--cf-border);
+    border-radius: 10px;
+    padding: 2px;
+    gap: 2px;
+}
+
+#modal-cliente-carrito .cliente-cart-item-qty span {
+    color: var(--cf-ink) !important;
+    font-variant-numeric: tabular-nums;
+}
+
+#modal-cliente-carrito .btn-qty-client {
+    width: 28px;
+    height: 28px;
+    border-radius: 8px;
+    background: var(--cf-card);
+    color: var(--cf-ink);
+    border: 1px solid var(--cf-border-soft);
+    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.05);
+    font-weight: 700;
+    transition: background-color 120ms ease, transform 120ms ease;
+}
+
+#modal-cliente-carrito .btn-qty-client:hover {
+    background: var(--cf-secondary-soft);
+    color: var(--cf-secondary);
+}
+
+#modal-cliente-carrito .cliente-cart-item-del {
+    width: 30px;
+    height: 30px;
+    min-width: 30px;
+    border-radius: 9px;
+    background: var(--cf-danger-soft);
+    color: var(--cf-danger);
+    border: 1px solid var(--cf-danger-border);
+}
+
+#modal-cliente-carrito .cliente-cart-item-del:hover {
+    background: rgba(254, 226, 226, 0.95);
+    color: #991B1B;
+}
+
+/* 3. Barra de Acciones y Sincronización BCV */
+#modal-cliente-carrito .cf-action-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+
+#modal-cliente-carrito .cf-clear-btn {
+    display: inline-flex !important;
+    align-items: center !important;
+    gap: 6px !important;
+    padding: 6px 11px !important;
+    min-height: 30px !important;
+    border-radius: 9999px !important;
+    background: var(--cf-danger-soft) !important;
+    border: 1px solid var(--cf-danger-border) !important;
+    color: var(--cf-danger-text) !important;
+    font-family: var(--cf-font-sans) !important;
+    font-size: 12px !important;
+    font-weight: 600 !important;
+    line-height: 16px !important;
+    cursor: pointer;
+    transition: background-color 150ms ease, color 150ms ease;
+}
+
+#modal-cliente-carrito .cf-clear-btn:hover {
+    background: #FEE2E2 !important;
+    color: #991B1B !important;
+}
+
+html.dark-theme #modal-cliente-carrito .cf-clear-btn:hover,
+body.dark-theme #modal-cliente-carrito .cf-clear-btn:hover {
+    background: rgba(220, 38, 38, 0.24) !important;
+    color: #FECACA !important;
+}
+
+#modal-cliente-carrito .cf-sync-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 11px;
+    border-radius: 9999px;
+    background: var(--cf-card);
+    border: 1px solid var(--cf-border);
+    color: var(--cf-text);
+    font-size: 12px;
+    font-weight: 500;
+    line-height: 16px;
+    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.03);
+}
+
+#modal-cliente-carrito .cf-sync-badge i {
+    color: var(--cf-primary);
+    font-size: 11.5px;
+}
+
+/* 4. Tarjeta Resumen de Total y Puntos */
+#modal-cliente-carrito .cf-total-card {
+    padding: 14px 16px;
+    border-radius: 16px;
+    background: var(--cf-card);
+    border: 1px solid var(--cf-border);
+    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+#modal-cliente-carrito .cf-total-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+}
+
+#modal-cliente-carrito .cf-total-label {
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--cf-muted);
+}
+
+#modal-cliente-carrito .cf-total-amounts {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    font-variant-numeric: tabular-nums;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+}
+
+#modal-cliente-carrito #cliente-carrito-total-usd {
+    font-family: var(--cf-font-display);
+    font-weight: 700;
+    font-size: 20px;
+    line-height: 24px;
+    color: var(--cf-ink);
+    letter-spacing: -0.02em;
+}
+
+#modal-cliente-carrito #cliente-carrito-total-ves {
+    font-family: var(--cf-font-display);
+    font-weight: 600;
+    font-size: 13px;
+    line-height: 18px;
+    color: var(--cf-primary);
+    background: var(--cf-primary-soft);
+    border: 1px solid var(--cf-primary-border);
+    padding: 3px 8px;
+    border-radius: 8px;
+}
+
+#modal-cliente-carrito #cliente-carrito-puntos-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding-top: 9px;
+    border-top: 1px dashed var(--cf-border);
+}
+
+#modal-cliente-carrito .cf-points-label {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--cf-amber);
+}
+
+#modal-cliente-carrito #cliente-carrito-puntos-preview {
+    font-family: var(--cf-font-display);
+    font-size: 12px;
+    font-weight: 700;
+    color: var(--cf-amber);
+    background: var(--cf-amber-soft);
+    border: 1px solid var(--cf-amber-border);
+    padding: 2px 8px;
+    border-radius: 8px;
+    font-variant-numeric: tabular-nums;
+}
+
+/* 5. Contenedor Multibanco Dinámico */
+#modal-cliente-carrito #cliente-multibanco-container {
+    background: var(--cf-secondary-soft) !important;
+    border: 1px solid var(--cf-secondary-border) !important;
+    border-radius: 14px !important;
+    padding: 12px 14px !important;
+    margin: 0 !important;
+    font-size: 12.5px;
+    line-height: 1.45;
+}
+
+#modal-cliente-carrito #cliente-multibanco-container .cf-bank-title {
+    color: var(--cf-secondary);
+    font-size: 13px;
+    font-weight: 700;
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    margin-bottom: 8px;
+}
+
+#modal-cliente-carrito #cliente-multibanco-container label {
+    display: block;
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--cf-text);
+    margin-bottom: 5px;
+}
+
+#modal-cliente-carrito #cliente-banco-selector {
+    width: 100%;
+    min-height: 40px !important;
+    padding: 8px 34px 8px 12px !important;
+    border-radius: 10px !important;
+    border: 1px solid var(--cf-secondary-border) !important;
+    background-color: var(--cf-card) !important;
+    color: var(--cf-ink) !important;
+    font-size: 13px !important;
+    font-weight: 600 !important;
+}
+
+#modal-cliente-carrito #cliente-banco-card {
+    background: var(--cf-card) !important;
+    border: 1px solid var(--cf-border) !important;
+    border-radius: 10px !important;
+    padding: 10px 12px !important;
+    margin-top: 8px;
+}
+
+/* 6. Campos de Formulario (Método de Pago, Referencia, Observación) */
+#modal-cliente-carrito .cf-field-group {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    margin: 0 !important;
+}
+
+#modal-cliente-carrito .cf-label {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--cf-ink) !important;
+    margin: 0 !important;
+}
+
+#modal-cliente-carrito .cf-label i {
+    color: var(--cf-secondary);
+    font-size: 13.5px;
+}
+
+#modal-cliente-carrito .cf-required {
+    color: var(--cf-danger);
+}
+
+#modal-cliente-carrito .cf-select-wrap {
+    position: relative;
+    display: flex;
+    align-items: center;
+}
+
+#modal-cliente-carrito .cf-select-lead {
+    position: absolute;
+    left: 12px;
+    color: #F59E0B;
+    font-size: 14px;
+    pointer-events: none;
+    z-index: 1;
+}
+
+#modal-cliente-carrito #cliente-tipo-pago {
+    width: 100% !important;
+    min-height: 44px !important;
+    padding: 10px 36px 10px 36px !important;
+    background-color: var(--cf-card) !important;
+    border: 1px solid var(--cf-border) !important;
+    border-radius: 12px !important;
+    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04) !important;
+    font-family: var(--cf-font-sans) !important;
+    font-size: 14px !important;
+    font-weight: 600 !important;
+    color: var(--cf-ink) !important;
+    cursor: pointer;
+    transition: border-color 150ms ease, box-shadow 150ms ease;
+}
+
+#modal-cliente-carrito #cliente-tipo-pago:focus,
+#modal-cliente-carrito #cliente-pago-referencia:focus,
+#modal-cliente-carrito #cliente-pago-comentario:focus {
+    outline: none !important;
+    border-color: var(--cf-secondary) !important;
+    box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.16) !important;
+}
+
+#modal-cliente-carrito #cliente-pago-referencia,
+#modal-cliente-carrito #cliente-pago-comentario {
+    width: 100% !important;
+    background-color: var(--cf-card) !important;
+    border: 1px solid var(--cf-border) !important;
+    border-radius: 12px !important;
+    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.03) !important;
+    padding: 10px 14px !important;
+    font-family: var(--cf-font-sans) !important;
+    font-size: 14px !important;
+    line-height: 1.45 !important;
+    color: var(--cf-ink) !important;
+    box-sizing: border-box;
+    transition: border-color 150ms ease, box-shadow 150ms ease;
+}
+
+#modal-cliente-carrito #cliente-pago-comentario {
+    min-height: 64px !important;
+    resize: none;
+}
+
+#modal-cliente-carrito #cliente-pago-referencia::placeholder,
+#modal-cliente-carrito #cliente-pago-comentario::placeholder {
+    color: #94A3B8;
+}
+
+/* Info Callout (Sin barra lateral gruesa, borde hairline azul suave) */
+#modal-cliente-carrito #cliente-pago-ayuda-box {
+    padding: 11px 12px !important;
+    margin: 0 !important;
+    border-radius: 12px !important;
+    background: var(--cf-secondary-soft) !important;
+    border: 1px solid var(--cf-secondary-border) !important;
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+}
+
+#modal-cliente-carrito .cf-info-icon {
+    color: var(--cf-secondary);
+    font-size: 15px;
+    margin-top: 2px;
+    flex-shrink: 0;
+}
+
+#modal-cliente-carrito #cliente-pago-ayuda-texto {
+    color: var(--cf-text) !important;
+    font-size: 12.2px !important;
+    line-height: 1.5 !important;
+    display: block;
+}
+
+#modal-cliente-carrito #cliente-pago-ayuda-texto b,
+#modal-cliente-carrito #cliente-pago-ayuda-texto strong {
+    color: var(--cf-ink) !important;
+    font-weight: 600;
+}
+
+/* 7. Pie de Acciones Fijo */
+#modal-cliente-carrito .cf-footer {
+    padding: 14px 20px calc(16px + var(--safe-bottom, env(safe-area-inset-bottom, 0px))) 20px !important;
+    background: var(--cf-card) !important;
+    border-top: 1px solid var(--cf-border) !important;
+    box-shadow: 0 -6px 20px rgba(15, 23, 42, 0.06) !important;
+    display: flex !important;
+    flex-direction: column !important;
+    gap: 9px !important;
+    flex-shrink: 0 !important;
+    position: sticky;
+    bottom: 0;
+    z-index: 20;
+}
+
+/* Botón Primario: Confirmar Pedido (Verde Esmeralda Fintech en Crédito/Efectivo; Azul Cobalto en Pago Móvil) */
+#modal-cliente-carrito #btn-cliente-confirmar-pedido {
+    width: 100% !important;
+    min-height: 46px !important;
+    padding: 12px 16px !important;
+    border-radius: 12px !important;
+    border: none !important;
+    background: var(--cf-primary) !important;
+    color: #FFFFFF !important;
+    font-family: var(--cf-font-display) !important;
+    font-weight: 700 !important;
+    font-size: 14px !important;
+    line-height: 20px !important;
+    display: flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    gap: 8px !important;
+    box-shadow: 0 6px 14px -4px rgba(4, 120, 87, 0.32) !important;
+    cursor: pointer !important;
+    transition: background-color 150ms ease, transform 120ms ease, box-shadow 150ms ease !important;
+}
+
+#modal-cliente-carrito #btn-cliente-confirmar-pedido:hover {
+    background: var(--cf-primary-hover) !important;
+}
+
+#modal-cliente-carrito #btn-cliente-confirmar-pedido:active {
+    transform: scale(0.99);
+}
+
+#modal-cliente-carrito #btn-cliente-confirmar-pedido.btn-primary {
+    background: var(--cf-secondary) !important;
+    box-shadow: 0 6px 14px -4px rgba(37, 99, 235, 0.32) !important;
+}
+
+#modal-cliente-carrito #btn-cliente-confirmar-pedido.btn-primary:hover {
+    background: var(--cf-secondary-hover) !important;
+}
+
+/* Botón Secundario: Enviar como Encargo */
+#modal-cliente-carrito #btn-cliente-enviar-encargo {
+    width: 100% !important;
+    min-height: 42px !important;
+    padding: 10px 16px !important;
+    border-radius: 12px !important;
+    background: var(--cf-card) !important;
+    border: 1px solid rgba(37, 99, 235, 0.32) !important;
+    color: var(--cf-secondary) !important;
+    font-family: var(--cf-font-display) !important;
+    font-weight: 600 !important;
+    font-size: 13px !important;
+    line-height: 18px !important;
+    display: flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    gap: 8px !important;
+    box-shadow: none !important;
+    cursor: pointer !important;
+    transition: background-color 150ms ease, border-color 150ms ease !important;
+}
+
+#modal-cliente-carrito #btn-cliente-enviar-encargo:hover {
+    background: var(--cf-secondary-soft) !important;
+    border-color: var(--cf-secondary) !important;
+}
+
+/* Acción Terciaria: Continuar Comprando */
+#modal-cliente-carrito .cf-continue-btn {
+    width: 100% !important;
+    min-height: 36px !important;
+    padding: 6px 12px !important;
+    border: none !important;
+    background: transparent !important;
+    color: var(--cf-muted) !important;
+    font-family: var(--cf-font-sans) !important;
+    font-size: 13px !important;
+    font-weight: 500 !important;
+    display: inline-flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    gap: 6px !important;
+    cursor: pointer;
+    box-shadow: none !important;
+    transition: color 150ms ease;
+}
+
+#modal-cliente-carrito .cf-continue-btn:hover {
+    color: var(--cf-ink) !important;
+    background: transparent !important;
+}
+
+/* Ajuste fino en pantallas pequeñas */
+@media (max-width: 640px) {
+    #modal-cliente-carrito #cliente-tipo-pago,
+    #modal-cliente-carrito #cliente-pago-referencia,
+    #modal-cliente-carrito #cliente-pago-comentario {
+        font-size: 16px !important;
+    }
+    #modal-cliente-carrito #cliente-tipo-pago {
+        padding: 9px 32px 9px 33px !important;
+    }
+    #modal-cliente-carrito .cf-footer {
+        padding: 11px 16px calc(12px + var(--safe-bottom, env(safe-area-inset-bottom, 0px))) 16px !important;
+        gap: 7px !important;
+    }
+    #modal-cliente-carrito #btn-cliente-confirmar-pedido {
+        min-height: 44px !important;
+        padding: 10px 14px !important;
+    }
+    #modal-cliente-carrito #btn-cliente-enviar-encargo {
+        min-height: 40px !important;
+        padding: 8px 14px !important;
+    }
+    #modal-cliente-carrito .cf-continue-btn {
+        min-height: 32px !important;
+        padding: 4px 10px !important;
+    }
+}
+
+@media (max-width: 420px) {
+    #modal-cliente-carrito .cf-header {
+        padding: 13px 16px !important;
+    }
+    #modal-cliente-carrito .cf-body {
+        padding: 14px 16px !important;
+        gap: 12px;
+    }
+}
