@@ -1,0 +1,912 @@
+/* ==========================================================================
+   PERFIL DE USUARIO — VISTA DIVIDIDA EDITORIAL (100% SCOPED A #cliente-perfil)
+   No afecta ninguna otra vista ni altera el motor operativo de la aplicación.
+   ========================================================================== */
+
+#cliente-perfil {
+    --pe-bg: #FBF8FF;
+    --pe-surface: #FFFFFF;
+    --pe-surface-low: #F4F2FC;
+    --pe-surface-secondary: #EFEFFF;
+    --pe-text: #1A1B22;
+    --pe-text-muted: #444653;
+    --pe-border: #C4C5D5;
+    --pe-border-soft: rgba(196, 197, 213, 0.7);
+    --pe-border-subtle: rgba(196, 197, 213, 0.55);
+    --pe-primary: #00288E;
+    --pe-primary-hover: #1E40AF;
+    --pe-on-primary: #FFFFFF;
+    --pe-success: #1E5E3A;
+    --pe-success-bg: #E3F2E8;
+    --pe-success-text: #144329;
+    --pe-success-border: rgba(30, 94, 58, 0.32);
+    --pe-font-headline: 'Newsreader', Georgia, 'Times New Roman', serif;
+    --pe-font-body: 'EB Garamond', Georgia, 'Times New Roman', serif;
+    --pe-font-mono: 'Spline Sans Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+/* Adaptación sutil cuando el usuario elige Esmeralda / Océano / Ámbar */
+html[data-theme="emerald_botanic"] #cliente-perfil {
+    --pe-primary: #064E3B;
+    --pe-primary-hover: #047857;
+    --pe-surface-secondary: #ECFDF5;
+}
+html[data-theme="deep_ocean"] #cliente-perfil {
+    --pe-primary: #0369A1;
+    --pe-primary-hover: #0284C7;
+    --pe-surface-secondary: #F0F9FF;
+}
+html[data-theme="warm_sunset"] #cliente-perfil {
+    --pe-primary: #92400E;
+    --pe-primary-hover: #B45309;
+    --pe-surface-secondary: #FFFBEB;
+}
+
+/* Modo Oscuro (Cyber Dark OLED / dark-theme) — tokens exactos del diseño */
+html.dark-theme #cliente-perfil,
+body.dark-theme #cliente-perfil,
+html[data-mode="dark"] #cliente-perfil {
+    --pe-bg: #12131A;
+    --pe-surface: #1A1B22;
+    --pe-surface-low: #22232B;
+    --pe-surface-secondary: #2B3354;
+    --pe-text: #E3E1EB;
+    --pe-text-muted: #C4C5D5;
+    --pe-border: #444653;
+    --pe-border-soft: rgba(68, 70, 83, 0.85);
+    --pe-border-subtle: rgba(68, 70, 83, 0.6);
+    --pe-primary: #B8C4FF;
+    --pe-primary-hover: #A8B8FF;
+    --pe-on-primary: #002584;
+    --pe-success: #4ADE80;
+    --pe-success-bg: rgba(30, 94, 58, 0.28);
+    --pe-success-text: #BBF7D0;
+    --pe-success-border: rgba(74, 222, 128, 0.35);
+}
+
+#cliente-perfil .pe-shell {
+    background: var(--pe-bg);
+    color: var(--pe-text);
+    font-family: var(--pe-font-body);
+    margin: -8px -8px 16px -8px;
+    border: 1px solid var(--pe-border-soft);
+    -webkit-font-smoothing: antialiased;
+}
+
+@media (max-width: 768px) {
+    #cliente-perfil .pe-shell {
+        margin: -6px -6px 12px -6px;
+        border-left: none;
+        border-right: none;
+    }
+}
+
+/* Barra Editorial Superior */
+#cliente-perfil .pe-topbar {
+    width: 100%;
+    background: var(--pe-surface);
+    color: var(--pe-text);
+    border-bottom: 1px solid var(--pe-border);
+    border-radius: 0;
+    box-shadow: none;
+    padding: 0;
+    margin: 0;
+}
+
+#cliente-perfil .pe-topbar-inner {
+    max-width: 1152px;
+    margin: 0 auto;
+    padding: 14px 28px;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px 16px;
+}
+
+#cliente-perfil .pe-brand-group {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-width: 0;
+}
+
+#cliente-perfil .pe-brand-icon {
+    font-size: 20px;
+    color: var(--pe-primary);
+    flex-shrink: 0;
+}
+
+#cliente-perfil .pe-brand-text {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 8px;
+}
+
+#cliente-perfil .pe-brand-name {
+    font-family: var(--pe-font-headline);
+    font-size: 18px;
+    line-height: 24px;
+    font-weight: 500;
+    color: var(--pe-text);
+}
+
+#cliente-perfil .pe-brand-sep {
+    color: var(--pe-border);
+}
+
+#cliente-perfil .pe-brand-crumb {
+    font-family: var(--pe-font-body);
+    font-size: 13px;
+    line-height: 16px;
+    font-weight: 600;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--pe-primary);
+}
+
+#cliente-perfil .pe-support-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 10px;
+    background: var(--pe-success-bg);
+    color: var(--pe-success-text);
+    border: 1px solid var(--pe-success-border);
+    border-radius: 0;
+    font-family: var(--pe-font-mono);
+    font-size: 12.5px;
+    line-height: 18px;
+    font-variant-numeric: tabular-nums;
+    text-decoration: none;
+    transition: background-color 120ms ease-out, color 120ms ease-out, border-color 120ms ease-out;
+    white-space: nowrap;
+}
+
+#cliente-perfil .pe-support-link:hover {
+    background: var(--pe-success);
+    color: #FFFFFF;
+    border-color: var(--pe-success);
+}
+
+html.dark-theme #cliente-perfil .pe-support-link:hover,
+body.dark-theme #cliente-perfil .pe-support-link:hover {
+    color: #052e16;
+}
+
+/* Contenedor Principal Asimétrico 4 / 8 */
+#cliente-perfil .pe-main {
+    max-width: 1152px;
+    margin: 0 auto;
+    padding: 28px;
+}
+
+#cliente-perfil .pe-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 24px;
+    align-items: start;
+}
+
+@media (min-width: 1024px) {
+    #cliente-perfil .pe-grid {
+        grid-template-columns: minmax(0, 4fr) minmax(0, 8fr);
+    }
+}
+
+#cliente-perfil .pe-rail,
+#cliente-perfil .pe-workspace {
+    display: flex;
+    flex-direction: column;
+    gap: 24px;
+    min-width: 0;
+}
+
+/* Tarjeta Editorial Base (bordes rectos, 1px hairline) */
+#cliente-perfil .pe-card {
+    background: var(--pe-surface);
+    border: 1px solid var(--pe-border);
+    border-radius: 0;
+    box-shadow: inset 0 0 0 1px rgba(196, 197, 213, 0.25);
+    overflow: hidden;
+}
+
+html.dark-theme #cliente-perfil .pe-card,
+body.dark-theme #cliente-perfil .pe-card {
+    box-shadow: none;
+}
+
+#cliente-perfil .pe-card-pad {
+    padding: 24px;
+}
+
+@media (min-width: 640px) {
+    #cliente-perfil .pe-card-pad-lg {
+        padding: 28px 30px;
+    }
+}
+
+/* 1. Identidad y Puntos (Rail Izquierdo) */
+#cliente-perfil .pe-identity-body {
+    padding: 24px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    text-align: center;
+    gap: 16px;
+}
+
+#cliente-perfil .pe-avatar-wrap {
+    position: relative;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+}
+
+#cliente-perfil .pe-avatar-circle {
+    width: 132px;
+    height: 132px;
+    border-radius: 9999px;
+    background: var(--pe-surface-low);
+    border: 2px solid var(--pe-primary);
+    box-shadow: 0 0 0 3px var(--pe-surface), 0 0 0 5px var(--pe-border-soft);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+    flex-shrink: 0;
+}
+
+#cliente-perfil .pe-avatar-img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    object-position: center;
+    display: block;
+}
+
+#cliente-perfil .pe-avatar-initials {
+    font-family: var(--pe-font-headline);
+    font-size: 40px;
+    line-height: 46px;
+    font-weight: 500;
+    letter-spacing: 0.05em;
+    color: var(--pe-primary);
+    text-transform: uppercase;
+}
+
+#cliente-perfil .pe-avatar-emoji {
+    font-size: 62px;
+    line-height: 1;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+}
+
+#cliente-perfil .pe-avatar-cam-btn {
+    position: absolute;
+    bottom: 2px;
+    right: 2px;
+    width: 36px;
+    height: 36px;
+    border-radius: 9999px;
+    background: var(--pe-primary);
+    color: var(--pe-on-primary);
+    border: 2px solid var(--pe-surface);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    font-size: 13.5px;
+    transition: background-color 120ms ease-out, transform 120ms ease-out;
+}
+
+#cliente-perfil .pe-avatar-cam-btn:hover {
+    background: var(--pe-primary-hover);
+    transform: scale(1.04);
+}
+
+#cliente-perfil .pe-avatar-cam-btn:focus-visible {
+    outline: 2px solid var(--pe-primary);
+    outline-offset: 2px;
+}
+
+#cliente-perfil .pe-user-heading {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+    width: 100%;
+}
+
+#cliente-perfil .pe-user-name {
+    margin: 0;
+    font-family: var(--pe-font-headline);
+    font-size: 28px;
+    line-height: 34px;
+    letter-spacing: -0.25px;
+    font-weight: 500;
+    color: var(--pe-text);
+    text-wrap: balance;
+    word-break: break-word;
+}
+
+#cliente-perfil .pe-badge-success {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 4px 10px;
+    background: var(--pe-success-bg);
+    color: var(--pe-success-text);
+    border: 1px solid var(--pe-success-border);
+    border-radius: 0;
+    font-family: var(--pe-font-body);
+    font-size: 11.5px;
+    line-height: 15px;
+    font-weight: 600;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    white-space: nowrap;
+}
+
+#cliente-perfil .pe-meta-list {
+    width: 100%;
+    padding-top: 16px;
+    border-top: 1px solid var(--pe-border-soft);
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+#cliente-perfil .pe-meta-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    font-size: 14.5px;
+    line-height: 20px;
+    color: var(--pe-text-muted);
+}
+
+#cliente-perfil .pe-meta-label {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+}
+
+#cliente-perfil .pe-meta-label i {
+    color: var(--pe-primary);
+    font-size: 13px;
+    width: 16px;
+    text-align: center;
+}
+
+#cliente-perfil .pe-meta-mono {
+    font-family: var(--pe-font-mono);
+    font-size: 13px;
+    font-weight: 500;
+    color: var(--pe-text);
+    font-variant-numeric: tabular-nums;
+}
+
+#cliente-perfil .pe-meta-italic {
+    font-family: var(--pe-font-body);
+    font-size: 14.5px;
+    font-style: italic;
+    color: var(--pe-text);
+    font-variant-numeric: tabular-nums;
+}
+
+/* Banner Corporativo de Puntos Acumulados */
+#cliente-perfil .pe-points-banner {
+    background: var(--pe-primary);
+    color: var(--pe-on-primary);
+    padding: 16px 24px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+}
+
+#cliente-perfil .pe-points-label {
+    display: block;
+    font-family: var(--pe-font-body);
+    font-size: 11.5px;
+    line-height: 15px;
+    font-weight: 600;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    opacity: 0.85;
+}
+
+#cliente-perfil .pe-points-value {
+    display: block;
+    font-family: var(--pe-font-headline);
+    font-size: 23px;
+    line-height: 28px;
+    font-style: italic;
+    font-weight: 500;
+    font-variant-numeric: tabular-nums;
+    margin-top: 2px;
+}
+
+#cliente-perfil .pe-points-icon {
+    font-size: 24px;
+    opacity: 0.92;
+}
+
+/* 2. Privacidad & Habeas Data (Rail Izquierdo) */
+#cliente-perfil .pe-privacy-card {
+    border-top: 2px solid var(--pe-success);
+    padding: 24px;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+}
+
+#cliente-perfil .pe-privacy-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+
+#cliente-perfil .pe-privacy-title {
+    margin: 0;
+    font-family: var(--pe-font-body);
+    font-size: 16.5px;
+    line-height: 22px;
+    font-weight: 600;
+    color: var(--pe-text);
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+}
+
+#cliente-perfil .pe-privacy-head .pe-badge-success {
+    padding: 3px 8px;
+    font-size: 10.5px;
+    line-height: 14px;
+}
+
+#cliente-perfil .pe-privacy-title i {
+    color: var(--pe-success);
+    font-size: 15px;
+}
+
+#cliente-perfil .pe-privacy-copy {
+    margin: 0;
+    font-size: 14.5px;
+    line-height: 21px;
+    color: var(--pe-text-muted);
+}
+
+#cliente-perfil .pe-privacy-copy strong {
+    color: var(--pe-text);
+    font-weight: 600;
+}
+
+#cliente-perfil .pe-privacy-links {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding-top: 12px;
+    border-top: 1px solid var(--pe-border-subtle);
+}
+
+#cliente-perfil .pe-text-action {
+    background: none;
+    border: none;
+    padding: 4px 0;
+    margin: 0;
+    min-height: 36px;
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    font-family: var(--pe-font-body);
+    font-size: 14px;
+    line-height: 18px;
+    font-weight: 600;
+    letter-spacing: 0.02em;
+    cursor: pointer;
+    text-align: left;
+    transition: opacity 120ms ease-out;
+}
+
+#cliente-perfil .pe-text-action:hover {
+    text-decoration: underline;
+}
+
+#cliente-perfil .pe-text-action:focus-visible {
+    outline: 2px solid var(--pe-primary);
+    outline-offset: 2px;
+}
+
+#cliente-perfil .pe-text-action-primary {
+    color: var(--pe-primary);
+}
+
+#cliente-perfil .pe-text-action-success {
+    color: var(--pe-success);
+}
+
+/* Encabezados de Sección (Workspace Derecho) */
+#cliente-perfil .pe-section-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 8px 12px;
+    padding: 0 0 14px 0;
+    margin: 0 0 20px 0;
+    background: transparent;
+    color: var(--pe-text);
+    border: none;
+    border-bottom: 1px solid var(--pe-border-soft);
+    border-radius: 0;
+    box-shadow: none;
+}
+
+#cliente-perfil .pe-section-title {
+    margin: 0;
+    font-family: var(--pe-font-headline);
+    font-size: 22px;
+    line-height: 28px;
+    letter-spacing: -0.15px;
+    font-weight: 500;
+    color: var(--pe-text);
+    display: inline-flex;
+    align-items: center;
+    gap: 9px;
+}
+
+#cliente-perfil .pe-section-title i {
+    color: var(--pe-primary);
+    font-size: 18px;
+}
+
+#cliente-perfil .pe-section-kicker {
+    font-family: var(--pe-font-body);
+    font-size: 11.5px;
+    line-height: 16px;
+    font-weight: 600;
+    letter-spacing: 0.09em;
+    text-transform: uppercase;
+    color: var(--pe-text-muted);
+}
+
+/* 3. Selector de Temas Visuales Editorial */
+#cliente-perfil .pe-theme-intro {
+    margin-bottom: 16px;
+}
+
+#cliente-perfil .pe-theme-subtitle {
+    margin: 0 0 4px 0;
+    font-family: var(--pe-font-body);
+    font-size: 16px;
+    line-height: 22px;
+    font-weight: 600;
+    color: var(--pe-text);
+}
+
+#cliente-perfil .pe-theme-desc {
+    margin: 0;
+    font-size: 14.5px;
+    line-height: 20px;
+    color: var(--pe-text-muted);
+}
+
+#cliente-perfil .pe-theme-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+}
+
+@media (min-width: 640px) {
+    #cliente-perfil .pe-theme-grid {
+        grid-template-columns: repeat(5, minmax(0, 1fr));
+    }
+}
+
+#cliente-perfil .pe-theme-option {
+    text-align: left;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: 16px;
+    padding: 14px;
+    background: var(--pe-surface);
+    border: 1px solid var(--pe-border);
+    border-radius: 0;
+    cursor: pointer;
+    min-height: 118px;
+    transition: border-color 120ms ease-out, background-color 120ms ease-out;
+}
+
+#cliente-perfil .pe-theme-option:hover {
+    border-color: var(--pe-primary);
+}
+
+#cliente-perfil .pe-theme-option:focus-visible {
+    outline: 2px solid var(--pe-primary);
+    outline-offset: 2px;
+}
+
+#cliente-perfil .pe-theme-option.is-active {
+    background: var(--pe-surface-low);
+    border: 2px solid var(--pe-primary);
+    padding: 13px;
+}
+
+#cliente-perfil .pe-theme-option.is-dark-card {
+    background: #1A1B22;
+    border-color: #444653;
+}
+
+#cliente-perfil .pe-theme-option.is-dark-card.is-active {
+    background: #1A1B22;
+    border: 2px solid var(--pe-primary);
+}
+
+#cliente-perfil .pe-theme-swatches {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+}
+
+#cliente-perfil .pe-swatch {
+    width: 16px;
+    height: 16px;
+    display: inline-block;
+    border: 1px solid var(--pe-border);
+    border-radius: 0;
+    flex-shrink: 0;
+}
+
+#cliente-perfil .pe-theme-option.is-dark-card .pe-swatch {
+    border-color: #8E909F;
+}
+
+#cliente-perfil .pe-theme-meta {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+}
+
+#cliente-perfil .pe-theme-name {
+    font-family: var(--pe-font-body);
+    font-size: 15px;
+    line-height: 19px;
+    font-weight: 600;
+    color: var(--pe-text);
+}
+
+#cliente-perfil .pe-theme-badge {
+    font-family: var(--pe-font-body);
+    font-size: 12px;
+    line-height: 16px;
+    font-weight: 500;
+    letter-spacing: 0.03em;
+    color: var(--pe-text-muted);
+}
+
+#cliente-perfil .pe-theme-option.is-active .pe-theme-badge {
+    color: var(--pe-primary);
+    font-weight: 600;
+}
+
+#cliente-perfil .pe-theme-option.is-dark-card .pe-theme-name {
+    color: #E3E1EB;
+}
+
+#cliente-perfil .pe-theme-option.is-dark-card .pe-theme-badge {
+    color: #C4C5D5;
+}
+
+#cliente-perfil .pe-theme-option.is-dark-card.is-active .pe-theme-badge {
+    color: #B8C4FF;
+}
+
+/* 4 & 5. Formularios Lado a Lado (Contacto + Seguridad) */
+#cliente-perfil .pe-forms-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 24px;
+    align-items: stretch;
+}
+
+@media (min-width: 768px) {
+    #cliente-perfil .pe-forms-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+
+#cliente-perfil .pe-form-card {
+    padding: 24px;
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    box-sizing: border-box;
+}
+
+#cliente-perfil .pe-form {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    flex: 1;
+}
+
+#cliente-perfil .pe-field {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    margin: 0;
+}
+
+#cliente-perfil .pe-label {
+    font-family: var(--pe-font-body);
+    font-size: 13.5px;
+    line-height: 18px;
+    font-weight: 600;
+    letter-spacing: 0.03em;
+    color: var(--pe-text-muted);
+}
+
+#cliente-perfil .pe-required {
+    color: var(--pe-primary);
+}
+
+#cliente-perfil .pe-input {
+    width: 100%;
+    min-height: 44px;
+    padding: 10px 14px;
+    background: var(--pe-bg);
+    color: var(--pe-text);
+    font-family: var(--pe-font-body);
+    font-size: 15.5px;
+    line-height: 22px;
+    border: 1px solid var(--pe-border);
+    border-radius: 0;
+    box-sizing: border-box;
+    transition: border-color 120ms ease-out, box-shadow 120ms ease-out;
+}
+
+#cliente-perfil .pe-input-tabular {
+    font-variant-numeric: tabular-nums;
+}
+
+#cliente-perfil .pe-input::placeholder {
+    color: var(--pe-text-muted);
+    opacity: 0.65;
+}
+
+#cliente-perfil .pe-input:focus {
+    outline: none;
+    border-color: var(--pe-primary);
+    box-shadow: 0 0 0 1px var(--pe-primary);
+}
+
+#cliente-perfil .pe-form-footer {
+    margin-top: auto;
+    padding-top: 16px;
+    border-top: 1px solid var(--pe-border-subtle);
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+#cliente-perfil .pe-status-msg {
+    display: none;
+    font-size: 14px;
+    line-height: 18px;
+    color: var(--pe-success);
+    font-weight: 600;
+}
+
+#cliente-perfil .pe-status-msg.is-visible {
+    display: block;
+}
+
+/* Botones Editoriales */
+#cliente-perfil .pe-btn {
+    width: 100%;
+    min-height: 44px;
+    padding: 10px 16px;
+    border-radius: 0;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    font-family: var(--pe-font-body);
+    font-size: 13px;
+    line-height: 18px;
+    font-weight: 600;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    cursor: pointer;
+    transition: background-color 120ms ease-out, color 120ms ease-out, border-color 120ms ease-out;
+}
+
+#cliente-perfil .pe-btn:focus-visible {
+    outline: 2px solid var(--pe-primary);
+    outline-offset: 2px;
+}
+
+#cliente-perfil .pe-btn-primary {
+    background: var(--pe-primary);
+    color: var(--pe-on-primary);
+    border: 1px solid var(--pe-primary);
+    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.22);
+}
+
+#cliente-perfil .pe-btn-primary:hover {
+    background: var(--pe-primary-hover);
+    border-color: var(--pe-primary-hover);
+}
+
+#cliente-perfil .pe-btn-secondary {
+    background: var(--pe-surface-low);
+    color: var(--pe-primary);
+    border: 1px solid var(--pe-primary);
+    box-shadow: inset 0 0 0 1px rgba(0, 40, 142, 0.14);
+}
+
+#cliente-perfil .pe-btn-secondary:hover {
+    background: var(--pe-surface-secondary);
+}
+
+/* Ajustes responsivos finos en móvil */
+@media (max-width: 639px) {
+    #cliente-perfil .pe-topbar-inner {
+        padding: 12px 16px;
+    }
+    #cliente-perfil .pe-main {
+        padding: 16px;
+    }
+    #cliente-perfil .pe-card-pad,
+    #cliente-perfil .pe-identity-body,
+    #cliente-perfil .pe-privacy-card,
+    #cliente-perfil .pe-form-card {
+        padding: 18px;
+    }
+    #cliente-perfil .pe-avatar-circle {
+        width: 116px;
+        height: 116px;
+    }
+    #cliente-perfil .pe-avatar-emoji {
+        font-size: 54px;
+    }
+    #cliente-perfil .pe-avatar-initials {
+        font-size: 34px;
+        line-height: 40px;
+    }
+    #cliente-perfil .pe-user-name {
+        font-size: 24px;
+        line-height: 30px;
+    }
+    #cliente-perfil .pe-section-title {
+        font-size: 20px;
+        line-height: 26px;
+    }
+    #cliente-perfil .pe-theme-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+    #cliente-perfil .pe-theme-option {
+        min-height: 102px;
+        padding: 12px;
+        gap: 12px;
+    }
+    #cliente-perfil .pe-theme-option.is-active {
+        padding: 11px;
+    }
+    /* Última tarjeta (Cyber Dark OLED) ocupa el ancho completo en grilla de 2 cols en móvil para equilibrio perfecto */
+    #cliente-perfil .pe-theme-option:last-child:nth-child(odd) {
+        grid-column: 1 / -1;
+        min-height: 78px;
+        flex-direction: row;
+        align-items: center;
+    }
+}

@@ -3926,147 +3926,278 @@ async function procesarReportePagoCliente() {
 }
 
 /**
- * Renderiza la vista de Mi Perfil & Ajustes del Cliente
+ * Renderiza la vista de Mi Perfil & Ajustes del Cliente (Vista Dividida Editorial)
  */
 function renderizarPerfilCliente() {
     const container = document.getElementById('cliente-perfil-container');
     const usuario = AppState.usuarioActual;
     if (!container || !usuario) return;
 
+    const nombreSeguro = escaparHtmlInventario(usuario.nombre || 'Usuario');
+    const inicialesRaw = String(usuario.nombre || 'U').trim().substring(0, 2).toUpperCase() || 'U';
+    const inicialesSeguras = escaparHtmlInventario(inicialesRaw);
+    const cedulaSegura = escaparHtmlInventario(usuario.cedula || usuario.id || '—');
+    const miembroDesde = escaparHtmlInventario(usuario.fecha || usuario.fechaCreacion || '2026');
+
     const rawAvatar = usuario.avatar || '';
     const avatarEsImagen = rawAvatar.startsWith('http') || rawAvatar.startsWith('data:image') || rawAvatar.startsWith('/api/');
     let avatarMarkup = '';
     if (avatarEsImagen) {
         const urlFinal = typeof normalizarUrlBlob === 'function' ? normalizarUrlBlob(rawAvatar) : rawAvatar;
-        avatarMarkup = `<img src="${urlFinal}" alt="Avatar" style="width: 84px; height: 84px; border-radius: 50%; object-fit: cover; border: 3px solid var(--primary-accent); box-shadow: 0 4px 12px rgba(0,0,0,0.1);" onerror="alFallarAvatar(this, '${(usuario.nombre || 'U').substring(0, 2)}')">`;
+        avatarMarkup = `<img src="${urlFinal}" alt="Avatar de ${nombreSeguro}" class="pe-avatar-img" onerror="alFallarAvatar(this, '${inicialesSeguras}')">`;
     } else if (rawAvatar) {
-        avatarMarkup = `<div style="width: 84px; height: 84px; border-radius: 50%; border: 3px solid var(--primary-accent); display: flex; align-items: center; justify-content: center; font-size: 2.6rem; background: var(--bg-card); box-shadow: 0 4px 12px rgba(0,0,0,0.1);">${rawAvatar}</div>`;
+        avatarMarkup = `<span class="pe-avatar-emoji" aria-hidden="true">${escaparHtmlInventario(rawAvatar)}</span>`;
     } else {
-        avatarMarkup = `<img src="${typeof generarSvgAvatar === 'function' ? generarSvgAvatar((usuario.nombre || 'U').substring(0, 2)) : ''}" alt="Avatar" style="width: 84px; height: 84px; border-radius: 50%; object-fit: cover; border: 3px solid var(--primary-accent); box-shadow: 0 4px 12px rgba(0,0,0,0.1);">`;
+        avatarMarkup = `<span class="pe-avatar-initials">${inicialesSeguras}</span>`;
     }
-    const puntos = typeof obtenerPuntosCliente === 'function' ? obtenerPuntosCliente(usuario.cedula || usuario.id) : (usuario.puntos || 0);
+
+    const puntos = typeof obtenerPuntosCliente === 'function'
+        ? obtenerPuntosCliente(usuario.cedula || usuario.id)
+        : (usuario.puntos || 0);
+
+    const soporteTelRaw = String(AppState.telefonoWhatsApp || '0412-5363849').trim() || '0412-5363849';
+    const soporteDigitos = soporteTelRaw.replace(/\D/g, '');
+    const soporteWa = soporteDigitos.startsWith('58')
+        ? soporteDigitos
+        : (soporteDigitos.startsWith('0') ? ('58' + soporteDigitos.slice(1)) : ('58' + soporteDigitos));
+    const soporteDisplay = soporteDigitos.length === 11 && soporteDigitos.startsWith('0')
+        ? `${soporteDigitos.slice(0, 4)}-${soporteDigitos.slice(4)}`
+        : soporteTelRaw;
 
     container.innerHTML = `
-        <div style="max-width: 800px; margin: 0 auto; display: flex; flex-direction: column; gap: 20px;">
-            <!-- Tarjeta de Identidad de Perfil -->
-            <div class="card" style="background: linear-gradient(135deg, var(--bg-card), var(--bg-main)); border: 1px solid var(--border-light); padding: 24px; position: relative;">
-                <div style="display: flex; align-items: center; gap: 20px; flex-wrap: wrap;">
-                    <div style="position: relative; cursor: pointer;" onclick="abrirModalSelectorAvatar()" title="Haz clic para cambiar tu foto de perfil">
-                        ${avatarMarkup}
-                        <button type="button" class="btn btn-sm btn-primary" onclick="event.stopPropagation(); abrirModalSelectorAvatar();" style="position: absolute; bottom: 0; right: 0; border-radius: 50%; width: 28px; height: 28px; padding: 0; display: flex; align-items: center; justify-content: center;" title="Cambiar Avatar">
-                            <i class="fas fa-camera" style="font-size: 0.75rem;"></i>
-                        </button>
-                    </div>
-                    <div style="flex: 1; min-width: 200px;">
-                        <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
-                            <h2 style="margin: 0; font-size: 1.4rem; color: var(--text-main);">${usuario.nombre}</h2>
-                            <span class="badge-status badge-active" style="font-size: 0.75rem;"><i class="fas fa-shield-check"></i> Cliente Verificado</span>
+        <div class="pe-shell">
+            <!-- Barra Editorial Superior -->
+            <div class="pe-topbar" role="region" aria-label="Encabezado de perfil">
+                <div class="pe-topbar-inner">
+                    <div class="pe-brand-group">
+                        <i class="fas fa-store pe-brand-icon" aria-hidden="true"></i>
+                        <div class="pe-brand-text">
+                            <span class="pe-brand-name">Tu Bodeguita de Confianza</span>
+                            <span class="pe-brand-sep" aria-hidden="true">/</span>
+                            <span class="pe-brand-crumb">Mi Perfil</span>
                         </div>
-                        <p style="margin: 4px 0 0 0; color: var(--text-muted); font-size: 0.88rem;">
-                            <i class="fas fa-id-card"></i> Cédula / RIF: <strong>${usuario.cedula || usuario.id}</strong>
-                        </p>
-                        <p style="margin: 2px 0 0 0; color: var(--text-muted); font-size: 0.88rem;">
-                            <i class="fas fa-calendar-alt"></i> Miembro desde: ${usuario.fecha || usuario.fechaCreacion || '2026'}
-                        </p>
                     </div>
-                    <div style="background: rgba(245, 158, 11, 0.1); border: 1px solid rgba(245, 158, 11, 0.3); border-radius: 12px; padding: 12px 18px; text-align: center;">
-                        <span style="font-size: 0.75rem; text-transform: uppercase; color: #d97706; font-weight: 700; display: block;">Puntos Acumulados</span>
-                        <strong style="font-size: 1.5rem; color: #d97706;"><i class="fas fa-trophy"></i> ${puntos} pts</strong>
-                    </div>
+
+                    <a href="https://wa.me/${escaparHtmlInventario(soporteWa)}"
+                       target="_blank"
+                       rel="noopener noreferrer"
+                       onclick="if(typeof abrirWhatsAppEnlace==='function'){event.preventDefault();abrirWhatsAppEnlace({telefono:'${escaparHtmlInventario(soporteWa)}',mensaje:'Hola, necesito soporte con mi cuenta en Tu Bodeguita de Confianza'});}"
+                       class="pe-support-link">
+                        <i class="fab fa-whatsapp" aria-hidden="true"></i>
+                        <span>Soporte: ${escaparHtmlInventario(soporteDisplay)}</span>
+                    </a>
                 </div>
             </div>
 
-            <!-- Formulario de Edición de Datos de Contacto -->
-            <div class="card">
-                <h3 style="margin-bottom: 16px; font-size: 1.15rem; color: var(--text-main); display: flex; align-items: center; gap: 8px;">
-                    <i class="fas fa-user-pen" style="color: var(--primary-accent);"></i> Mis Datos de Contacto
-                </h3>
-                <form id="form-cliente-perfil-datos" onsubmit="event.preventDefault(); guardarAjustesPerfilCliente();">
-                    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 14px; margin-bottom: 16px;">
-                        <div class="form-group">
-                            <label style="font-size: 0.85rem; font-weight: 600;">Nombre Completo <span style="color:var(--danger);">*</span></label>
-                            <input type="text" id="perfil-cli-nombre" class="form-control" value="${escaparHtmlInventario(usuario.nombre)}" required>
-                        </div>
-                        <div class="form-group">
-                            <label style="font-size: 0.85rem; font-weight: 600;">Teléfono Móvil (WhatsApp) <span style="color:var(--danger);">*</span></label>
-                            <input type="tel" id="perfil-cli-telefono" class="form-control" value="${escaparHtmlInventario(usuario.telefono || '')}" required>
-                        </div>
-                        <div class="form-group">
-                            <label style="font-size: 0.85rem; font-weight: 600;">Correo Electrónico</label>
-                            <input type="email" id="perfil-cli-email" class="form-control" value="${escaparHtmlInventario(usuario.email || '')}" placeholder="usuario@correo.com">
-                        </div>
-                    </div>
-                    <div style="display: flex; justify-content: flex-end;">
-                        <button type="submit" class="btn btn-primary" style="font-weight: 700; padding: 10px 20px;">
-                            <i class="fas fa-floppy-disk"></i> Guardar Cambios de Contacto
-                        </button>
-                    </div>
-                </form>
-            </div>
+            <!-- Workspace Asimétrico Dividido (4 cols Rail Izquierdo / 8 cols Workspace Derecho) -->
+            <div class="pe-main">
+                <div class="pe-grid">
 
-            <!-- Cambio de Contraseña Segura -->
-            <div class="card">
-                <h3 style="margin-bottom: 16px; font-size: 1.15rem; color: var(--text-main); display: flex; align-items: center; gap: 8px;">
-                    <i class="fas fa-key" style="color: #f59e0b;"></i> Seguridad y Contraseña
-                </h3>
-                <form id="form-cliente-perfil-pwd" onsubmit="event.preventDefault(); cambiarPasswordPerfilCliente();">
-                    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 14px; margin-bottom: 16px;">
-                        <div class="form-group">
-                            <label style="font-size: 0.85rem; font-weight: 600;">Contraseña Actual</label>
-                            <input type="password" id="perfil-cli-pwd-actual" class="form-control" placeholder="••••••••" required>
-                        </div>
-                        <div class="form-group">
-                            <label style="font-size: 0.85rem; font-weight: 600;">Nueva Contraseña</label>
-                            <input type="password" id="perfil-cli-pwd-nueva" class="form-control" placeholder="Mínimo 4 caracteres" minlength="4" required>
+                    <!-- RAIL IZQUIERDO: Identidad + Puntos + Privacidad -->
+                    <aside class="pe-rail">
+
+                        <!-- 1. Identidad & Puntos Acumulados -->
+                        <section aria-label="Identidad y Puntos" class="pe-card">
+                            <div class="pe-identity-body">
+                                <div class="pe-avatar-wrap" onclick="abrirModalSelectorAvatar()" title="Haz clic para cambiar tu foto de perfil">
+                                    <div class="pe-avatar-circle">
+                                        ${avatarMarkup}
+                                    </div>
+                                    <button type="button"
+                                            class="pe-avatar-cam-btn"
+                                            onclick="event.stopPropagation(); abrirModalSelectorAvatar();"
+                                            aria-label="Cambiar foto de perfil"
+                                            title="Cambiar foto de perfil">
+                                        <i class="fas fa-camera" aria-hidden="true"></i>
+                                    </button>
+                                </div>
+
+                                <div class="pe-user-heading">
+                                    <h1 class="pe-user-name">${nombreSeguro}</h1>
+                                    <span class="pe-badge-success" role="status">Cliente Verificado</span>
+                                </div>
+
+                                <div class="pe-meta-list">
+                                    <div class="pe-meta-row">
+                                        <span class="pe-meta-label">
+                                            <i class="fas fa-id-card" aria-hidden="true"></i>
+                                            <span>Cédula / RIF</span>
+                                        </span>
+                                        <strong class="pe-meta-mono">${cedulaSegura}</strong>
+                                    </div>
+                                    <div class="pe-meta-row">
+                                        <span class="pe-meta-label">
+                                            <i class="fas fa-calendar-alt" aria-hidden="true"></i>
+                                            <span>Miembro desde</span>
+                                        </span>
+                                        <span class="pe-meta-italic">${miembroDesde}</span>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <!-- Banner Corporativo de Puntos -->
+                            <div class="pe-points-banner">
+                                <div>
+                                    <span class="pe-points-label">Puntos Acumulados</span>
+                                    <span class="pe-points-value">${puntos} pts</span>
+                                </div>
+                                <i class="fas fa-trophy pe-points-icon" aria-hidden="true"></i>
+                            </div>
+                        </section>
+
+                        <!-- 2. Privacidad & Habeas Data -->
+                        <section aria-labelledby="pe-heading-privacidad" class="pe-card pe-privacy-card">
+                            <div class="pe-privacy-head">
+                                <h2 id="pe-heading-privacidad" class="pe-privacy-title">
+                                    <i class="fas fa-user-shield" aria-hidden="true"></i>
+                                    <span>Privacidad &amp; Habeas Data</span>
+                                </h2>
+                                <span class="pe-badge-success" role="status">Protegido</span>
+                            </div>
+
+                            <p class="pe-privacy-copy">
+                                En <strong>Tu Bodeguita de Confianza</strong> tratamos tu información de contacto e historial únicamente para fines contables y de fidelización. Nunca comercializamos tus datos y garantizamos tu derecho de consulta, rectificación o eliminación.
+                            </p>
+
+                            <div class="pe-privacy-links">
+                                <button type="button" class="pe-text-action pe-text-action-primary" onclick="abrirModalTerminosCondiciones()">
+                                    <i class="fas fa-file-contract" aria-hidden="true"></i>
+                                    <span>Ver Términos y Política de Privacidad</span>
+                                </button>
+                                <button type="button" class="pe-text-action pe-text-action-success" onclick="solicitarHabeasDataWhatsApp('consulta')">
+                                    <i class="fab fa-whatsapp" aria-hidden="true"></i>
+                                    <span>Ejercer Derechos de Habeas Data</span>
+                                </button>
+                            </div>
+                        </section>
+
+                    </aside>
+
+                    <!-- WORKSPACE DERECHO: Apariencia Arriba + Contacto & Seguridad Lado a Lado -->
+                    <div class="pe-workspace">
+
+                        <!-- 3. Apariencia y Tema Visual -->
+                        <section aria-labelledby="pe-heading-apariencia" class="pe-card pe-card-pad pe-card-pad-lg">
+                            <div class="pe-section-head">
+                                <h2 id="pe-heading-apariencia" class="pe-section-title">
+                                    <i class="fas fa-palette" aria-hidden="true"></i>
+                                    <span>Apariencia y Tema Visual</span>
+                                </h2>
+                                <span class="pe-section-kicker">Guardado local automático</span>
+                            </div>
+
+                            <div class="pe-theme-intro">
+                                <h3 class="pe-theme-subtitle">Mi Estilo Visual Personalizado</h3>
+                                <p class="pe-theme-desc">
+                                    Selecciona tu paleta visual favorita. Tu preferencia se guardará automáticamente en este dispositivo.
+                                </p>
+                            </div>
+
+                            <div id="perfil-theme-selector-embed"></div>
+                        </section>
+
+                        <!-- 4 & 5. Formularios Lado a Lado -->
+                        <div class="pe-forms-grid">
+
+                            <!-- Mis Datos de Contacto -->
+                            <section aria-labelledby="pe-heading-contacto" class="pe-card pe-form-card">
+                                <div class="pe-section-head">
+                                    <h2 id="pe-heading-contacto" class="pe-section-title">
+                                        <i class="fas fa-address-card" aria-hidden="true"></i>
+                                        <span>Mis Datos de Contacto</span>
+                                    </h2>
+                                </div>
+
+                                <form id="form-cliente-perfil-datos" class="pe-form" onsubmit="event.preventDefault(); guardarAjustesPerfilCliente();">
+                                    <label class="pe-field" for="perfil-cli-nombre">
+                                        <span class="pe-label">Nombre Completo <span class="pe-required">*</span></span>
+                                        <input type="text"
+                                               id="perfil-cli-nombre"
+                                               class="pe-input"
+                                               value="${nombreSeguro}"
+                                               required>
+                                    </label>
+
+                                    <label class="pe-field" for="perfil-cli-telefono">
+                                        <span class="pe-label">Teléfono Móvil (WhatsApp) <span class="pe-required">*</span></span>
+                                        <input type="tel"
+                                               id="perfil-cli-telefono"
+                                               class="pe-input pe-input-tabular"
+                                               inputmode="numeric"
+                                               value="${escaparHtmlInventario(usuario.telefono || '')}"
+                                               required>
+                                    </label>
+
+                                    <label class="pe-field" for="perfil-cli-email">
+                                        <span class="pe-label">Correo Electrónico</span>
+                                        <input type="email"
+                                               id="perfil-cli-email"
+                                               class="pe-input"
+                                               inputmode="email"
+                                               value="${escaparHtmlInventario(usuario.email || '')}"
+                                               placeholder="usuario@correo.com">
+                                    </label>
+
+                                    <div class="pe-form-footer">
+                                        <button type="submit" class="pe-btn pe-btn-primary">
+                                            <i class="fas fa-floppy-disk" aria-hidden="true"></i>
+                                            <span>Guardar Cambios de Contacto</span>
+                                        </button>
+                                    </div>
+                                </form>
+                            </section>
+
+                            <!-- Seguridad y Contraseña -->
+                            <section aria-labelledby="pe-heading-seguridad" class="pe-card pe-form-card">
+                                <div class="pe-section-head">
+                                    <h2 id="pe-heading-seguridad" class="pe-section-title">
+                                        <i class="fas fa-key" aria-hidden="true"></i>
+                                        <span>Seguridad y Contraseña</span>
+                                    </h2>
+                                </div>
+
+                                <form id="form-cliente-perfil-pwd" class="pe-form" onsubmit="event.preventDefault(); cambiarPasswordPerfilCliente();">
+                                    <label class="pe-field" for="perfil-cli-pwd-actual">
+                                        <span class="pe-label">Contraseña Actual</span>
+                                        <input type="password"
+                                               id="perfil-cli-pwd-actual"
+                                               class="pe-input"
+                                               placeholder="••••••••"
+                                               autocomplete="current-password"
+                                               required>
+                                    </label>
+
+                                    <label class="pe-field" for="perfil-cli-pwd-nueva">
+                                        <span class="pe-label">Nueva Contraseña</span>
+                                        <input type="password"
+                                               id="perfil-cli-pwd-nueva"
+                                               class="pe-input"
+                                               placeholder="Mínimo 4 caracteres"
+                                               autocomplete="new-password"
+                                               minlength="4"
+                                               required>
+                                    </label>
+
+                                    <div class="pe-form-footer">
+                                        <button type="submit" class="pe-btn pe-btn-secondary">
+                                            <i class="fas fa-shield-halved" aria-hidden="true"></i>
+                                            <span>Actualizar Contraseña</span>
+                                        </button>
+                                    </div>
+                                </form>
+                            </section>
+
                         </div>
                     </div>
-                    <div style="display: flex; justify-content: flex-end;">
-                        <button type="submit" class="btn btn-warning" style="font-weight: 700; padding: 10px 20px;">
-                            <i class="fas fa-shield-halved"></i> Actualizar Contraseña
-                        </button>
-                    </div>
-                </form>
-            </div>
 
-            <!-- Selector de Temas Visuales -->
-            <div class="card">
-                <h3 style="margin-bottom: 12px; font-size: 1.15rem; color: var(--text-main); display: flex; align-items: center; gap: 8px;">
-                    <i class="fas fa-palette" style="color: #8b5cf6;"></i> Apariencia y Tema Visual
-                </h3>
-                <p style="color: var(--text-muted); font-size: 0.85rem; margin-bottom: 16px;">
-                    Selecciona tu paleta visual favorita. Tu preferencia se guardará automáticamente en este dispositivo.
-                </p>
-                <div id="perfil-theme-selector-embed"></div>
-            </div>
-
-            <!-- Privacidad, Habeas Data y Términos de Servicio -->
-            <div class="card" style="border-left: 4px solid #10b981;">
-                <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:12px;">
-                    <h3 style="margin:0; font-size: 1.15rem; color: var(--text-main); display: flex; align-items: center; gap: 8px;">
-                        <i class="fas fa-shield-halved" style="color: #10b981;"></i> Privacidad, Habeas Data & Transparencia IA
-                    </h3>
-                    <span style="font-size:0.75rem; background:rgba(16,185,129,0.12); color:#10b981; border:1px solid rgba(16,185,129,0.35); padding:3px 10px; border-radius:12px; font-weight:700;">
-                        Tus Datos Están Protegidos
-                    </span>
-                </div>
-                <p style="color: var(--text-muted); font-size: 0.86rem; margin-bottom: 14px; line-height:1.55;">
-                    En <strong>Tu Bodeguita de Confianza</strong> tratamos tu información de contacto e historial únicamente para fines contables y de fidelización. Nunca comercializamos tus datos y garantizamos tu derecho de consulta, rectificación o eliminación.
-                </p>
-                <div style="display:flex; flex-wrap:wrap; gap:10px;">
-                    <button type="button" class="btn btn-outline" onclick="abrirModalTerminosCondiciones()" style="font-weight:700; font-size:0.84rem; display:inline-flex; align-items:center; gap:6px;">
-                        <i class="fas fa-file-contract" style="color:var(--primary-accent);"></i> Ver Términos y Política de Privacidad
-                    </button>
-                    <button type="button" class="btn btn-outline" onclick="solicitarHabeasDataWhatsApp('consulta')" style="font-weight:700; font-size:0.84rem; color:#16a34a; border-color:#86efac; display:inline-flex; align-items:center; gap:6px;">
-                        <i class="fab fa-whatsapp"></i> Ejercer Derechos de Habeas Data
-                    </button>
                 </div>
             </div>
         </div>
     `;
 
-    // Renderizar selector de temas embebido
+    // Renderizar selector de temas embebido en variante editorial (mismo motor real de temas)
     if (window.InventoryApp && window.InventoryApp.Theme && typeof window.InventoryApp.Theme.renderizarSelectorCliente === 'function') {
-        window.InventoryApp.Theme.renderizarSelectorCliente('perfil-theme-selector-embed');
+        window.InventoryApp.Theme.renderizarSelectorCliente('perfil-theme-selector-embed', { variant: 'editorial' });
     }
 }
 

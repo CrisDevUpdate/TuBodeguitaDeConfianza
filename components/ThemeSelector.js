@@ -269,11 +269,44 @@ class ThemeManager {
     /**
      * Renderiza el componente Selector de Tema para la Vista del Cliente
      */
-    renderizarSelectorCliente(containerId = 'cliente-theme-selector-container') {
+    renderizarSelectorCliente(containerId = 'cliente-theme-selector-container', opciones = {}) {
         const container = document.getElementById(containerId);
         if (!container) return;
 
+        this._lastClientContainerId = containerId;
+        this._lastClientOptions = opciones || {};
+
         const currentId = this.currentAppliedTheme?.id || 'indigo_classic';
+
+        if (opciones && opciones.variant === 'editorial') {
+            container.innerHTML = `
+                <div class="pe-theme-grid" role="radiogroup" aria-label="Selector de tema visual">
+                    ${THEME_PRESETS.map(preset => {
+                        const isSelected = preset.id === currentId;
+                        const isDark = preset.mode === 'dark';
+                        return `
+                            <button type="button"
+                                    role="radio"
+                                    aria-checked="${isSelected ? 'true' : 'false'}"
+                                    data-theme-id="${preset.id}"
+                                    onclick="window.InventoryApp.Theme.seleccionarPresetCliente('${preset.id}')"
+                                    class="pe-theme-option${isSelected ? ' is-active' : ''}${isDark ? ' is-dark-card' : ''}">
+                                <div class="pe-theme-swatches" aria-hidden="true">
+                                    <span class="pe-swatch" style="background-color: ${preset.primary};"></span>
+                                    <span class="pe-swatch" style="background-color: ${preset.primaryAccent};"></span>
+                                    <span class="pe-swatch" style="background-color: ${isDark ? '#1E293B' : preset.bgColor};"></span>
+                                </div>
+                                <div class="pe-theme-meta">
+                                    <span class="pe-theme-name">${preset.nombre}</span>
+                                    <span class="pe-theme-badge">${preset.badge}</span>
+                                </div>
+                            </button>
+                        `;
+                    }).join('')}
+                </div>
+            `;
+            return;
+        }
 
         container.innerHTML = `
             <div class="theme-selector-card" style="background:var(--card-bg); border:1px solid var(--border-light); border-radius:14px; padding:18px; margin-bottom:16px;">
@@ -432,7 +465,11 @@ class ThemeManager {
         const preset = THEME_PRESETS.find(p => p.id === presetId);
         if (preset) {
             this.saveClientTheme(preset);
-            this.renderizarSelectorCliente();
+            if (this._lastClientContainerId) {
+                this.renderizarSelectorCliente(this._lastClientContainerId, this._lastClientOptions || {});
+            } else {
+                this.renderizarSelectorCliente();
+            }
         }
     }
 

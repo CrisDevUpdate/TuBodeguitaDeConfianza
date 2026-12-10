@@ -1,0 +1,496 @@
+<!DOCTYPE html><html lang="es"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Perfil de Usuario (Vista Dividida) — Tu Bodeguita de Confianza</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'success': '#1E5E3A',
+        'on-success': '#FFFFFF',
+        'success-container': '#E3F2E8',
+        'on-success-container': '#144329',
+        'light-primary': '#00288E',
+        'light-on-primary': '#FFFFFF',
+        'light-primary-container': '#1E40AF',
+        'light-on-primary-container': '#FFFFFF',
+        'light-secondary': '#525C87',
+        'light-on-secondary': '#FFFFFF',
+        'light-secondary-container': '#EFEFFF',
+        'light-on-secondary-container': '#00288E',
+        'light-tertiary': '#611E00',
+        'light-on-tertiary': '#FFFFFF',
+        'light-tertiary-container': '#FFDBCE',
+        'light-on-tertiary-container': '#611E00',
+        'light-error': '#BA1A1A',
+        'light-on-error': '#FFFFFF',
+        'light-error-container': '#FFDAD6',
+        'light-on-error-container': '#93000A',
+        'light-background': '#FBF8FF',
+        'light-on-background': '#1A1B22',
+        'light-surface': '#FBF8FF',
+        'light-surface-dim': '#DAD9E3',
+        'light-surface-bright': '#FBF8FF',
+        'light-surface-container-lowest': '#FFFFFF',
+        'light-surface-container-low': '#F4F2FC',
+        'light-surface-container': '#EEEDF7',
+        'light-surface-container-high': '#E8E7F1',
+        'light-surface-container-highest': '#E3E1EB',
+        'light-on-surface': '#1A1B22',
+        'light-surface-variant': '#E1E1F2',
+        'light-on-surface-variant': '#444653',
+        'light-outline': '#757684',
+        'light-outline-variant': '#C4C5D5',
+        'light-inverse-surface': '#2F3037',
+        'light-inverse-on-surface': '#F1F0FA',
+        'light-inverse-primary': '#B8C4FF',
+        'dark-primary': '#B8C4FF',
+        'dark-on-primary': '#002584',
+        'dark-primary-container': '#1E40AF',
+        'dark-on-primary-container': '#A8B8FF',
+        'dark-secondary': '#BBC4F6',
+        'dark-on-secondary': '#242E56',
+        'dark-secondary-container': '#3B446E',
+        'dark-on-secondary-container': '#A9B3E3',
+        'dark-tertiary': '#FFB59A',
+        'dark-on-tertiary': '#5A1B00',
+        'dark-tertiary-container': '#872D00',
+        'dark-on-tertiary-container': '#FFA583',
+        'dark-error': '#FFB4AB',
+        'dark-on-error': '#690005',
+        'dark-error-container': '#93000A',
+        'dark-on-error-container': '#FFDAD6',
+        'dark-background': '#12131A',
+        'dark-on-background': '#E3E1EB',
+        'dark-surface': '#12131A',
+        'dark-surface-dim': '#12131A',
+        'dark-surface-bright': '#383940',
+        'dark-surface-container-lowest': '#0D0E14',
+        'dark-surface-container-low': '#1A1B22',
+        'dark-surface-container': '#1E1F26',
+        'dark-surface-container-high': '#282A31',
+        'dark-surface-container-highest': '#33343C',
+        'dark-on-surface': '#E3E1EB',
+        'dark-surface-variant': '#444653',
+        'dark-on-surface-variant': '#C4C5D5',
+        'dark-outline': '#8E909F',
+        'dark-outline-variant': '#444653',
+        'dark-inverse-surface': '#E3E1EB',
+        'dark-inverse-on-surface': '#2F3037',
+        'dark-inverse-primary': '#3755C3',
+      },
+      borderRadius: {
+        'none': '0px',
+        'DEFAULT': '0px',
+        'sm': '2px',
+        'md': '0px',
+        'lg': '0px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '16px',
+        'gutter-lg': '24px',
+        'gutter-xl': '32px',
+        'section': '40px',
+        'page-margin': '32px',
+      },
+      fontFamily: {
+        'display': ['"Newsreader"', 'sans-serif'],
+        'headline': ['"Newsreader"', 'sans-serif'],
+        'title': ['"EB Garamond"', 'sans-serif'],
+        'body': ['"EB Garamond"', 'sans-serif'],
+        'label': ['"EB Garamond"', 'sans-serif'],
+        'mono': ['"Spline Sans Mono"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['40px', { lineHeight: '46px', letterSpacing: '-0.5px', fontWeight: '400' }],
+        'display-lg-mobile': ['30px', { lineHeight: '36px', letterSpacing: '-0.25px', fontWeight: '400' }],
+        'headline-lg': ['28px', { lineHeight: '34px', letterSpacing: '-0.25px', fontWeight: '500' }],
+        'headline-md': ['22px', { lineHeight: '28px', letterSpacing: '-0.15px', fontWeight: '500' }],
+        'headline-sm': ['18px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '500' }],
+        'title-lg': ['18px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '600' }],
+        'title-md': ['16px', { lineHeight: '22px', letterSpacing: '0.1px', fontWeight: '600' }],
+        'body-lg': ['17px', { lineHeight: '26px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-md': ['15px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-sm': ['14px', { lineHeight: '20px', letterSpacing: '0.1px', fontWeight: '400' }],
+        'label-lg': ['14px', { lineHeight: '18px', letterSpacing: '0.8px', fontWeight: '600' }],
+        'label-md': ['13px', { lineHeight: '16px', letterSpacing: '0.6px', fontWeight: '600' }],
+        'label-sm': ['12px', { lineHeight: '16px', letterSpacing: '0.5px', fontWeight: '500' }],
+        'mono-md': ['13px', { lineHeight: '18px', letterSpacing: '0.2px', fontWeight: '400' }],
+      },
+      transitionDuration: {
+        'state-change': '120ms',
+        'surface-enter': '220ms',
+        'surface-exit': '150ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+        'surface-exit': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=EB+Garamond:ital,wght@0,400..700;1,400..700&amp;family=Newsreader:ital,opsz,wght@0,6..72,400..600;1,6..72,400..600&amp;family=Spline+Sans+Mono:wght@400;500&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>.material-symbols-outlined, .material-symbols-rounded, .material-symbols-sharp, .material-icons { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }</style>
+</head>
+<body class="bg-light-surface text-light-on-surface font-body min-h-[1024px] antialiased" data-stitch-vh="min-h-[1024px]===min-h-screen">
+
+  <div class="min-h-[1024px] flex flex-col justify-between" data-stitch-vh="min-h-[1024px]===min-h-screen">
+    <!-- Top Editorial Brand Bar -->
+    <header class="w-full bg-light-surface-container-lowest border-b border-light-outline-variant">
+      <div class="max-w-6xl mx-auto px-gutter-md sm:px-page-margin py-gutter-md flex flex-wrap items-center justify-between gap-gutter-md">
+        <div class="flex items-center gap-gutter-md">
+          <span class="material-symbols-outlined text-[24px] text-light-primary" aria-hidden="true">storefront</span>
+          <div class="flex flex-wrap items-baseline gap-gutter-sm">
+            <span data-design-text-token="headline-sm" class="font-headline text-headline-sm text-light-on-surface">Tu Bodeguita de Confianza</span>
+            <span aria-hidden="true" class="text-light-outline-variant">/</span>
+            <span data-design-text-token="label-md" class="font-label text-label-md text-light-primary uppercase tracking-wider">Mi Perfil</span>
+          </div>
+        </div>
+
+        <a href="https://wa.me/584125363849" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-gutter-xs px-gutter-sm py-gutter-xs bg-success-container text-on-success-container border border-success/30 rounded-none font-mono text-mono-md tabular-nums hover:bg-success hover:text-on-success transition-colors duration-state-change">
+          <span class="material-symbols-outlined text-[15px]" aria-hidden="true">chat</span>
+          <span>Soporte: 0412-5363849</span>
+        </a>
+      </div>
+    </header>
+
+    <!-- Main Asymmetric Split Workspace -->
+    <main class="w-full max-w-6xl mx-auto px-gutter-md sm:px-page-margin py-gutter-xl flex-1">
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-gutter-lg items-start">
+
+        <!-- LEFT RAIL (4 cols): Identity + Points Spotlight + Privacy -->
+        <aside class="lg:col-span-4 flex flex-col gap-gutter-lg">
+
+          <!-- 1. Identity & Points Block -->
+          <section aria-label="Identidad y Puntos" data-component-id="card-elevated" data-component-type="card" data-component-variant="outlined" class="bg-light-surface-container-lowest border border-light-outline-variant ring-1 ring-inset ring-light-outline-variant/40 rounded-none overflow-hidden">
+            <div class="p-gutter-lg flex flex-col items-center text-center gap-gutter-md">
+              <div class="relative">
+                <div class="w-24 h-24 rounded-full bg-light-surface-container-low border-2 border-light-primary ring-2 ring-offset-2 ring-light-outline-variant/60 flex items-center justify-center">
+                  <span data-design-text-token="headline-lg" class="font-headline text-headline-lg text-light-primary tracking-wider">DE</span>
+                </div>
+                <button data-component-id="button-icon" data-component-type="button" data-component-variant="icon" type="button" aria-label="Cambiar foto de perfil" class="absolute bottom-0 right-0 inline-flex items-center justify-center w-8 h-8 bg-light-primary text-light-on-primary border-2 border-light-surface-container-lowest rounded-full hover:bg-light-primary-container transition-colors duration-state-change ease-state-change focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-light-primary">
+                  <span class="material-symbols-outlined text-[15px]" aria-hidden="true">photo_camera</span>
+                </button>
+              </div>
+
+              <div class="flex flex-col items-center gap-gutter-xs">
+                <h1 data-component-id="typography-display" data-component-type="typography" data-component-variant="display" data-design-text-token="headline-lg" class="font-headline text-headline-lg text-light-on-surface text-balance">denyerly gonzalez</h1>
+                <span data-component-id="badge-success" data-component-type="badge" data-component-variant="success" role="status" class="inline-flex items-center gap-gutter-xs px-gutter-sm py-gutter-xs bg-success-container text-on-success-container border border-success/30 rounded-none">
+                  <span data-design-text-token="label-sm" class="font-label text-label-sm uppercase tracking-wider">Cliente Verificado</span>
+                </span>
+              </div>
+
+              <div class="w-full pt-gutter-md border-t border-light-outline-variant/70 flex flex-col gap-gutter-xs text-light-on-surface-variant">
+                <div class="flex items-center justify-between gap-gutter-sm">
+                  <span class="inline-flex items-center gap-gutter-xs font-body text-body-sm">
+                    <span class="material-symbols-outlined text-[16px] text-light-primary" aria-hidden="true">badge</span>
+                    <span>Cédula / RIF</span>
+                  </span>
+                  <strong class="font-mono text-mono-md text-light-on-surface font-medium tabular-nums">31161444</strong>
+                </div>
+                <div class="flex items-center justify-between gap-gutter-sm">
+                  <span class="inline-flex items-center gap-gutter-xs font-body text-body-sm">
+                    <span class="material-symbols-outlined text-[16px] text-light-primary" aria-hidden="true">calendar_month</span>
+                    <span>Miembro desde</span>
+                  </span>
+                  <span class="font-body text-body-sm italic tabular-nums text-light-on-surface">2026</span>
+                </div>
+              </div>
+            </div>
+
+            <!-- Corporate Indigo Points Banner -->
+            <div class="bg-light-primary text-light-on-primary px-gutter-lg py-gutter-md flex items-center justify-between gap-gutter-md">
+              <div class="flex flex-col">
+                <span data-design-text-token="label-sm" class="font-label text-label-sm uppercase tracking-widest text-light-on-primary/80">PUNTOS ACUMULADOS</span>
+                <span data-design-text-token="headline-md" class="font-headline text-headline-md italic tabular-nums font-medium">0 pts</span>
+              </div>
+              <span class="material-symbols-outlined text-[28px] text-light-on-primary/90" aria-hidden="true">emoji_events</span>
+            </div>
+          </section>
+
+          <!-- 2. Privacidad, Habeas Data & Transparencia IA (Moved to Left Rail) -->
+          <section aria-labelledby="heading-privacidad" data-component-id="card-elevated" data-component-type="card" data-component-variant="outlined" class="bg-light-surface-container-lowest border border-light-outline-variant border-t-2 border-t-success p-gutter-lg rounded-none flex flex-col gap-gutter-md">
+            <header class="flex flex-col gap-gutter-sm">
+              <div class="flex items-center justify-between gap-gutter-sm">
+                <div class="flex items-center gap-gutter-xs">
+                  <span class="material-symbols-outlined text-[20px] text-success" aria-hidden="true">verified_user</span>
+                  <h2 id="heading-privacidad" data-design-text-token="title-lg" class="font-title text-title-lg text-light-on-surface">Privacidad &amp; Habeas Data</h2>
+                </div>
+                <span data-component-id="badge-success" data-component-type="badge" data-component-variant="success" role="status" class="inline-flex items-center px-gutter-xs py-gutter-xs bg-success-container text-on-success-container border border-success/30 rounded-none">
+                  <span data-design-text-token="label-sm" class="font-label text-label-sm uppercase">Protegido</span>
+                </span>
+              </div>
+            </header>
+
+            <p data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant text-pretty">
+              En <strong class="text-light-on-surface font-semibold">Tu Bodeguita de Confianza</strong> tratamos tu información de contacto e historial únicamente para fines contables y de fidelización. Nunca comercializamos tus datos y garantizamos tu derecho de consulta, rectificación o eliminación.
+            </p>
+
+            <div class="flex flex-col gap-gutter-sm pt-gutter-sm border-t border-light-outline-variant/60">
+              <a href="#terminos" class="inline-flex items-center gap-gutter-xs font-label text-label-md text-light-primary hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-light-primary">
+                <span class="material-symbols-outlined text-[17px]" aria-hidden="true">description</span>
+                <span data-design-text-token="label-md">Ver Términos y Política de Privacidad</span>
+              </a>
+
+              <a href="#habeas-data" class="inline-flex items-center gap-gutter-xs font-label text-label-md text-success hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-success">
+                <span class="material-symbols-outlined text-[17px]" aria-hidden="true">chat</span>
+                <span data-design-text-token="label-md">Ejercer Derechos de Habeas Data</span>
+              </a>
+            </div>
+          </section>
+
+        </aside>
+
+        <!-- RIGHT WORKSPACE (8 cols): Theme Selector First + Contact & Security Side-by-Side -->
+        <div class="lg:col-span-8 flex flex-col gap-gutter-lg">
+
+          <!-- 3. Apariencia y Tema Visual (Promoted to Top of Workspace) -->
+          <section aria-labelledby="heading-apariencia" data-component-id="card-elevated" data-component-type="card" data-component-variant="outlined" class="bg-light-surface-container-lowest border border-light-outline-variant p-gutter-lg sm:p-gutter-xl rounded-none">
+            <header class="border-b border-light-outline-variant/70 pb-gutter-md mb-gutter-lg flex flex-wrap items-baseline justify-between gap-gutter-sm">
+              <div class="flex items-center gap-gutter-sm">
+                <span class="material-symbols-outlined text-[22px] text-light-primary" aria-hidden="true">palette</span>
+                <h2 id="heading-apariencia" data-design-text-token="headline-md" class="font-headline text-headline-md text-light-on-surface">Apariencia y Tema Visual</h2>
+              </div>
+              <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-variant uppercase tracking-wider">Guardado local automático</span>
+            </header>
+
+            <div class="mb-gutter-md">
+              <h3 data-design-text-token="title-md" class="font-title text-title-md text-light-on-surface mb-gutter-xs">Mi Estilo Visual Personalizado</h3>
+              <p data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant">
+                Selecciona tu paleta visual favorita. Tu preferencia se guardará automáticamente en este dispositivo.
+              </p>
+            </div>
+
+            <div class="grid grid-cols-2 sm:grid-cols-5 gap-gutter-sm" role="radiogroup" aria-label="Selector de tema visual">
+              <!-- Theme 1: Índigo Corporativo -->
+              <button type="button" role="radio" aria-checked="true" data-theme-id="indigo" data-component-id="card-interactive-2" data-component-type="card" data-component-variant="interactive" onclick="selectTheme(&#39;indigo&#39;)" class="theme-option text-left flex flex-col justify-between gap-gutter-md p-gutter-md bg-light-surface-container-low border-2 border-light-primary rounded-none transition-colors duration-state-change ease-state-change focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-light-primary">
+                <div class="flex items-center gap-gutter-xs" aria-hidden="true">
+                  <span class="w-4 h-4 border border-light-outline-variant" style="background-color: #1E293B;"></span>
+                  <span class="w-4 h-4 border border-light-outline-variant" style="background-color: #2563EB;"></span>
+                  <span class="w-4 h-4 border border-light-outline-variant" style="background-color: #FFFFFF;"></span>
+                </div>
+                <div class="flex flex-col gap-gutter-xs">
+                  <span data-design-text-token="title-md" class="font-title text-title-md text-light-on-surface leading-tight">Índigo Corporativo</span>
+                  <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-primary">Por Defecto</span>
+                </div>
+              </button>
+
+              <!-- Theme 2: Esmeralda Prosperidad -->
+              <button type="button" role="radio" aria-checked="false" data-theme-id="esmeralda" data-component-id="card-interactive-2" data-component-type="card" data-component-variant="interactive" onclick="selectTheme(&#39;esmeralda&#39;)" class="theme-option text-left flex flex-col justify-between gap-gutter-md p-gutter-md bg-light-surface-container-lowest border border-light-outline-variant hover:border-light-primary rounded-none transition-colors duration-state-change ease-state-change focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-light-primary">
+                <div class="flex items-center gap-gutter-xs" aria-hidden="true">
+                  <span class="w-4 h-4 border border-light-outline-variant" style="background-color: #064E3B;"></span>
+                  <span class="w-4 h-4 border border-light-outline-variant" style="background-color: #059669;"></span>
+                  <span class="w-4 h-4 border border-light-outline-variant" style="background-color: #ECFDF5;"></span>
+                </div>
+                <div class="flex flex-col gap-gutter-xs">
+                  <span data-design-text-token="title-md" class="font-title text-title-md text-light-on-surface leading-tight">Esmeralda Prosperidad</span>
+                  <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-variant">Ecológico</span>
+                </div>
+              </button>
+
+              <!-- Theme 3: Océano Profundo -->
+              <button type="button" role="radio" aria-checked="false" data-theme-id="oceano" data-component-id="card-interactive-2" data-component-type="card" data-component-variant="interactive" onclick="selectTheme(&#39;oceano&#39;)" class="theme-option text-left flex flex-col justify-between gap-gutter-md p-gutter-md bg-light-surface-container-lowest border border-light-outline-variant hover:border-light-primary rounded-none transition-colors duration-state-change ease-state-change focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-light-primary">
+                <div class="flex items-center gap-gutter-xs" aria-hidden="true">
+                  <span class="w-4 h-4 border border-light-outline-variant" style="background-color: #0F172A;"></span>
+                  <span class="w-4 h-4 border border-light-outline-variant" style="background-color: #0284C7;"></span>
+                  <span class="w-4 h-4 border border-light-outline-variant" style="background-color: #F0F9FF;"></span>
+                </div>
+                <div class="flex flex-col gap-gutter-xs">
+                  <span data-design-text-token="title-md" class="font-title text-title-md text-light-on-surface leading-tight">Océano Profundo</span>
+                  <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-variant">Fresco</span>
+                </div>
+              </button>
+
+              <!-- Theme 4: Ámbar Cálido -->
+              <button type="button" role="radio" aria-checked="false" data-theme-id="ambar" data-component-id="card-interactive-2" data-component-type="card" data-component-variant="interactive" onclick="selectTheme(&#39;ambar&#39;)" class="theme-option text-left flex flex-col justify-between gap-gutter-md p-gutter-md bg-light-surface-container-lowest border border-light-outline-variant hover:border-light-primary rounded-none transition-colors duration-state-change ease-state-change focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-light-primary">
+                <div class="flex items-center gap-gutter-xs" aria-hidden="true">
+                  <span class="w-4 h-4 border border-light-outline-variant" style="background-color: #451A03;"></span>
+                  <span class="w-4 h-4 border border-light-outline-variant" style="background-color: #D97706;"></span>
+                  <span class="w-4 h-4 border border-light-outline-variant" style="background-color: #FFFBEB;"></span>
+                </div>
+                <div class="flex flex-col gap-gutter-xs">
+                  <span data-design-text-token="title-md" class="font-title text-title-md text-light-on-surface leading-tight">Ámbar Cálido</span>
+                  <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-variant">Cálido</span>
+                </div>
+              </button>
+
+              <!-- Theme 5: Cyber Dark OLED -->
+              <button type="button" role="radio" aria-checked="false" data-theme-id="cyber" data-component-id="card-interactive-2" data-component-type="card" data-component-variant="interactive" onclick="selectTheme(&#39;cyber&#39;)" class="theme-option text-left flex flex-col justify-between gap-gutter-md p-gutter-md bg-dark-surface-container-low border border-light-outline-variant hover:border-light-primary rounded-none transition-colors duration-state-change ease-state-change focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-light-primary">
+                <div class="flex items-center gap-gutter-xs" aria-hidden="true">
+                  <span class="w-4 h-4 border border-dark-outline" style="background-color: #090D16;"></span>
+                  <span class="w-4 h-4 border border-dark-outline" style="background-color: #3B82F6;"></span>
+                  <span class="w-4 h-4 border border-dark-outline" style="background-color: #1E293B;"></span>
+                </div>
+                <div class="flex flex-col gap-gutter-xs">
+                  <span data-design-text-token="title-md" class="font-title text-title-md text-dark-on-surface leading-tight">Cyber Dark OLED</span>
+                  <span data-design-text-token="label-sm" class="font-label text-label-sm text-dark-on-surface-variant">Noche</span>
+                </div>
+              </button>
+            </div>
+          </section>
+
+          <!-- 4 & 5. Side-by-Side Forms: Mis Datos de Contacto + Seguridad y Contraseña -->
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-gutter-lg items-stretch">
+
+            <!-- Mis Datos de Contacto -->
+            <section aria-labelledby="heading-contacto" data-component-id="card-action" data-component-type="card" data-component-variant="action" class="bg-light-surface-container-lowest border border-light-outline-variant p-gutter-lg rounded-none flex flex-col justify-between h-full">
+              <div>
+                <header class="flex items-center gap-gutter-sm border-b border-light-outline-variant/70 pb-gutter-md mb-gutter-lg">
+                  <span class="material-symbols-outlined text-[22px] text-light-primary" aria-hidden="true">contact_mail</span>
+                  <h2 id="heading-contacto" data-design-text-token="headline-md" class="font-headline text-headline-md text-light-on-surface">Mis Datos de Contacto</h2>
+                </header>
+
+                <form id="form-contacto" onsubmit="return handleFormSave(event, &#39;contact-status&#39;)" class="flex flex-col gap-gutter-md">
+                  <label data-component-id="input-field-text" data-component-type="input-field" data-component-variant="text" class="flex flex-col gap-gutter-xs">
+                    <span data-design-text-token="label-md" class="font-label text-label-md text-light-on-surface-variant">
+                      Nombre Completo <span class="text-light-primary">*</span>
+                    </span>
+                    <input type="text" name="nombre_completo" value="denyerly gonzalez" required class="w-full px-gutter-md py-gutter-sm bg-light-surface text-light-on-surface font-body text-body-md border border-light-outline-variant rounded-none focus:border-light-primary focus:ring-1 focus:ring-light-primary focus:outline-none transition-colors duration-state-change ease-state-change">
+                  </label>
+
+                  <label data-component-id="input-field-text" data-component-type="input-field" data-component-variant="text" class="flex flex-col gap-gutter-xs">
+                    <span data-design-text-token="label-md" class="font-label text-label-md text-light-on-surface-variant">
+                      Teléfono Móvil (WhatsApp) <span class="text-light-primary">*</span>
+                    </span>
+                    <input type="tel" name="telefono" value="04120401018" inputmode="numeric" required class="w-full px-gutter-md py-gutter-sm bg-light-surface text-light-on-surface font-body text-body-md tabular-nums border border-light-outline-variant rounded-none focus:border-light-primary focus:ring-1 focus:ring-light-primary focus:outline-none transition-colors duration-state-change ease-state-change">
+                  </label>
+
+                  <label data-component-id="input-field-text" data-component-type="input-field" data-component-variant="text" class="flex flex-col gap-gutter-xs">
+                    <span data-design-text-token="label-md" class="font-label text-label-md text-light-on-surface-variant">Correo Electrónico</span>
+                    <input type="email" name="correo" value="denyigonzalez19@gmail.com" inputmode="email" class="w-full px-gutter-md py-gutter-sm bg-light-surface text-light-on-surface font-body text-body-md border border-light-outline-variant rounded-none focus:border-light-primary focus:ring-1 focus:ring-light-primary focus:outline-none transition-colors duration-state-change ease-state-change">
+                  </label>
+
+                  <footer class="flex flex-col items-stretch gap-gutter-sm pt-gutter-md mt-gutter-sm border-t border-light-outline-variant/60">
+                    <span id="contact-status" role="status" class="hidden font-body text-body-sm text-success">Cambios de contacto guardados.</span>
+                    <button data-component-id="button-with-icon" data-component-type="button" data-component-variant="with-icon" type="submit" class="w-full inline-flex items-center justify-center gap-gutter-sm px-gutter-md py-gutter-sm bg-light-primary text-light-on-primary border border-light-primary ring-1 ring-inset ring-light-on-primary/25 rounded-none hover:bg-light-primary-container transition-colors duration-state-change ease-state-change focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-light-primary">
+                      <span class="material-symbols-outlined text-[18px]" aria-hidden="true">save</span>
+                      <span data-design-text-token="label-md" class="font-label text-label-md uppercase tracking-wider">Guardar Cambios de Contacto</span>
+                    </button>
+                  </footer>
+                </form>
+              </div>
+            </section>
+
+            <!-- Seguridad y Contraseña -->
+            <section aria-labelledby="heading-seguridad" data-component-id="card-action" data-component-type="card" data-component-variant="action" class="bg-light-surface-container-lowest border border-light-outline-variant p-gutter-lg rounded-none flex flex-col justify-between h-full">
+              <div class="flex flex-col h-full justify-between">
+                <div>
+                  <header class="flex items-center gap-gutter-sm border-b border-light-outline-variant/70 pb-gutter-md mb-gutter-lg">
+                    <span class="material-symbols-outlined text-[22px] text-light-primary" aria-hidden="true">key</span>
+                    <h2 id="heading-seguridad" data-design-text-token="headline-md" class="font-headline text-headline-md text-light-on-surface">Seguridad y Contraseña</h2>
+                  </header>
+
+                  <form id="form-seguridad" onsubmit="return handleFormSave(event, &#39;password-status&#39;)" class="flex flex-col gap-gutter-md">
+                    <label data-component-id="input-field-password" data-component-type="input-field" data-component-variant="password" class="flex flex-col gap-gutter-xs">
+                      <span data-design-text-token="label-md" class="font-label text-label-md text-light-on-surface-variant">Contraseña Actual</span>
+                      <input type="password" name="current_password" value="••••••••" autocomplete="current-password" class="w-full px-gutter-md py-gutter-sm bg-light-surface text-light-on-surface font-body text-body-md border border-light-outline-variant rounded-none focus:border-light-primary focus:ring-1 focus:ring-light-primary focus:outline-none transition-colors duration-state-change ease-state-change">
+                    </label>
+
+                    <label data-component-id="input-field-password" data-component-type="input-field" data-component-variant="password" class="flex flex-col gap-gutter-xs">
+                      <span data-design-text-token="label-md" class="font-label text-label-md text-light-on-surface-variant">Nueva Contraseña</span>
+                      <input type="password" name="new_password" placeholder="Mínimo 4 caracteres" autocomplete="new-password" class="w-full px-gutter-md py-gutter-sm bg-light-surface text-light-on-surface font-body text-body-md border border-light-outline-variant rounded-none focus:border-light-primary focus:ring-1 focus:ring-light-primary focus:outline-none placeholder:text-light-on-surface-variant/60 transition-colors duration-state-change ease-state-change">
+                    </label>
+
+                    <footer class="flex flex-col items-stretch gap-gutter-sm pt-gutter-md mt-gutter-sm border-t border-light-outline-variant/60">
+                      <span id="password-status" role="status" class="hidden font-body text-body-sm text-success">Contraseña actualizada correctamente.</span>
+                      <button data-component-id="button-secondary-with-icon" data-component-type="button" data-component-variant="secondary" type="submit" class="w-full inline-flex items-center justify-center gap-gutter-sm px-gutter-md py-gutter-sm bg-light-surface-container-low text-light-primary border border-light-primary ring-1 ring-inset ring-light-primary/20 rounded-none hover:bg-light-secondary-container transition-colors duration-state-change ease-state-change focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-light-primary">
+                        <span class="material-symbols-outlined text-[18px]" aria-hidden="true">shield</span>
+                        <span data-design-text-token="label-md" class="font-label text-label-md uppercase tracking-wider">Actualizar Contraseña</span>
+                      </button>
+                    </footer>
+                  </form>
+                </div>
+              </div>
+            </section>
+
+          </div>
+
+        </div>
+      </div>
+    </main>
+
+    <!-- Footer -->
+    <footer class="w-full max-w-6xl mx-auto px-gutter-md sm:px-page-margin py-gutter-lg border-t border-light-outline-variant flex flex-col sm:flex-row items-center justify-between gap-gutter-md text-light-on-surface-variant">
+      <div class="flex flex-wrap items-center justify-center gap-gutter-md">
+        <a href="#terminos" class="inline-flex items-center gap-gutter-xs font-body text-body-sm hover:text-light-primary transition-colors duration-state-change">
+          <span class="material-symbols-outlined text-[16px]" aria-hidden="true">policy</span>
+          <span data-design-text-token="body-sm">Términos, Privacidad &amp; Habeas Data</span>
+        </a>
+        <span aria-hidden="true" class="text-light-outline-variant">•</span>
+        <a href="#transparencia-ia" class="inline-flex items-center gap-gutter-xs font-body text-body-sm hover:text-light-primary transition-colors duration-state-change">
+          <span class="material-symbols-outlined text-[16px]" aria-hidden="true">smart_toy</span>
+          <span data-design-text-token="body-sm">Transparencia IA</span>
+        </a>
+      </div>
+
+      <span data-design-text-token="body-sm" class="font-body text-body-sm">
+        © 2026 Tu Bodeguita de Confianza • Soporte: Cristian Flores
+      </span>
+    </footer>
+  </div>
+
+  <script>
+    function handleFormSave(event, statusId) {
+      event.preventDefault();
+      var el = document.getElementById(statusId);
+      if (el) {
+        el.classList.remove('hidden');
+        setTimeout(function() { el.classList.add('hidden'); }, 3000);
+      }
+      return false;
+    }
+
+    function selectTheme(themeId) {
+      try {
+        localStorage.setItem('bodeguita_theme', themeId);
+      } catch (e) {}
+
+      var buttons = document.querySelectorAll('.theme-option');
+      buttons.forEach(function(btn) {
+        var isSelected = btn.getAttribute('data-theme-id') === themeId;
+        btn.setAttribute('aria-checked', isSelected ? 'true' : 'false');
+        var isCyber = btn.getAttribute('data-theme-id') === 'cyber';
+        if (isSelected) {
+          btn.classList.remove('border', 'border-light-outline-variant');
+          btn.classList.add('border-2', 'border-light-primary');
+          if (!isCyber) {
+            btn.classList.remove('bg-light-surface-container-lowest');
+            btn.classList.add('bg-light-surface-container-low');
+          }
+        } else {
+          btn.classList.remove('border-2', 'border-light-primary');
+          btn.classList.add('border', 'border-light-outline-variant');
+          if (!isCyber) {
+            btn.classList.remove('bg-light-surface-container-low');
+            btn.classList.add('bg-light-surface-container-lowest');
+          }
+        }
+      });
+    }
+
+    (function initSavedTheme() {
+      try {
+        var saved = localStorage.getItem('bodeguita_theme');
+        if (saved) selectTheme(saved);
+      } catch (e) {}
+    })();
+  </script>
+
+
+</body></html>
