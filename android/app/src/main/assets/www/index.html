@@ -5369,6 +5369,10 @@
                     </div>
 
                     <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
+                        <button type="button" class="btn btn-outline" onclick="abrirVerificadorIntegridadStock()" style="font-weight:700; font-size:0.86rem; padding:8px 14px; display:inline-flex; align-items:center; gap:6px; border-color:#f59e0b; color:#b45309;" title="Escanea todo el catálogo buscando productos cuyo stock no coincide con tu última auditoría + compras - ventas">
+                            <i class="fas fa-shield-halved" style="color:#d97706;"></i>
+                            <span>Detectar Descuadres</span>
+                        </button>
                         <button type="button" class="btn btn-outline" onclick="abrirModalHistorialSesionesConteo()" style="font-weight:700; font-size:0.86rem; padding:8px 14px; display:inline-flex; align-items:center; gap:6px;">
                             <i class="fas fa-clock-rotate-left" style="color:#2563eb;"></i> 
                             <span>Historial de Conteos (<strong id="badge-total-sesiones-conteo">0</strong>)</span>
@@ -8698,15 +8702,15 @@
 <script src="https://www.gstatic.com/firebasejs/10.13.1/firebase-firestore-compat.js"></script>
 
 <!-- Scripts de Arquitectura Núcleo (Carga Inicial Ligera; Módulos Secundarios cargan bajo demanda vía core/module-loader.js) -->
-<script src="core/helpers.js?v=20261209_deuda_audit_v1"></script>
-<script src="core/module-loader.js?v=20261209_deuda_audit_v1"></script>
+<script src="core/helpers.js?v=20261210_stock_integrity_v1"></script>
+<script src="core/module-loader.js?v=20261210_stock_integrity_v1"></script>
 <script src="core/image-cache-service.js?v=4.5.0_anti_dup"></script>
 <script src="data/inventario-oficial.js?v=20260923_v1"></script>
 <script src="data/clientes-oficiales.js?v=20260923_v1"></script>
 <script type="module" src="lib/comboFinancialMath.js?v=4.5.0_anti_dup"></script>
-<script src="core/app-state.js?v=20261205_invierno_fix_v1"></script>
+<script src="core/app-state.js?v=20261210_stock_integrity_v1"></script>
 <script src="core/modal.js?v=20261205_notif_queue_v1"></script>
-<script src="core/firebase-service.js?v=20261209_deuda_audit_v1"></script>
+<script src="core/firebase-service.js?v=20261210_stock_integrity_v1"></script>
 <script src="core/persistence.js?v=20261205_resenas_toggle_v1"></script>
 <script src="core/bcv.js?v=4.5.0_anti_dup"></script>
 <script src="components/ThemeSelector.js?v=4.5.0_anti_dup"></script>
@@ -8714,7 +8718,7 @@
 <script src="components/Catalog.js?v=20261121_cliente_scan"></script>
 <script src="modules/clientes.js?v=20261209_deuda_audit_v1"></script>
 <script src="modules/premio-mes.js?v=20261126_clean_copy"></script>
-<script src="modules/cliente-view.js?v=20261209_historial_limpio_v1"></script>
+<script src="modules/cliente-view.js?v=20261210_stock_integrity_v1"></script>
 <script src="modules/pedidos-adelantados.js?v=20261130_encargos_custom"></script>
 <script src="modules/usuarios.js?v=20261205_handlers_fix_v1"></script>
 <script src="app.js?v=20261130_perf_v2"></script>

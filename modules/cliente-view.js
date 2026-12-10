@@ -1369,11 +1369,13 @@ async function ejecutarCompraConfirmadaCliente() {
 
     // 1. Descontar localmente el stock del inventario (se sincroniza ATÓMICAMENTE junto a la venta en registrarVenta)
     for (const item of carrito) {
+        const factor = Number(item.factorStock || 1);
+        const cantReal = Number(item.stockDescontado || (Number(item.cantidad || 0) * factor));
         if (window.InventoryApp && window.InventoryApp.StockService && typeof window.InventoryApp.StockService.sale === 'function') {
-            window.InventoryApp.StockService.sale(item.productoId, item.cantidad);
+            window.InventoryApp.StockService.sale(item.productoId, cantReal, true);
         } else {
             const prod = (AppState.productos || []).find(p => p.id === item.productoId);
-            if (prod) prod.stock = Math.max(0, Number(prod.stock || 0) - Number(item.cantidad));
+            if (prod) prod.stock = Math.max(0, Number(prod.stock || 0) - cantReal);
         }
     }
 

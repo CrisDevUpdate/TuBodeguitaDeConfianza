@@ -26,7 +26,7 @@
         ],
         kiosco: [
             'modules/escaner-barras.js?v=20261122_scan_pay_v1',
-            'modules/kiosco.js?v=20261203_fix_stock_deuda_v1'
+            'modules/kiosco.js?v=20261210_stock_integrity_v1'
         ],
         pos: [
             'modules/pos.js?v=20261203_fix_stock_deuda_v1',
@@ -36,22 +36,22 @@
             'modules/caja-turnos.js?v=20261123_caja_opcional'
         ],
         historial: [
-            'modules/historial-ventas.js?v=20261209_deuda_audit_v1'
+            'modules/historial-ventas.js?v=20261210_stock_integrity_v1'
         ],
         inventario: [
-            'modules/productos.js?v=20261130_ofertas_descuentos',
-            'modules/movimientos-stock.js?v=20261130_kardex_filtro',
+            'modules/productos.js?v=20261210_stock_integrity_v1',
+            'modules/movimientos-stock.js?v=20261210_stock_integrity_v1',
             `modules/reposicion-compras.js?v=${VERSION_LAZY}`
         ],
         transacciones: [
-            'modules/pagos-transacciones.js?v=20261209_deuda_audit_v1'
+            'modules/pagos-transacciones.js?v=20261210_stock_integrity_v1'
         ],
         facturas: [
-            'modules/facturas.js?v=20261130_kardex_filtro'
+            'modules/facturas.js?v=20261210_stock_integrity_v1'
         ],
         auditoria: [
-            'modules/auditoria.js?v=20261130_ciclo_auto',
-            'modules/perdidas.js?v=20261203_fix_stock_deuda_v2'
+            'modules/auditoria.js?v=20261210_stock_integrity_v1',
+            'modules/perdidas.js?v=20261210_stock_integrity_v1'
         ],
         configuracion: [
             'core/google-drive-service.js?v=4.5.0_anti_dup',

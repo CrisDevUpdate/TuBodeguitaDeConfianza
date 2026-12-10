@@ -1268,12 +1268,14 @@
 
             // 2. Débito local de inventario (se sincroniza ATÓMICAMENTE junto a la venta en registrarVenta)
             for (const it of itemsPedido) {
+                const factor = Number(it.factorStock || 1);
+                const cantReal = Number(it.stockDescontado || (Number(it.cantidad || 0) * factor));
                 if (window.InventoryApp?.StockService?.sale) {
-                    window.InventoryApp.StockService.sale(it.productoId, it.cantidad);
+                    window.InventoryApp.StockService.sale(it.productoId, cantReal, true);
                 } else if (Array.isArray(window.AppState?.productos)) {
                     const prod = window.AppState.productos.find(p => String(p.id) === String(it.productoId));
                     if (prod) {
-                        prod.stock = Math.max(0, Number(prod.stock || 0) - Number(it.cantidad || 0));
+                        prod.stock = Math.max(0, Number(prod.stock || 0) - cantReal);
                     }
                 }
             }

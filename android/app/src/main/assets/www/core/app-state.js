@@ -248,10 +248,11 @@ window.InventoryApp.StockService = {
         delete window.AppState.conteosFisicos[p.id];
         if (p.codigo) delete window.AppState.conteosFisicos[p.codigo];
     },
-    sale(productId, quantity) {
+    sale(productId, quantity, allowClamp = false) {
         const p = this._get(productId);
         const qty = Number(quantity);
-        if (!p || !Number.isFinite(qty) || qty <= 0 || qty > (Number(p.stock || 0) + 0.0001)) return false;
+        if (!p || !Number.isFinite(qty) || qty <= 0) return false;
+        if (!allowClamp && qty > (Number(p.stock || 0) + 0.0001)) return false;
         p.stock = Math.max(0, Number((Number(p.stock || 0) - qty).toFixed(4)));
         this._limpiarConteoBorrador(p);
         return true;

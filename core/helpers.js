@@ -276,7 +276,7 @@ window.normalizarTodasLasVentas = normalizarTodasLasVentas;
  * (ej. "Tripack de jugo", "Sixpack", galletas o víveres) sea catalogado erróneamente como combo.
  * Si un producto no es un combo legítimo, revierte sus flags a producto estándar y sincroniza.
  */
-function sanitizarProductosCombos() {
+function sanitizarProductosCombos(sincronizarNube = false) {
     if (!window.AppState || !Array.isArray(window.AppState.productos)) return;
     let actualizados = false;
     window.AppState.productos.forEach(p => {
@@ -290,8 +290,8 @@ function sanitizarProductosCombos() {
             p.tipo = 'producto';
             p.isCombo = false;
             actualizados = true;
-            if (window.InventoryApp?.Firebase && typeof window.InventoryApp.Firebase.guardarProducto === 'function') {
-                window.InventoryApp.Firebase.guardarProducto(p).catch(() => {});
+            if (sincronizarNube && window.InventoryApp?.Firebase && typeof window.InventoryApp.Firebase.guardarProducto === 'function') {
+                window.InventoryApp.Firebase.guardarProducto(p, { incluirStock: false }).catch(() => {});
             }
         }
     });

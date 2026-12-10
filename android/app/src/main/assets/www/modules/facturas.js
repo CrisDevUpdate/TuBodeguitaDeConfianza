@@ -1642,7 +1642,7 @@ window.InventoryApp = window.InventoryApp || {};
                     }
                 }
 
-                productosAfectados.push(p);
+                productosAfectados.push({ prod: p, cantidad: Number(item.cantidad || 0) });
 
                 itemsKardex.push({
                     id: 'KDX-' + Date.now() + '-' + Math.random().toString(36).substr(2, 5),
@@ -1711,9 +1711,15 @@ window.InventoryApp = window.InventoryApp || {};
                         console.warn('[Facturas] Error al guardar factura en Firestore:', err);
                     });
                 }
-                productosAfectados.forEach(prod => {
-                    if (typeof window.InventoryApp.Firebase.guardarProducto === 'function') {
-                        window.InventoryApp.Firebase.guardarProducto(prod).catch(() => {});
+                productosAfectados.forEach(({ prod, cantidad }) => {
+                    if (typeof window.InventoryApp.Firebase.ajustarStockDelta === 'function' && cantidad > 0) {
+                        window.InventoryApp.Firebase.ajustarStockDelta(prod.id, cantidad, {
+                            costo: Number(prod.costo) || 0,
+                            precio: Number(prod.precio) || 0,
+                            ganancia: Number(prod.ganancia) || 0
+                        }).catch(() => {});
+                    } else if (typeof window.InventoryApp.Firebase.guardarProducto === 'function') {
+                        window.InventoryApp.Firebase.guardarProducto(prod, { incluirStock: true }).catch(() => {});
                     }
                 });
             }

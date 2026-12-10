@@ -1364,6 +1364,8 @@ window.obtenerVentasNoRevisadasCount = obtenerVentasNoRevisadasCount;
  */
 async function deshacerVentaCompra(ventaId, clienteIdOpcional) {
     if (!ventaId) return;
+    if (!window._ventasDeshaciendoEnCurso) window._ventasDeshaciendoEnCurso = new Set();
+    if (window._ventasDeshaciendoEnCurso.has(String(ventaId))) return;
 
     const listaVentas = Array.isArray(AppState.ventas) ? AppState.ventas : (typeof ventas !== 'undefined' ? ventas : []);
     const venta = listaVentas.find(v => String(v.id) === String(ventaId));
@@ -1398,6 +1400,17 @@ async function deshacerVentaCompra(ventaId, clienteIdOpcional) {
     let mensajeConfirm = '';
     let tituloConfirm = 'Deshacer Compra';
 
+    const estadoVentaNorm = String(venta.estado || '').trim().toUpperCase();
+    const stockYaDevueltoONoDescontado = Boolean(
+        esCargoManual ||
+        venta.afectaInventario === false ||
+        venta.descontadoInventario === false ||
+        venta.stockDevuelto === true ||
+        estadoVentaNorm === 'RECHAZADO' ||
+        estadoVentaNorm === 'CANCELADO' ||
+        estadoVentaNorm === 'ANULADO'
+    );
+
     if (esCargoManual) {
         tituloConfirm = 'Anular Préstamo / Cargo';
         const motivoCargo = venta.motivo || venta.referencia || 'Préstamo de dinero en efectivo';
@@ -1408,11 +1421,13 @@ async function deshacerVentaCompra(ventaId, clienteIdOpcional) {
             `⚠️ <b>Esta acción eliminará el cargo y actualizará el saldo del cliente inmediatamente.</b>`;
     } else {
         mensajeConfirm = `¿Confirmas que deseas deshacer y anular la compra <b>#${venta.id}</b> de <b>$${totalUSD} USD</b> (${tipoPago}) realizada el <b>${fechaVenta}</b> para <b>${clienteNombre}</b>?<br><br>` +
-            `📦 <b>Productos a devolver al inventario:</b><br>${resumenItems}<br><br>` +
+            (stockYaDevueltoONoDescontado
+                ? `📦 <b>Inventario:</b> El stock de esta venta ya fue devuelto anteriormente (o no fue descontado), por lo que <b>no se sumará nuevamente</b>.<br><br>`
+                : `📦 <b>Productos a devolver al inventario:</b><br>${resumenItems}<br><br>`) +
             (esCredito 
                 ? `💳 <b>Cuenta Corriente:</b> Se descontará el cargo de $${totalUSD} USD de la deuda del cliente.<br><br>` 
                 : `💰 <b>Venta Contado:</b> Se revertirá el cargo registrado en caja.<br><br>`) +
-            `⚠️ <b>Esta acción eliminará permanentemente la compra y repondrá las unidades al stock.</b>`;
+            `⚠️ <b>Esta acción eliminará permanentemente la compra${stockYaDevueltoONoDescontado ? '' : ' y repondrá las unidades al stock'}.</b>`;
     }
 
     let confirmado = false;
@@ -1421,28 +1436,38 @@ async function deshacerVentaCompra(ventaId, clienteIdOpcional) {
     } else {
         confirmado = confirm(esCargoManual 
             ? `¿Anular el préstamo / cargo #${venta.id} por $${totalUSD} USD a ${clienteNombre}?\n\nMotivo: ${venta.motivo || 'Préstamo'}\nSe descontará de la deuda sin alterar inventario.`
-            : `¿Deshacer la compra #${venta.id} por $${totalUSD} USD?\n\nProductos: ${resumenItems}\n\nSe devolverá el stock y se descontará la deuda.`);
+            : `¿Deshacer la compra #${venta.id} por $${totalUSD} USD?\n\nProductos: ${resumenItems}\n\n${stockYaDevueltoONoDescontado ? 'El stock ya estaba devuelto (no se volverá a sumar).' : 'Se devolverá el stock y se descontará la deuda.'}`);
     }
 
     if (!confirmado) return;
 
-    // 1. Devolver los productos al inventario (si no es cargo manual)
+    window._ventasDeshaciendoEnCurso.add(String(venta.id));
+    try {
+    // 1. Devolver los productos al inventario SOLO si realmente fueron descontados y no devueltos previamente
     const prodsList = Array.isArray(AppState.productos) ? AppState.productos : (typeof productos !== 'undefined' ? productos : []);
-    items.forEach(it => {
-        if (!it || !it.productoId || it.productoId === 'SALDO_INICIAL' || it.productoId === 'CARGO_MANUAL') return;
-        const prod = prodsList.find(p => p.id === it.productoId || p.codigo === it.productoId);
-        if (prod) {
-            const cant = Number(it.stockDescontado || (Number(it.cantidad || 1) * Number(it.factorStock || 1)));
-            if (window.InventoryApp?.StockService?.devolver) {
-                window.InventoryApp.StockService.devolver(prod.id, cant);
-            } else {
-                prod.stock = Math.max(0, (Number(prod.stock) || 0) + cant);
-            }
-            if (window.InventoryApp?.Firebase?.guardarProducto) {
-                window.InventoryApp.Firebase.guardarProducto(prod).catch(() => {});
+    if (!stockYaDevueltoONoDescontado) {
+        for (const it of items) {
+            if (!it || !it.productoId || it.productoId === 'SALDO_INICIAL' || it.productoId === 'CARGO_MANUAL') continue;
+            const prod = prodsList.find(p => p.id === it.productoId || p.codigo === it.productoId);
+            if (prod) {
+                const cant = Number(it.stockDescontado || (Number(it.cantidad || 1) * Number(it.factorStock || 1)));
+                if (cant > 0) {
+                    if (window.InventoryApp?.StockService?.devolver) {
+                        window.InventoryApp.StockService.devolver(prod.id, cant);
+                    } else {
+                        prod.stock = Math.max(0, (Number(prod.stock) || 0) + cant);
+                    }
+                    if (window.InventoryApp?.Firebase?.ajustarStockDelta) {
+                        await window.InventoryApp.Firebase.ajustarStockDelta(prod.id, cant).catch(() => {});
+                    } else if (window.InventoryApp?.Firebase?.guardarProducto) {
+                        window.InventoryApp.Firebase.guardarProducto(prod, { incluirStock: true }).catch(() => {});
+                    }
+                }
             }
         }
-    });
+        venta.descontadoInventario = false;
+        venta.stockDevuelto = true;
+    }
 
     // 2. Quitar la venta de AppState.ventas y window.ventas
     if (Array.isArray(AppState.ventas)) {
@@ -1555,10 +1580,15 @@ async function deshacerVentaCompra(ventaId, clienteIdOpcional) {
     // 9. Feedback visual
     const msgExito = esCargoManual 
         ? `✅ Préstamo / cargo #${venta.id} anulado con éxito. Se reajustó la deuda sin alterar inventario.`
-        : `✅ Compra #${venta.id} deshecha con éxito. Se reincorporaron las unidades al inventario y se ajustó la deuda.`;
+        : (stockYaDevueltoONoDescontado
+            ? `✅ Compra #${venta.id} anulada con éxito. El stock ya estaba devuelto (no se duplicó).`
+            : `✅ Compra #${venta.id} deshecha con éxito. Se reincorporaron las unidades al inventario y se ajustó la deuda.`);
     if (typeof showCustomToast === 'function') {
         showCustomToast(msgExito, 'success');
     } else if (typeof alert === 'function') {
         alert(msgExito);
+    }
+    } finally {
+        window._ventasDeshaciendoEnCurso.delete(String(venta.id));
     }
 }

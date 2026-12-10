@@ -273,10 +273,12 @@ async function procesarVerificacionTransaccion(id, opciones = {}) {
         const ventaAsociada = (AppState.ventas || []).find(v => (tx.pedidoId && v.id === tx.pedidoId) || (tx.referencia && v.referencia && v.referencia === tx.referencia));
         if (ventaAsociada && ventaAsociada.descontadoInventario === false) {
             (ventaAsociada.items || []).forEach(item => {
+                const factor = Number(item.factorStock || 1);
+                const cantReal = Number(item.stockDescontado || (Number(item.cantidad || 0) * factor));
                 if (window.InventoryApp.StockService) {
-                    window.InventoryApp.StockService.sale(item.productoId, item.cantidad);
+                    window.InventoryApp.StockService.sale(item.productoId, cantReal, true);
                 } else if (typeof descontarStockProducto === 'function') {
-                    descontarStockProducto(item.productoId, item.cantidad);
+                    descontarStockProducto(item.productoId, cantReal);
                 }
             });
             ventaAsociada.descontadoInventario = true;
@@ -2709,11 +2711,13 @@ window.aprobarPagoPorVerificarAdmin = async function(id) {
         // Si el inventario no fue descontado previamente, descontarlo ahora
         if (venta.descontadoInventario === false && Array.isArray(venta.items)) {
             for (const it of venta.items) {
+                const factor = Number(it.factorStock || 1);
+                const cantReal = Number(it.stockDescontado || (Number(it.cantidad || 0) * factor));
                 if (window.InventoryApp?.StockService?.sale) {
-                    window.InventoryApp.StockService.sale(it.productoId, it.cantidad);
+                    window.InventoryApp.StockService.sale(it.productoId, cantReal, true);
                 } else {
                     const prod = (AppState.productos || []).find(p => p.id === it.productoId);
-                    if (prod) prod.stock = Math.max(0, Number(prod.stock || 0) - Number(it.cantidad || 0));
+                    if (prod) prod.stock = Math.max(0, Number(prod.stock || 0) - cantReal);
                 }
             }
             venta.descontadoInventario = true;
@@ -2901,11 +2905,23 @@ window.aprobarPagoPorVerificarAdmin = async function(id) {
  */
 window.rechazarPagoPorVerificarAdmin = async function(id) {
     if (!id) return;
-    const motivo = prompt('Ingresa el motivo del rechazo (ej. Comprobante bancario no coincide):', 'Comprobante de pago no validado en banco');
-    if (motivo === null) return;
+    if (!window._pagosRechazandoEnCurso) window._pagosRechazandoEnCurso = new Set();
+    if (window._pagosRechazandoEnCurso.has(String(id))) return;
 
     const lista = AppState.pagosPorVerificar || [];
     const item = lista.find(p => p.id === id);
+    if (item && String(item.estado || '').trim().toUpperCase() === 'RECHAZADO') {
+        if (window.InventoryApp?.Modal?.toast) {
+            window.InventoryApp.Modal.toast('Este pago ya fue rechazado anteriormente.', 'info');
+        }
+        return;
+    }
+
+    const motivo = prompt('Ingresa el motivo del rechazo (ej. Comprobante bancario no coincide):', 'Comprobante de pago no validado en banco');
+    if (motivo === null) return;
+
+    window._pagosRechazandoEnCurso.add(String(id));
+    try {
     if (item) {
         item.estado = 'RECHAZADO';
         item.motivoRechazo = motivo;
@@ -2919,6 +2935,16 @@ window.rechazarPagoPorVerificarAdmin = async function(id) {
         (ventaId && v.id === ventaId) || 
         (refVenta && v.referencia && String(v.referencia).trim().toLowerCase() === refVenta)
     );
+    const estadoPrevioVenta = String(venta?.estado || '').trim().toUpperCase();
+    const ventaYaRechazadaODevuelta = Boolean(
+        venta && (
+            venta.descontadoInventario === false ||
+            venta.stockDevuelto === true ||
+            estadoPrevioVenta === 'RECHAZADO' ||
+            estadoPrevioVenta === 'CANCELADO' ||
+            estadoPrevioVenta === 'ANULADO'
+        )
+    );
     if (venta) {
         venta.estado = 'RECHAZADO';
         venta.confirmada = false;
@@ -2926,17 +2952,25 @@ window.rechazarPagoPorVerificarAdmin = async function(id) {
     }
 
     // --- DEVOLUCIÓN DE STOCK (COLA DE INVENTARIO) ---
-    // Si la venta o pedido había reservado/descontado el stock al registrarse, se devuelve al inventario
+    // Solo se devuelve stock UNA ÚNICA VEZ si la venta realmente había descontado inventario
     const itemsADevolver = (venta && Array.isArray(venta.items) && venta.items.length > 0)
         ? venta.items
         : (item && Array.isArray(item.items) ? item.items : []);
 
     let huboDevolucionStock = false;
-    if (itemsADevolver.length > 0 && (!venta || venta.descontadoInventario !== false)) {
+    const debeDevolverStock = Boolean(
+        itemsADevolver.length > 0 && (
+            venta
+                ? !ventaYaRechazadaODevuelta
+                : (item && item.descontadoInventario === true && item.stockDevuelto !== true)
+        )
+    );
+    if (debeDevolverStock) {
         for (const it of itemsADevolver) {
             const pId = it.productoId || it.id;
-            const cant = Number(it.cantidad || 0);
-            if (pId && cant > 0) {
+            const factor = Number(it.factorStock || 1);
+            const cant = Number(it.stockDescontado || (Number(it.cantidad || 0) * factor));
+            if (pId && pId !== 'SALDO_INICIAL' && pId !== 'CARGO_MANUAL' && cant > 0) {
                 if (window.InventoryApp?.StockService?.devolver) {
                     window.InventoryApp.StockService.devolver(pId, cant);
                 } else {
@@ -2946,15 +2980,34 @@ window.rechazarPagoPorVerificarAdmin = async function(id) {
                     }
                 }
 
-                // Sincronizar producto con stock devuelto en Firestore
-                const prodActualizado = (AppState.productos || []).find(p => String(p.id) === String(pId));
-                if (prodActualizado && window.InventoryApp?.Firebase?.guardarProducto) {
-                    window.InventoryApp.Firebase.guardarProducto(prodActualizado).catch(() => {});
+                // Sincronizar devolución de stock de forma ATÓMICA (delta +cant) en Firestore
+                if (window.InventoryApp?.Firebase?.ajustarStockDelta) {
+                    await window.InventoryApp.Firebase.ajustarStockDelta(pId, cant).catch(() => {});
+                } else {
+                    const prodActualizado = (AppState.productos || []).find(p => String(p.id) === String(pId));
+                    if (prodActualizado && window.InventoryApp?.Firebase?.guardarProducto) {
+                        window.InventoryApp.Firebase.guardarProducto(prodActualizado, { incluirStock: true }).catch(() => {});
+                    }
                 }
                 huboDevolucionStock = true;
             }
         }
-        if (venta) venta.descontadoInventario = false;
+        if (venta) {
+            venta.descontadoInventario = false;
+            venta.stockDevuelto = true;
+        }
+        if (item) {
+            item.stockDevuelto = true;
+        }
+    }
+
+    // Persistir el rechazo y los flags de devolución de stock en la venta de Firestore
+    if (venta && window.InventoryApp?.Firebase?.guardarVentaEstado) {
+        await window.InventoryApp.Firebase.guardarVentaEstado(venta.id, 'RECHAZADO', false, {
+            descontadoInventario: false,
+            stockDevuelto: Boolean(venta.stockDevuelto || huboDevolucionStock),
+            motivoRechazo: motivo
+        }).catch(() => {});
     }
 
     // --- REVERSIÓN DE DEUDA SI FUE A CRÉDITO ---
@@ -3012,6 +3065,9 @@ window.rechazarPagoPorVerificarAdmin = async function(id) {
     if (window.InventoryApp?.Modal?.toast) {
         const msgStock = huboDevolucionStock ? ' y los productos han sido devueltos al stock disponible' : '';
         window.InventoryApp.Modal.toast(`⚠️ Transacción #${id} rechazada${msgStock}.`, 'warning');
+    }
+    } finally {
+        window._pagosRechazandoEnCurso.delete(String(id));
     }
 };
 

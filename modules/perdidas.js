@@ -2095,15 +2095,13 @@ async function guardarPerdidaRapida(event) {
         if (window.InventoryApp?.Firebase) {
             try {
                 if (typeof window.InventoryApp.Firebase.registrarEliminacion === 'function') {
-                    // Pasar productoId solo si stockDespues > 0 para evitar que registrarEliminacion elimine el documento del catálogo
+                    // Descuento atómico relativo en Firestore sin eliminar el documento del catálogo aunque llegue a 0
                     await window.InventoryApp.Firebase.registrarEliminacion(
                         registro,
-                        stockDespues > 0 ? p.id : null,
-                        stockDespues > 0 ? stockDespues : null
+                        p.id,
+                        stockDespues,
+                        { eliminarDocumento: false }
                     );
-                }
-                if (stockDespues === 0 && typeof window.InventoryApp.Firebase.guardarProducto === 'function') {
-                    await window.InventoryApp.Firebase.guardarProducto(p);
                 }
             } catch (err) {
                 console.warn('[Auditoría] Error sincronizando merma rápida:', err);

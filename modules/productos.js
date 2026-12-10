@@ -621,7 +621,7 @@ async function guardarProducto(e) {
     // Persistir directamente en Firebase Firestore
     if (productoGuardado && window.InventoryApp && window.InventoryApp.Firebase && typeof window.InventoryApp.Firebase.guardarProducto === 'function') {
         try {
-            await window.InventoryApp.Firebase.guardarProducto(productoGuardado);
+            await window.InventoryApp.Firebase.guardarProducto(productoGuardado, { incluirStock: !id, esNuevo: !id });
             if (productoImagenRespaldoBase64 && productoGuardado.imagen && !String(productoGuardado.imagen).startsWith('data:') && typeof window.InventoryApp.Firebase.guardarRespaldoImagenProducto === 'function') {
                 window.InventoryApp.Firebase.guardarRespaldoImagenProducto(productoGuardado.id, productoImagenRespaldoBase64, {
                     nombre: productoGuardado.nombre,
@@ -1427,7 +1427,7 @@ async function guardarOfertaRapidaProducto(activar) {
 
     if (window.InventoryApp?.Firebase?.guardarProducto) {
         try {
-            await window.InventoryApp.Firebase.guardarProducto(p);
+            await window.InventoryApp.Firebase.guardarProducto(p, { incluirStock: false });
         } catch (err) {
             console.warn('[Productos] Error sincronizando oferta en la nube:', err);
         }
@@ -1594,7 +1594,7 @@ async function confirmarEliminacionProducto(event) {
 
     // Sincronizar retiro en Firebase Firestore
     if (window.InventoryApp && window.InventoryApp.Firebase && typeof window.InventoryApp.Firebase.registrarEliminacion === 'function') {
-        window.InventoryApp.Firebase.registrarEliminacion(registroEliminacion, productoId, stockDespues).catch(err => {
+        window.InventoryApp.Firebase.registrarEliminacion(registroEliminacion, productoId, stockDespues, { eliminarDocumento: eliminaProductoCompleto }).catch(err => {
             console.warn('[Productos] Error sincronizando eliminación en Firestore:', err);
         });
     }
@@ -1926,7 +1926,7 @@ async function guardarComboAdmin(e) {
     // Sincronizar con Firestore si está disponible
     if (window.InventoryApp?.Firebase) {
         if (typeof window.InventoryApp.Firebase.guardarProducto === 'function') {
-            window.InventoryApp.Firebase.guardarProducto(nuevoCombo).catch(e => console.warn('[Combo] Error guardando producto en Firestore:', e));
+            window.InventoryApp.Firebase.guardarProducto(nuevoCombo, { incluirStock: true, esNuevo: true }).catch(e => console.warn('[Combo] Error guardando producto en Firestore:', e));
         }
     }
 

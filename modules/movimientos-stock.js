@@ -108,8 +108,15 @@
         const todosLosMovimientos = [];
 
         // 1. RECOLECTAR SALIDAS POR VENTAS (POS, Mostrador, Crédito, Kiosco)
+        // Solo ventas activas que realmente descontaron inventario (excluye rechazadas, canceladas y cargos manuales)
         ventasLista.forEach(v => {
             if (!v || !Array.isArray(v.items)) return;
+            const estadoNorm = String(v.estado || '').trim().toUpperCase();
+            if (estadoNorm === 'RECHAZADO' || estadoNorm === 'CANCELADO' || estadoNorm === 'ANULADO' || estadoNorm === 'FALLIDO') return;
+            if (v.afectaInventario === false || v.descontadoInventario === false || v.stockDevuelto === true) return;
+            if (v.esCargoManual === true || v.esPrestamo === true) return;
+            if (String(v.id || '').toUpperCase().startsWith('V_FIADO_') || String(v.id || '').toUpperCase().startsWith('CARGO_')) return;
+
             const fechaVenta = v.fecha || 'Sin fecha';
             const vendedor = v.vendedorNombre || v.vendedorId || 'Cajero POS';
             const cliente = v.clienteNombre || (v.clienteId ? (AppState.clientes?.find(c => c.id === v.clienteId)?.nombre || v.clienteId) : 'Cliente Mostrador');
@@ -117,14 +124,17 @@
 
             v.items.forEach(item => {
                 if (!item) return;
-                const matchId = String(item.id || item.productoId) === String(productoId);
+                const pidItem = String(item.productoId || item.id || '').trim();
+                if (pidItem === 'SALDO_INICIAL' || pidItem === 'CARGO_MANUAL') return;
+                const matchId = pidItem === String(productoId);
                 const matchCod = productoTarget && item.codigo && String(item.codigo).toUpperCase() === String(productoTarget.codigo).toUpperCase();
                 const matchNom = productoTarget && item.nombre && normalizarStr(item.nombre) === normalizarStr(productoTarget.nombre);
 
                 if (esGlobal || matchId || matchCod || matchNom) {
-                    const cant = Math.abs(Number(item.cantidad) || 1);
-                    const prodRef = prods.find(p => String(p.id) === String(item.id || item.productoId)) || {
-                        id: item.id || item.productoId,
+                    const factor = Number(item.factorStock || 1);
+                    const cant = Math.abs(Number(item.stockDescontado || (Number(item.cantidad || 1) * factor)) || 1);
+                    const prodRef = prods.find(p => String(p.id) === pidItem) || {
+                        id: pidItem,
                         nombre: item.nombre || 'Producto',
                         codigo: item.codigo || '-'
                     };

@@ -2789,8 +2789,10 @@ window.InventoryApp = window.InventoryApp || {};
     /**
      * CRUD: Guardar / Actualizar Producto en Firestore
      */
-    async function guardarProductoCloud(producto) {
+    async function guardarProductoCloud(producto, opciones = {}) {
         if (!producto || !producto.id) return false;
+
+        const incluirStock = Boolean(opciones && (opciones.incluirStock === true || opciones.esNuevo === true));
 
         // Persistir siempre localmente primero
         if (window.InventoryApp && window.InventoryApp.Persistence) {
@@ -2835,7 +2837,7 @@ window.InventoryApp = window.InventoryApp || {};
                 const esComboP = (typeof esProductoCombo === 'function')
                     ? esProductoCombo(producto)
                     : Boolean((Array.isArray(producto.items) && producto.items.length > 0) || String(producto.categoria || '').toLowerCase().includes('combo'));
-                await docRef.set({
+                const payloadProducto = {
                     codigo: producto.codigo || '',
                     codigoBarras: String(producto.codigoBarras || producto.barcode || producto.ean || '').trim(),
                     nombre: producto.nombre || '',
@@ -2843,7 +2845,6 @@ window.InventoryApp = window.InventoryApp || {};
                     costo: Number(producto.costo) || 0,
                     ganancia: Number(producto.ganancia) || 0,
                     precio: Number(producto.precio) || 0,
-                    stock: Number(producto.stock) || 0,
                     descripcion: producto.descripcion || '',
                     contenido: producto.contenido || '',
                     imagen: imagenUrl,
@@ -2871,7 +2872,14 @@ window.InventoryApp = window.InventoryApp || {};
                     precioOferta: Number(producto.precioOferta || 0),
                     etiquetaOferta: String(producto.etiquetaOferta || '').trim(),
                     updatedAt: firebase.firestore.FieldValue.serverTimestamp()
-                }, { merge: true });
+                };
+                // Regla de integridad: editar metadatos de un producto existente NUNCA debe sobrescribir el stock
+                // en la nube con un valor local posiblemente desactualizado. Solo se escribe stock en creación
+                // nueva o cuando el llamador lo autoriza explícitamente.
+                if (incluirStock) {
+                    payloadProducto.stock = Math.max(0, Number(producto.stock) || 0);
+                }
+                await docRef.set(payloadProducto, { merge: true });
 
                 // Actualizar secuencia global
                 await db.collection(COLLECTIONS.CONFIG).doc('global').set({
@@ -2889,6 +2897,87 @@ window.InventoryApp = window.InventoryApp || {};
                 actualizarUIEstadoNube('offline', 'Guardado localmente (Offline)');
             }
             return true;
+        }
+    }
+
+    /**
+     * CRUD: Ajuste ATÓMICO relativo de stock (delta +/-) usando transacción de Firestore.
+     * Evita que un dispositivo con caché desactualizada sobrescriba el stock real del servidor
+     * (por ej. al recibir facturas, devolver stock por rechazo/anulación o registrar mermas).
+     */
+    async function ajustarStockDeltaCloud(productoId, delta, camposExtra = {}) {
+        const deltaNum = Number(delta);
+        if (!productoId || !Number.isFinite(deltaNum) || Math.abs(deltaNum) < 0.00001) return false;
+
+        const pidStr = String(productoId).trim();
+        const prodLocal = (AppState.productos || []).find(p =>
+            String(p.id).trim() === pidStr || String(p.codigo || '').trim() === pidStr
+        );
+        const docId = prodLocal && prodLocal.id ? String(prodLocal.id) : pidStr;
+
+        if (window.InventoryApp && window.InventoryApp.Persistence) {
+            window.InventoryApp.Persistence.guardar(true);
+        }
+
+        if (isQuotaExhausted) {
+            actualizarUIEstadoNube('offline', 'Stock actualizado localmente (Cuota Firestore activa)');
+            return true;
+        }
+
+        try {
+            if (!db) await inicializarFirebase();
+            if (!db) return false;
+
+            const prodRef = db.collection(COLLECTIONS.PRODUCTOS).doc(docId);
+            const extraLimpio = (camposExtra && typeof camposExtra === 'object')
+                ? (sanitizarObjetoParaFirestore(camposExtra) || {})
+                : {};
+            delete extraLimpio.stock;
+
+            let stockFinalServidor = null;
+            try {
+                await db.runTransaction(async (tx) => {
+                    const snap = await tx.get(prodRef);
+                    const stockBase = snap.exists
+                        ? Number(snap.data()?.stock || 0)
+                        : Number(prodLocal?.stock || 0);
+                    const nuevoStock = Math.max(0, Number((stockBase + deltaNum).toFixed(4)));
+                    stockFinalServidor = nuevoStock;
+                    tx.set(prodRef, {
+                        ...extraLimpio,
+                        stock: nuevoStock,
+                        updatedAt: firebase.firestore.FieldValue.serverTimestamp()
+                    }, { merge: true });
+                });
+            } catch (txErr) {
+                // Fallback seguro si el dispositivo está temporalmente sin conexión (incremento atómico nativo)
+                const msg = String(txErr?.message || '').toLowerCase();
+                if (esErrorDeCuota(txErr)) throw txErr;
+                if (msg.includes('offline') || msg.includes('unavailable') || msg.includes('network') || txErr?.code === 'unavailable') {
+                    await prodRef.set({
+                        ...extraLimpio,
+                        stock: firebase.firestore.FieldValue.increment(Number(deltaNum.toFixed(4))),
+                        updatedAt: firebase.firestore.FieldValue.serverTimestamp()
+                    }, { merge: true });
+                } else {
+                    throw txErr;
+                }
+            }
+
+            if (prodLocal && stockFinalServidor !== null) {
+                prodLocal.stock = stockFinalServidor;
+                if (window.InventoryApp?.Persistence?.guardar) {
+                    window.InventoryApp.Persistence.guardar(false);
+                }
+            }
+            return true;
+        } catch (error) {
+            if (esErrorDeCuota(error)) {
+                manejarErrorCuota();
+            } else {
+                console.error('[Firebase] Error en ajustarStockDeltaCloud:', error);
+            }
+            return false;
         }
     }
 
@@ -2948,9 +3037,7 @@ window.InventoryApp = window.InventoryApp || {};
                 await inicializarFirebase();
             }
             if (db) {
-                const batch = db.batch();
-
-                // 1. Registrar venta (sanitizando profundamente para evitar 'Unsupported field value: undefined')
+                // 1. Preparar payload limpio de la venta
                 const ventaRef = db.collection(COLLECTIONS.VENTAS).doc(String(venta.id));
                 const esVentaCredito = Boolean(
                     venta.tipo === 'Crédito' || venta.tipo === 'credito' ||
@@ -3009,30 +3096,98 @@ window.InventoryApp = window.InventoryApp || {};
                 if (!venta.createdAt && !esSaldoInicialFiado) {
                     ventaDataLimpia.createdAt = firebase.firestore.FieldValue.serverTimestamp();
                 }
-                batch.set(ventaRef, ventaDataLimpia, { merge: true });
 
-                // 2. Actualizar stock de cada producto de forma atómica con merge (nunca falla por documento ausente)
-                if (Array.isArray(itemsVendidos) && itemsVendidos.length > 0) {
-                    const productosActualizadosIds = new Set();
+                // 2. Calcular consumo neto por documento de producto (respetando factorStock / stockDescontado)
+                const debeDescontarStock = Boolean(
+                    ventaDataLimpia.afectaInventario !== false &&
+                    ventaDataLimpia.descontadoInventario !== false &&
+                    !ventaDataLimpia.esCargoManual &&
+                    !ventaDataLimpia.esPrestamo &&
+                    !esSaldoInicialFiado
+                );
+
+                const consumoPorDoc = new Map();
+                if (debeDescontarStock && Array.isArray(itemsVendidos) && itemsVendidos.length > 0) {
                     itemsVendidos.forEach(item => {
-                        if (!item || !item.productoId) return;
-                        const pid = String(item.productoId).trim();
-                        if (!pid || productosActualizadosIds.has(pid)) return;
-                        const prodActual = (AppState.productos || []).find(p => String(p.id).trim() === pid || String(p.codigo || '').trim() === pid);
-                        if (prodActual && prodActual.id) {
-                            const docId = String(prodActual.id);
-                            productosActualizadosIds.add(pid);
-                            productosActualizadosIds.add(docId);
-                            const prodRef = db.collection(COLLECTIONS.PRODUCTOS).doc(docId);
-                            batch.set(prodRef, {
-                                stock: Math.max(0, Number(prodActual.stock) || 0),
-                                updatedAt: firebase.firestore.FieldValue.serverTimestamp()
-                            }, { merge: true });
-                        }
+                        if (!item) return;
+                        const pidRaw = item.productoId || item.id;
+                        if (!pidRaw) return;
+                        const pid = String(pidRaw).trim();
+                        if (!pid || pid === 'SALDO_INICIAL' || pid === 'CARGO_MANUAL') return;
+                        const factor = Number(item.factorStock || 1);
+                        const qty = Number(item.stockDescontado || (Number(item.cantidad || 0) * factor));
+                        if (!Number.isFinite(qty) || qty <= 0) return;
+
+                        const prodActual = (AppState.productos || []).find(p =>
+                            String(p.id).trim() === pid || String(p.codigo || '').trim() === pid
+                        );
+                        const docId = prodActual && prodActual.id ? String(prodActual.id) : pid;
+                        const prev = consumoPorDoc.get(docId) || { docId, prodActual, consumo: 0 };
+                        prev.consumo = Number((prev.consumo + qty).toFixed(4));
+                        if (!prev.prodActual && prodActual) prev.prodActual = prodActual;
+                        consumoPorDoc.set(docId, prev);
                     });
                 }
 
-                await batch.commit();
+                // 3. Ejecutar transacción atómica en Firestore:
+                //    - Verifica idempotencia (si la venta ya había descontado stock en nube, NO vuelve a descontar)
+                //    - Lee el stock REAL del servidor y resta el consumo relativo (NUNCA sobrescribe con caché local vieja)
+                const nuevosStocksConfirmados = new Map();
+                try {
+                    await db.runTransaction(async (tx) => {
+                        const ventaSnap = await tx.get(ventaRef);
+                        const yaDescontadaEnNube = Boolean(ventaSnap.exists && ventaSnap.data()?.descontadoInventario === true);
+
+                        const lecturasProds = [];
+                        if (!yaDescontadaEnNube && consumoPorDoc.size > 0) {
+                            for (const entry of consumoPorDoc.values()) {
+                                const prodRef = db.collection(COLLECTIONS.PRODUCTOS).doc(entry.docId);
+                                const prodSnap = await tx.get(prodRef);
+                                lecturasProds.push({ entry, prodRef, prodSnap });
+                            }
+                        }
+
+                        tx.set(ventaRef, ventaDataLimpia, { merge: true });
+
+                        lecturasProds.forEach(({ entry, prodRef, prodSnap }) => {
+                            const serverStock = prodSnap.exists
+                                ? Number(prodSnap.data()?.stock || 0)
+                                : Math.max(0, Number(entry.prodActual?.stock || 0) + entry.consumo);
+                            const nuevoStock = Math.max(0, Number((serverStock - entry.consumo).toFixed(4)));
+                            nuevosStocksConfirmados.set(entry.docId, { prodActual: entry.prodActual, nuevoStock });
+                            tx.set(prodRef, {
+                                stock: nuevoStock,
+                                updatedAt: firebase.firestore.FieldValue.serverTimestamp()
+                            }, { merge: true });
+                        });
+                    });
+
+                    // Alinear el stock en memoria local con el stock real recién confirmado en Firestore
+                    nuevosStocksConfirmados.forEach(({ prodActual, nuevoStock }) => {
+                        if (prodActual) prodActual.stock = nuevoStock;
+                    });
+                    if (nuevosStocksConfirmados.size > 0 && window.InventoryApp?.Persistence?.guardar) {
+                        window.InventoryApp.Persistence.guardar(false);
+                    }
+                } catch (txError) {
+                    if (esErrorDeCuota(txError)) throw txError;
+                    const errMsg = String(txError?.message || '').toLowerCase();
+                    if (errMsg.includes('offline') || errMsg.includes('unavailable') || errMsg.includes('network') || txError?.code === 'unavailable') {
+                        // Fallback offline seguro: decremento atómico relativo (jamás sobrescribir con número absoluto viejo)
+                        const batch = db.batch();
+                        batch.set(ventaRef, ventaDataLimpia, { merge: true });
+                        consumoPorDoc.forEach((entry) => {
+                            const prodRef = db.collection(COLLECTIONS.PRODUCTOS).doc(entry.docId);
+                            batch.set(prodRef, {
+                                stock: firebase.firestore.FieldValue.increment(-entry.consumo),
+                                updatedAt: firebase.firestore.FieldValue.serverTimestamp()
+                            }, { merge: true });
+                        });
+                        await batch.commit();
+                    } else {
+                        throw txError;
+                    }
+                }
             }
 
             actualizarUIEstadoNube('conectado', 'Venta registrada en Firestore');
@@ -3051,12 +3206,16 @@ window.InventoryApp = window.InventoryApp || {};
     /**
      * CRUD: Actualizar estado de confirmación de una venta en Firestore
      */
-    async function guardarVentaEstadoCloud(ventaId, nuevoEstado = 'CONFIRMADO', confirmada = true) {
+    async function guardarVentaEstadoCloud(ventaId, nuevoEstado = 'CONFIRMADO', confirmada = true, camposExtra = {}) {
         if (!ventaId) return false;
         try {
             if (db && !isQuotaExhausted) {
                 const docRef = db.collection(COLLECTIONS.VENTAS).doc(String(ventaId));
+                const extra = (camposExtra && typeof camposExtra === 'object')
+                    ? (sanitizarObjetoParaFirestore(camposExtra) || {})
+                    : {};
                 await docRef.set({
+                    ...extra,
                     estado: nuevoEstado,
                     confirmada: Boolean(confirmada),
                     updatedAt: firebase.firestore.FieldValue.serverTimestamp()
@@ -4427,7 +4586,7 @@ window.InventoryApp = window.InventoryApp || {};
     /**
      * CRUD: Registrar Retiro / Pérdida de Producto en Firestore
      */
-    async function registrarEliminacionCloud(registroEliminacion, productoId, nuevoStock) {
+    async function registrarEliminacionCloud(registroEliminacion, productoId, nuevoStock, opciones = {}) {
         if (!registroEliminacion) return false;
 
         if (window.InventoryApp && window.InventoryApp.Persistence) {
@@ -4443,7 +4602,6 @@ window.InventoryApp = window.InventoryApp || {};
 
         try {
             if (db) {
-                const batch = db.batch();
                 const id = registroEliminacion.id || `EL-${Date.now()}`;
                 const elimRef = db.collection(COLLECTIONS.ELIMINACIONES).doc(String(id));
                 const elimPayload = sanitizarObjetoParaFirestore({
@@ -4451,21 +4609,45 @@ window.InventoryApp = window.InventoryApp || {};
                     id
                 }) || {};
                 elimPayload.createdAt = firebase.firestore.FieldValue.serverTimestamp();
-                batch.set(elimRef, elimPayload, { merge: true });
 
-                if (productoId) {
+                const cantRetirada = Math.abs(Number(registroEliminacion.cantidadRetirada || 0));
+                const eliminarDocumento = Boolean(
+                    opciones?.eliminarDocumento === true ||
+                    (opciones?.eliminarDocumento !== false && nuevoStock === 0 && registroEliminacion.tipo === 'Eliminación completa')
+                );
+
+                if (productoId && eliminarDocumento) {
+                    const batch = db.batch();
+                    batch.set(elimRef, elimPayload, { merge: true });
+                    batch.delete(db.collection(COLLECTIONS.PRODUCTOS).doc(String(productoId)));
+                    await batch.commit();
+                } else if (productoId && cantRetirada > 0) {
                     const prodRef = db.collection(COLLECTIONS.PRODUCTOS).doc(String(productoId));
-                    if (nuevoStock === 0) {
-                        batch.delete(prodRef);
-                    } else if (nuevoStock > 0) {
+                    let stockResultante = null;
+                    await db.runTransaction(async (tx) => {
+                        const snap = await tx.get(prodRef);
+                        const stockBase = snap.exists ? Number(snap.data()?.stock || 0) : Math.max(0, Number(nuevoStock || 0) + cantRetirada);
+                        stockResultante = Math.max(0, Number((stockBase - cantRetirada).toFixed(4)));
+                        tx.set(elimRef, elimPayload, { merge: true });
+                        tx.set(prodRef, {
+                            stock: stockResultante,
+                            updatedAt: firebase.firestore.FieldValue.serverTimestamp()
+                        }, { merge: true });
+                    });
+                    const prodLocal = (AppState.productos || []).find(p => String(p.id) === String(productoId));
+                    if (prodLocal && stockResultante !== null) prodLocal.stock = stockResultante;
+                } else {
+                    const batch = db.batch();
+                    batch.set(elimRef, elimPayload, { merge: true });
+                    if (productoId && nuevoStock !== null && nuevoStock !== undefined) {
+                        const prodRef = db.collection(COLLECTIONS.PRODUCTOS).doc(String(productoId));
                         batch.set(prodRef, {
-                            stock: Number(nuevoStock),
+                            stock: Math.max(0, Number(nuevoStock) || 0),
                             updatedAt: firebase.firestore.FieldValue.serverTimestamp()
                         }, { merge: true });
                     }
+                    await batch.commit();
                 }
-
-                await batch.commit();
             }
 
             actualizarUIEstadoNube('conectado', 'Retiro registrado en Firestore');
@@ -5164,6 +5346,7 @@ window.InventoryApp = window.InventoryApp || {};
         sincronizarTodo: sincronizarTodoDesdeNube,
         sincronizarEstadoCuentaCliente: sincronizarEstadoCuentaCliente,
         guardarProducto: guardarProductoCloud,
+        ajustarStockDelta: ajustarStockDeltaCloud,
         guardarRespaldoImagenProducto: guardarRespaldoImagenProductoCloud,
         eliminarProducto: eliminarProductoCloud,
         registrarVenta: registrarVentaCloud,
