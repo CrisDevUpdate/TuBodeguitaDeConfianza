@@ -2261,106 +2261,73 @@ async function renderizarEstadoCuentaCliente() {
                 </div>
             ` : ''}
 
-            <!-- 🔀 SELECTOR SEGMENTADO DE SECCIÓN -->
-            <div class="customer-account-tabs" id="cliente-cuenta-tabs" role="tablist" aria-label="Secciones de mi cuenta">
-                <button type="button" class="customer-tab-btn ${fInit.vista === 'compras' ? 'active' : ''}" data-vista-cuenta="compras" onclick="cambiarVistaCuentaCliente('compras')">
-                    <i class="fas fa-bag-shopping"></i>
-                    <span>Compras</span>
-                    <span class="customer-tab-count">${comprasOrdenadas.length}</span>
-                </button>
-                <button type="button" class="customer-tab-btn ${fInit.vista === 'pagos' ? 'active' : ''}" data-vista-cuenta="pagos" onclick="cambiarVistaCuentaCliente('pagos')">
-                    <i class="fas fa-money-bill-wave"></i>
-                    <span>Mis Pagos</span>
-                    <span class="customer-tab-count">${pagosOrdenados.length}</span>
-                </button>
-                <button type="button" class="customer-tab-btn ${fInit.vista === 'todo' ? 'active' : ''}" data-vista-cuenta="todo" onclick="cambiarVistaCuentaCliente('todo')">
-                    <i class="fas fa-layer-group"></i>
-                    <span>Ver Todo</span>
-                </button>
-            </div>
+            <!-- 📑 HISTORIAL UNIFICADO DE MOVIMIENTOS -->
+            <section class="ca-history-card" id="cliente-historial-card" aria-label="Historial de movimientos">
+                <!-- Barra superior unificada: Tabs a la izquierda + Filtros a la derecha -->
+                <div class="ca-history-toolbar">
+                    <div class="customer-account-tabs" id="cliente-cuenta-tabs" role="tablist" aria-label="Secciones de mi cuenta">
+                        <button type="button" role="tab" class="customer-tab-btn ${fInit.vista === 'compras' ? 'active' : ''}" data-vista-cuenta="compras" onclick="cambiarVistaCuentaCliente('compras')">
+                            <span>Compras</span>
+                            <span class="customer-tab-count">${comprasOrdenadas.length}</span>
+                        </button>
+                        <button type="button" role="tab" class="customer-tab-btn ${fInit.vista === 'pagos' ? 'active' : ''}" data-vista-cuenta="pagos" onclick="cambiarVistaCuentaCliente('pagos')">
+                            <span>Mis Pagos</span>
+                            <span class="customer-tab-count">${pagosOrdenados.length}</span>
+                        </button>
+                        <button type="button" role="tab" class="customer-tab-btn ${fInit.vista === 'todo' ? 'active' : ''}" data-vista-cuenta="todo" onclick="cambiarVistaCuentaCliente('todo')">
+                            <span>Ver Todo</span>
+                        </button>
+                    </div>
 
-            <!-- Sección A: Mis Compras y Pedidos -->
-            <section class="customer-section" id="cliente-sec-compras">
-                <div class="customer-section-header">
-                    <div class="customer-section-title-group">
-                        <h3 class="customer-section-title">
-                            <i class="fas fa-bag-shopping customer-section-title-icon-compras"></i>
-                            <span>Compras y Deudas</span>
-                        </h3>
+                    <!-- Filtros de Compras (visibles en pestaña Compras y Ver Todo) -->
+                    <div class="ca-history-filters" id="cliente-compras-filtros" role="group" aria-label="Filtrar compras">
+                        <button type="button" class="customer-filter-btn active" data-compra-tipo="todas" onclick="filtrarComprasClientePanel({ tipo: 'todas' })">Todas</button>
+                        <button type="button" class="customer-filter-btn" data-compra-tipo="credito" onclick="filtrarComprasClientePanel({ tipo: 'credito' })">Crédito</button>
+                        <button type="button" class="customer-filter-btn" data-compra-tipo="contado" onclick="filtrarComprasClientePanel({ tipo: 'contado' })">Contado</button>
+                        <select id="cliente-compras-dias-select" class="ca-filter-select" aria-label="Filtrar compras por periodo" onchange="filtrarComprasClientePanel({ dias: this.value, fecha: '' })">
+                            <option value="todos">Todo</option>
+                            <option value="hoy">Hoy</option>
+                            <option value="7d">7 días</option>
+                            <option value="15d">15 días</option>
+                            <option value="30d">30 días</option>
+                        </select>
+                    </div>
+
+                    <!-- Filtros de Pagos (visibles en pestaña Mis Pagos) -->
+                    <div class="ca-history-filters" id="cliente-pagos-filtros" role="group" aria-label="Filtrar pagos" style="display:none;">
+                        <button type="button" class="customer-filter-btn active" data-pago-estado="todos" onclick="filtrarPagosClientePanel({ estado: 'todos' })">Todos</button>
+                        <button type="button" class="customer-filter-btn" data-pago-estado="aprobado" onclick="filtrarPagosClientePanel({ estado: 'aprobado' })">Aprobados</button>
+                        <button type="button" class="customer-filter-btn" data-pago-estado="pendiente" onclick="filtrarPagosClientePanel({ estado: 'pendiente' })">En verificación</button>
+                        <select id="cliente-pagos-dias-select" class="ca-filter-select" aria-label="Filtrar pagos por periodo" onchange="filtrarPagosClientePanel({ dias: this.value, fecha: '' })">
+                            <option value="todos">Todo</option>
+                            <option value="hoy">Hoy</option>
+                            <option value="7d">7 días</option>
+                            <option value="15d">15 días</option>
+                            <option value="30d">30 días</option>
+                        </select>
+                        <button type="button" class="ca-filter-report-btn" onclick="abrirModalReportarPagoCliente({ saldoUSD: ${saldoDeudaUSD}, saldoVES: ${saldoDeudaVES} })">
+                            <i class="fas fa-plus"></i> Reportar
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Sección A: Compras y Pedidos -->
+                <div class="customer-section" id="cliente-sec-compras">
+                    <div class="ca-history-subbar" id="cliente-compras-subbar" style="display:none;">
+                        <span>Compras y Deudas</span>
                         <span class="customer-section-badge" id="cliente-compras-badge">${comprasOrdenadas.length} compras</span>
                     </div>
-                    <div class="customer-section-actions">
-                        <button type="button" class="customer-section-action-btn customer-btn-excel" onclick="descargarHistorialDeudaClienteExcel()" title="Descargar estado de cuenta e historial de deuda en Excel (.xlsx)">
-                            <i class="fas fa-file-excel"></i>
-                            <span>Excel</span>
-                        </button>
-                    </div>
+                    <div class="cards-list-wrapper" id="cliente-compras-list-wrapper"></div>
                 </div>
 
-                <!-- Filtros compactos de Compras -->
-                <div class="customer-filter-bar" id="cliente-compras-filtros">
-                    <div class="customer-filter-row" role="group" aria-label="Filtrar compras por tipo">
-                        <button type="button" class="customer-filter-btn active" data-compra-tipo="todas" onclick="filtrarComprasClientePanel({ tipo: 'todas' })">Todas</button>
-                        <button type="button" class="customer-filter-btn" data-compra-tipo="credito" onclick="filtrarComprasClientePanel({ tipo: 'credito' })"><i class="fas fa-clock"></i> Crédito</button>
-                        <button type="button" class="customer-filter-btn" data-compra-tipo="contado" onclick="filtrarComprasClientePanel({ tipo: 'contado' })"><i class="fas fa-check"></i> Contado</button>
-                    </div>
-                    <div class="customer-filter-row" role="group" aria-label="Filtrar compras por días">
-                        <button type="button" class="customer-filter-btn active" data-compra-dias="todos" onclick="filtrarComprasClientePanel({ dias: 'todos', fecha: '' })">Todo</button>
-                        <button type="button" class="customer-filter-btn" data-compra-dias="hoy" onclick="filtrarComprasClientePanel({ dias: 'hoy', fecha: '' })">Hoy</button>
-                        <button type="button" class="customer-filter-btn" data-compra-dias="7d" onclick="filtrarComprasClientePanel({ dias: '7d', fecha: '' })">7d</button>
-                        <button type="button" class="customer-filter-btn" data-compra-dias="15d" onclick="filtrarComprasClientePanel({ dias: '15d', fecha: '' })">15d</button>
-                        <button type="button" class="customer-filter-btn" data-compra-dias="30d" onclick="filtrarComprasClientePanel({ dias: '30d', fecha: '' })">30d</button>
-                        <div class="customer-filter-date-wrap">
-                            <i class="far fa-calendar-alt"></i>
-                            <input type="date" id="cliente-compras-fecha-input" class="customer-filter-date-input" onchange="filtrarComprasClientePanel({ dias: this.value ? 'fecha' : 'todos', fecha: this.value })" aria-label="Filtrar compras por día exacto" title="Elegir un día exacto">
-                            <button type="button" id="cliente-compras-fecha-clear" class="customer-filter-clear-btn" onclick="filtrarComprasClientePanel({ dias: 'todos', fecha: '' })" title="Quitar día" style="display:none;">&times;</button>
-                        </div>
-                    </div>
-                </div>
-
-                <div class="cards-list-wrapper" id="cliente-compras-list-wrapper"></div>
-            </section>
-
-            <!-- Sección B: Mis Pagos y Abonos Registrados -->
-            <section class="customer-section" id="cliente-sec-pagos">
-                <div class="customer-section-header">
-                    <div class="customer-section-title-group">
-                        <h3 class="customer-section-title">
-                            <i class="fas fa-money-bill-wave customer-section-title-icon-pagos"></i>
-                            <span>Mis Pagos y Abonos</span>
-                        </h3>
+                <!-- Sección B: Mis Pagos y Abonos -->
+                <div class="customer-section" id="cliente-sec-pagos">
+                    <div class="ca-history-subbar" id="cliente-pagos-subbar" style="display:none;">
+                        <span>Mis Pagos y Abonos</span>
                         <span class="customer-section-badge" id="cliente-pagos-badge">${pagosOrdenados.length} abonos</span>
                     </div>
-                    <div class="customer-section-actions">
-                        <button type="button" class="customer-section-action-btn customer-btn-reportar" onclick="abrirModalReportarPagoCliente({ saldoUSD: ${saldoDeudaUSD}, saldoVES: ${saldoDeudaVES} })">
-                            <i class="fas fa-plus"></i>
-                            <span>Reportar</span>
-                        </button>
-                    </div>
+                    <div class="cards-list-wrapper" id="cliente-pagos-list-wrapper"></div>
                 </div>
-
-                <!-- Filtros compactos de Pagos -->
-                <div class="customer-filter-bar" id="cliente-pagos-filtros">
-                    <div class="customer-filter-row" role="group" aria-label="Filtrar pagos por estado">
-                        <button type="button" class="customer-filter-btn active" data-pago-estado="todos" onclick="filtrarPagosClientePanel({ estado: 'todos' })">Todos</button>
-                        <button type="button" class="customer-filter-btn" data-pago-estado="aprobado" onclick="filtrarPagosClientePanel({ estado: 'aprobado' })"><i class="fas fa-check-circle"></i> Aprobados</button>
-                        <button type="button" class="customer-filter-btn" data-pago-estado="pendiente" onclick="filtrarPagosClientePanel({ estado: 'pendiente' })"><i class="fas fa-hourglass-half"></i> En verificación</button>
-                    </div>
-                    <div class="customer-filter-row" role="group" aria-label="Filtrar pagos por días">
-                        <button type="button" class="customer-filter-btn active" data-pago-dias="todos" onclick="filtrarPagosClientePanel({ dias: 'todos', fecha: '' })">Todo</button>
-                        <button type="button" class="customer-filter-btn" data-pago-dias="hoy" onclick="filtrarPagosClientePanel({ dias: 'hoy', fecha: '' })">Hoy</button>
-                        <button type="button" class="customer-filter-btn" data-pago-dias="7d" onclick="filtrarPagosClientePanel({ dias: '7d', fecha: '' })">7d</button>
-                        <button type="button" class="customer-filter-btn" data-pago-dias="15d" onclick="filtrarPagosClientePanel({ dias: '15d', fecha: '' })">15d</button>
-                        <button type="button" class="customer-filter-btn" data-pago-dias="30d" onclick="filtrarPagosClientePanel({ dias: '30d', fecha: '' })">30d</button>
-                        <div class="customer-filter-date-wrap">
-                            <i class="far fa-calendar-alt"></i>
-                            <input type="date" id="cliente-pagos-fecha-input" class="customer-filter-date-input" onchange="filtrarPagosClientePanel({ dias: this.value ? 'fecha' : 'todos', fecha: this.value })" aria-label="Filtrar pagos por día exacto" title="Elegir un día exacto">
-                            <button type="button" id="cliente-pagos-fecha-clear" class="customer-filter-clear-btn" onclick="filtrarPagosClientePanel({ dias: 'todos', fecha: '' })" title="Quitar día" style="display:none;">&times;</button>
-                        </div>
-                    </div>
-                </div>
-
-                <div class="cards-list-wrapper" id="cliente-pagos-list-wrapper"></div>
             </section>
         </div>
     `;
@@ -2427,11 +2394,15 @@ function renderizarListasCuentaCliente() {
     const { tasa, saldoDeudaUSD, comprasOrdenadas, pagosOrdenados } = ctx;
     const formatVES = (val) => Number(val || 0).toLocaleString('es-VE', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
-    // 1. Mostrar/ocultar secciones según pestaña activa (Compras y Deudas / Mis Pagos / Ver Todo)
+    // 1. Mostrar/ocultar secciones y barra de filtros contextual según pestaña activa
     const secCompras = document.getElementById('cliente-sec-compras');
     const secPagos = document.getElementById('cliente-sec-pagos');
+    const subCompras = document.getElementById('cliente-compras-subbar');
+    const subPagos = document.getElementById('cliente-pagos-subbar');
     if (secCompras) secCompras.style.display = (f.vista === 'pagos') ? 'none' : '';
     if (secPagos) secPagos.style.display = (f.vista === 'compras') ? 'none' : '';
+    if (subCompras) subCompras.style.display = (f.vista === 'todo') ? 'flex' : 'none';
+    if (subPagos) subPagos.style.display = (f.vista === 'todo') ? 'flex' : 'none';
 
     const tabsWrap = document.getElementById('cliente-cuenta-tabs');
     if (tabsWrap) {
@@ -2440,15 +2411,21 @@ function renderizarListasCuentaCliente() {
         });
     }
 
-    // 2. Sincronizar estado visual de los botones de filtro de Compras
+    // 2. Sincronizar estado visual de los filtros de Compras y visibilidad contextual
     const comprasFiltrosEl = document.getElementById('cliente-compras-filtros');
     if (comprasFiltrosEl) {
+        comprasFiltrosEl.style.display = (f.vista === 'pagos') ? 'none' : 'flex';
         comprasFiltrosEl.querySelectorAll('[data-compra-tipo]').forEach(btn => {
             btn.classList.toggle('active', btn.getAttribute('data-compra-tipo') === f.comprasTipo);
         });
         comprasFiltrosEl.querySelectorAll('[data-compra-dias]').forEach(btn => {
             btn.classList.toggle('active', btn.getAttribute('data-compra-dias') === f.comprasDias);
         });
+    }
+    const selDiasC = document.getElementById('cliente-compras-dias-select');
+    if (selDiasC) {
+        const valSelC = (f.comprasDias && f.comprasDias !== 'fecha') ? f.comprasDias : 'todos';
+        if (selDiasC.value !== valSelC) selDiasC.value = valSelC;
     }
     const inputFechaC = document.getElementById('cliente-compras-fecha-input');
     if (inputFechaC && inputFechaC.value !== (f.comprasFecha || '')) inputFechaC.value = f.comprasFecha || '';
@@ -2504,23 +2481,19 @@ function renderizarListasCuentaCliente() {
                 const itemsDescRaw = (v.items || []).map(i => `${i.cantidad}x ${i.nombre}`).join(', ') || 'Compra de productos';
                 const fechaLegible = (typeof formatearFechaLegible === 'function') ? formatearFechaLegible(v.fecha) : (v.fecha || 'Fecha N/A');
 
-                let statusClass = 'status-approved';
-                let statusText = 'Contado';
-                let statusIcon = 'fa-check';
+                let statusClass = 'status-settled';
+                let statusText = 'Pagado';
 
                 if (esPendiente) {
                     statusClass = 'status-pending';
                     statusText = 'Por confirmar';
-                    statusIcon = 'fa-hourglass-half';
                 } else if (esCredito) {
                     if (saldoDeudaUSD > 0.01) {
                         statusClass = 'status-pending';
                         statusText = 'Pendiente';
-                        statusIcon = 'fa-clock';
                     } else {
                         statusClass = 'status-settled';
-                        statusText = 'Liquidado';
-                        statusIcon = 'fa-circle-check';
+                        statusText = 'Pagado';
                     }
                 }
 
@@ -2601,38 +2574,38 @@ function renderizarListasCuentaCliente() {
                 `;
 
                 const vIdSafe = escCuenta(v.id);
+                const esPendienteOActivo = esPendiente || (esCredito && saldoDeudaUSD > 0.01);
+                const iconBoxClass = esPendienteOActivo ? 'tx-icon-pending' : 'tx-icon-settled';
+                const rowIconFa = esPendienteOActivo ? 'fa-receipt' : 'fa-circle-check';
 
                 return `
-                    <div class="transaction-card tx-card-expandable" id="tx-card-${vIdSafe}" onclick="toggleDesgloseVentaCliente('${vIdSafe}')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();toggleDesgloseVentaCliente('${vIdSafe}');}" role="button" tabindex="0" aria-expanded="false" title="Toca para ver el desglose detallado de esta compra">
+                    <article class="transaction-card tx-card-expandable" id="tx-card-${vIdSafe}" onclick="toggleDesgloseVentaCliente('${vIdSafe}')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();toggleDesgloseVentaCliente('${vIdSafe}');}" role="button" tabindex="0" aria-expanded="false" title="Toca para ver el desglose detallado de esta compra">
                         <div class="tx-card-main-row">
                             <div class="tx-left">
-                                <div class="tx-icon-pill ${esCredito ? 'tx-icon-credit' : 'tx-icon-sale'}">
-                                    <i class="fas ${esCargoManual ? 'fa-money-bill-transfer' : (esCredito ? 'fa-hand-holding-dollar' : 'fa-cart-shopping')}"></i>
-                                </div>
+                                <span class="tx-icon-pill ${iconBoxClass}" aria-hidden="true">
+                                    <i class="fas ${rowIconFa}"></i>
+                                </span>
                                 <div class="tx-details">
-                                    <div class="tx-title" title="${escCuenta(tituloCompraRaw)}">${escCuenta(tituloCompraRaw)}</div>
-                                    <div class="tx-meta-line">
-                                        <span>${esCredito ? 'Crédito' : escCuenta(v.tipo || 'Contado')}</span>
-                                        ${itemsCount > 0 ? `<span class="tx-meta-sep">·</span><span>${itemsCount} ${itemsCount === 1 ? 'art.' : 'arts.'}</span>` : ''}
-                                        <span class="tx-meta-sep">·</span>
-                                        <span>${escCuenta(fechaLegible)}</span>
-                                        <span class="tx-meta-sep">·</span>
+                                    <div class="tx-title-row">
+                                        <span class="tx-title" title="${escCuenta(tituloCompraRaw)}">${escCuenta(tituloCompraRaw)}</span>
                                         <span class="tx-meta-ref">#${vIdSafe}</span>
+                                    </div>
+                                    <div class="tx-meta-line">
+                                        ${esCredito ? 'Crédito' : escCuenta(v.tipo || 'Contado')}${itemsCount > 0 ? ` · ${itemsCount} ${itemsCount === 1 ? 'art.' : 'arts.'}` : ''} · ${escCuenta(fechaLegible)}
                                     </div>
                                 </div>
                             </div>
-                            <div class="tx-right">
-                                <span class="tx-amount">$${totalUSD.toFixed(2)}</span>
-                                <span class="tx-amount-ves">Bs. ${formatVES(totalVES)}</span>
-                                <div class="tx-status-row">
-                                    <span class="tx-status-text ${statusClass}">
-                                        <i class="fas ${statusIcon}"></i>
-                                        ${statusText}
-                                    </span>
-                                    <span class="tx-chevron-wrap" id="chevron-wrap-${vIdSafe}">
-                                        <i class="fas fa-chevron-down tx-chevron" id="chevron-${vIdSafe}"></i>
-                                    </span>
+                            <div class="tx-right-group">
+                                <div class="tx-amount-col">
+                                    <span class="tx-amount">$${totalUSD.toFixed(2)}</span>
+                                    <span class="tx-amount-ves">Bs. ${formatVES(totalVES)}</span>
                                 </div>
+                                <span class="tx-status-pill ${statusClass}">
+                                    ${statusText}
+                                </span>
+                                <span class="tx-chevron-wrap" id="chevron-wrap-${vIdSafe}" aria-hidden="true">
+                                    <i class="fas fa-chevron-down tx-chevron" id="chevron-${vIdSafe}"></i>
+                                </span>
                             </div>
                         </div>
 
@@ -2711,29 +2684,37 @@ function renderizarListasCuentaCliente() {
                                 </button>
                             </div>
                         </div>
-                    </div>
+                    </article>
                 `;
             }).join('');
 
             const btnVerMasC = restantesC > 0 ? `
-                <button type="button" class="customer-load-more-btn" onclick="verMasComprasClientePanel()">
-                    <i class="fas fa-chevron-down"></i> Mostrar más compras (${restantesC} restantes)
-                </button>
+                <div class="customer-load-more-wrap">
+                    <button type="button" class="customer-load-more-btn" onclick="verMasComprasClientePanel()">
+                        <i class="fas fa-chevron-down"></i> Mostrar más compras (${restantesC} restantes)
+                    </button>
+                </div>
             ` : '';
 
             comprasListEl.innerHTML = cardsHtmlC + btnVerMasC;
         }
     }
 
-    // 4. Sincronizar estado visual de los botones de filtro de Pagos
+    // 4. Sincronizar estado visual de los filtros de Pagos
     const pagosFiltrosEl = document.getElementById('cliente-pagos-filtros');
     if (pagosFiltrosEl) {
+        pagosFiltrosEl.style.display = (f.vista === 'pagos') ? 'flex' : 'none';
         pagosFiltrosEl.querySelectorAll('[data-pago-estado]').forEach(btn => {
             btn.classList.toggle('active', btn.getAttribute('data-pago-estado') === f.pagosEstado);
         });
         pagosFiltrosEl.querySelectorAll('[data-pago-dias]').forEach(btn => {
             btn.classList.toggle('active', btn.getAttribute('data-pago-dias') === f.pagosDias);
         });
+    }
+    const selDiasP = document.getElementById('cliente-pagos-dias-select');
+    if (selDiasP) {
+        const valSelP = (f.pagosDias && f.pagosDias !== 'fecha') ? f.pagosDias : 'todos';
+        if (selDiasP.value !== valSelP) selDiasP.value = valSelP;
     }
     const inputFechaP = document.getElementById('cliente-pagos-fecha-input');
     if (inputFechaP && inputFechaP.value !== (f.pagosFecha || '')) inputFechaP.value = f.pagosFecha || '';
@@ -2800,62 +2781,65 @@ function renderizarListasCuentaCliente() {
                 const metodoTxt = a.formaPago || a.metodo || 'Pago Móvil';
                 const fechaLegibleP = (typeof formatearFechaLegible === 'function') ? formatearFechaLegible(a.fecha) : (a.fecha || 'Fecha N/A');
 
-                let statusClass = 'status-approved';
+                let statusClass = 'status-settled';
                 let amountClass = 'tx-amount-approved';
-                let iconClass = esDivisa ? 'tx-icon-pago' : 'tx-icon-ves';
+                let iconClass = 'tx-icon-settled';
                 let statusText = 'Aprobado';
-                let statusIcon = 'fa-check';
+                let rowIconFa = 'fa-circle-check';
 
                 if (esPendiente) {
                     statusClass = 'status-pending';
                     amountClass = 'tx-amount-pending';
-                    iconClass = 'tx-icon-credit';
+                    iconClass = 'tx-icon-pending';
                     statusText = 'En verificación';
-                    statusIcon = 'fa-hourglass-half';
+                    rowIconFa = 'fa-hourglass-half';
                 } else if (esRechazado) {
                     statusClass = 'status-rejected';
                     amountClass = 'tx-amount-rejected';
                     iconClass = 'tx-icon-rejected';
                     statusText = 'Rechazado';
-                    statusIcon = 'fa-times-circle';
+                    rowIconFa = 'fa-ban';
                 }
 
                 return `
-                    <div class="transaction-card tx-pago-card">
-                        <div class="tx-left">
-                            <div class="tx-icon-pill ${iconClass}">
-                                <i class="fas ${esRechazado ? 'fa-ban' : (esDivisa ? 'fa-dollar-sign' : 'fa-mobile-screen')}"></i>
-                            </div>
-                            <div class="tx-details">
-                                <div class="tx-title">${escPago(metodoTxt)}</div>
-                                <div class="tx-meta-line">
-                                    <span>${escPago(fechaLegibleP)}</span>
-                                    <span class="tx-meta-sep">·</span>
-                                    <span class="tx-meta-ref">Ref. ${escPago(a.referencia || 'S/R')}</span>
+                    <article class="transaction-card tx-pago-card">
+                        <div class="tx-card-main-row">
+                            <div class="tx-left">
+                                <span class="tx-icon-pill ${iconClass}" aria-hidden="true">
+                                    <i class="fas ${rowIconFa}"></i>
+                                </span>
+                                <div class="tx-details">
+                                    <div class="tx-title-row">
+                                        <span class="tx-title">Abono ${escPago(metodoTxt)}</span>
+                                        <span class="tx-meta-ref">Ref. ${escPago(a.referencia || 'S/R')}</span>
+                                    </div>
+                                    <div class="tx-meta-line">
+                                        ${escPago(fechaLegibleP)}${a.nota ? ` · ${escPago(a.nota)}` : ''}
+                                    </div>
                                 </div>
-                                ${a.nota ? `<div class="tx-note-line" title="${escPago(a.nota)}">${escPago(a.nota)}</div>` : ''}
                             </div>
-                        </div>
-                        <div class="tx-right">
-                            <span class="tx-amount ${amountClass}">
-                                ${esRechazado ? '' : '+'}${montoPrincipal}
-                            </span>
-                            ${montoSecundario ? `<span class="tx-amount-ves">${montoSecundario}</span>` : ''}
-                            <div class="tx-status-row">
-                                <span class="tx-status-text ${statusClass}">
-                                    <i class="fas ${statusIcon}"></i>
+                            <div class="tx-right-group">
+                                <div class="tx-amount-col">
+                                    <span class="tx-amount ${amountClass}">
+                                        ${esRechazado ? '' : '+'}${montoPrincipal}
+                                    </span>
+                                    ${montoSecundario ? `<span class="tx-amount-ves">${montoSecundario}</span>` : ''}
+                                </div>
+                                <span class="tx-status-pill ${statusClass}">
                                     ${statusText}
                                 </span>
                             </div>
                         </div>
-                    </div>
+                    </article>
                 `;
             }).join('');
 
             const btnVerMasP = restantesP > 0 ? `
-                <button type="button" class="customer-load-more-btn" onclick="verMasPagosClientePanel()">
-                    <i class="fas fa-chevron-down"></i> Mostrar más pagos (${restantesP} restantes)
-                </button>
+                <div class="customer-load-more-wrap">
+                    <button type="button" class="customer-load-more-btn" onclick="verMasPagosClientePanel()">
+                        <i class="fas fa-chevron-down"></i> Mostrar más pagos (${restantesP} restantes)
+                    </button>
+                </div>
             ` : '';
 
             pagosListEl.innerHTML = cardsHtmlP + btnVerMasP;
