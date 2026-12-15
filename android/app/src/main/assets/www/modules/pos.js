@@ -2472,6 +2472,42 @@ async function ejecutarFinalizacionCheckoutPOS() {
             });
         }
     } else {
+        // Registrar el cobro de contado en el Historial de Pagos / Transacciones (para cuadre de caja exacto)
+        const txVentaContado = {
+            id: 'TX_VENTA_' + nuevaVenta.id,
+            ventaId: nuevaVenta.id,
+            pedidoId: nuevaVenta.id,
+            esVentaContado: true,
+            clienteId: finalClienteId,
+            clienteCedula: clienteObj ? (clienteObj.cedula || clienteObj.id || finalClienteId) : finalClienteId,
+            clienteNombre: clienteObj ? clienteObj.nombre : 'Cliente de Mostrador',
+            tipo: metodoPago,
+            tipoPago: metodoPago,
+            referencia: referencia || `Venta #${nuevaVenta.id}`,
+            montoUSD: Number(total || 0),
+            montoVES: Number(totalVES || 0),
+            tasaMomento: Number(tasa || AppState.tasaActiva || 0),
+            fecha: nuevaVenta.fecha,
+            timestamp: Date.now(),
+            estado: (estadoTransaccion === 'CONFIRMADO' || nuevaVenta.confirmada) ? 'Pago agregado' : 'Confirmando',
+            verificando: false,
+            origen: 'POS Mostrador',
+            observacion: `Pago de venta al contado POS #${nuevaVenta.id}`
+        };
+
+        if (!Array.isArray(AppState.transacciones)) AppState.transacciones = [];
+        if (!AppState.transacciones.some(t => t && t.id === txVentaContado.id)) {
+            AppState.transacciones.unshift(txVentaContado);
+        }
+        if (typeof transacciones !== 'undefined' && Array.isArray(transacciones) && transacciones !== AppState.transacciones) {
+            if (!transacciones.some(t => t && t.id === txVentaContado.id)) {
+                transacciones.unshift(txVentaContado);
+            }
+        }
+        if (window.InventoryApp?.Firebase?.guardarTransaccion) {
+            window.InventoryApp.Firebase.guardarTransaccion(txVentaContado).catch(() => {});
+        }
+
         // Solo registrar en PagosPorVerificar si requiere validación bancaria o pago
         if (window.InventoryApp && window.InventoryApp.Firebase && typeof window.InventoryApp.Firebase.guardarPagoPorVerificar === 'function') {
             window.InventoryApp.Firebase.guardarPagoPorVerificar({
@@ -2540,6 +2576,7 @@ async function ejecutarFinalizacionCheckoutPOS() {
     if (typeof renderizarAuditoria === 'function') renderizarAuditoria(document.getElementById('auditoria-search') ? document.getElementById('auditoria-search').value : "");
     if (typeof renderizarResumenPerdidasEconomicas === 'function') renderizarResumenPerdidasEconomicas();
     if (typeof renderizarHistorialVentasAdmin === 'function') renderizarHistorialVentasAdmin();
+    if (typeof renderizarTransacciones === 'function') renderizarTransacciones();
     if (typeof actualizarBadgeVentasHoy === 'function') actualizarBadgeVentasHoy();
     if (typeof renderizarNotificaciones === 'function') renderizarNotificaciones();
     if (typeof actualizarBadgesNotificaciones === 'function') actualizarBadgesNotificaciones();

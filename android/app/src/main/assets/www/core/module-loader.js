@@ -26,17 +26,17 @@
         ],
         kiosco: [
             'modules/escaner-barras.js?v=20261122_scan_pay_v1',
-            'modules/kiosco.js?v=20261210_stock_integrity_v1'
+            'modules/kiosco.js?v=20261215_contado_pagos_v1'
         ],
         pos: [
-            'modules/pos.js?v=20261203_fix_stock_deuda_v1',
+            'modules/pos.js?v=20261215_contado_pagos_v1',
             'modules/escaner-barras.js?v=20261122_scan_pay_v1'
         ],
         caja: [
             'modules/caja-turnos.js?v=20261123_caja_opcional'
         ],
         historial: [
-            'modules/historial-ventas.js?v=20261210_stock_integrity_v2'
+            'modules/historial-ventas.js?v=20261215_contado_pagos_v1'
         ],
         inventario: [
             'modules/productos.js?v=20261210_stock_integrity_v2',
@@ -44,7 +44,7 @@
             `modules/reposicion-compras.js?v=${VERSION_LAZY}`
         ],
         transacciones: [
-            'modules/pagos-transacciones.js?v=20261210_stock_integrity_v2'
+            'modules/pagos-transacciones.js?v=20261215_contado_pagos_v1'
         ],
         facturas: [
             'modules/facturas.js?v=20261210_stock_integrity_v2'

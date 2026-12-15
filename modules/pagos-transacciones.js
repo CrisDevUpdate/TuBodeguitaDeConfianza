@@ -1128,14 +1128,42 @@ function extraerFechaISOTx(t) {
 function normalizarMetodoPagoTx(tipo) {
     if (!tipo) return 'Otro';
     const s = String(tipo).trim().toLowerCase();
-    if (s.includes('efectivo') && (s.includes('usd') || s.includes('dolar') || s.includes('$'))) return 'Efectivo USD';
-    if (s.includes('efectivo') && (s.includes('ves') || s.includes('bs') || s.includes('bolivar'))) return 'Efectivo VES';
+    if (s.includes('efectivo') && (s.includes('usd') || s.includes('dolar') || s.includes('dólar') || s.includes('$'))) return 'Efectivo USD';
+    if (s.includes('efectivo') && (s.includes('ves') || s.includes('bs') || s.includes('bolivar') || s.includes('bolívar'))) return 'Efectivo VES';
     if (s.includes('efectivo')) return 'Efectivo USD';
     if (s.includes('movil') || s.includes('móvil') || s.includes('pago movil')) return 'Pago Móvil';
     if (s.includes('transferencia') || s.includes('banco') || s.includes('bancaria')) return 'Transferencia Bancaria';
-    if (s.includes('punto') || s.includes('pos') || s.includes('tarjeta') || s.includes('debito') || s.includes('crédito')) return 'Punto de Venta';
+    if (s.includes('punto') || s.includes('biopago') || s.includes('tarjeta') || s.includes('debito') || s.includes('débito') || (s.includes('pos') && !s.includes('credito') && !s.includes('crédito'))) return 'Punto de Venta';
     if (s.includes('zelle')) return 'Zelle';
+    if (s === 'contado') return 'Efectivo USD';
     return tipo;
+}
+
+function esTransaccionSoloCreditoDeuda(t) {
+    if (!t) return false;
+    if (t.esCredito === true) return true;
+    const tipo = String(t.tipo || t.tipoPago || '').trim().toLowerCase();
+    if (!tipo) return false;
+    if (tipo.includes('tarjeta')) return false;
+    return tipo === 'crédito' || tipo === 'credito' || tipo === 'fiado' || tipo === 'crédito / fiado' || tipo === 'credito / fiado';
+}
+
+function esVentaContadoPagada(v) {
+    if (!v || typeof v !== 'object') return false;
+    const est = String(v.estado || '').trim().toUpperCase();
+    if (est === 'ANULADA' || est === 'RECHAZADA' || est === 'CANCELADA') return false;
+    if (v.esCredito === true) return false;
+    const mod = String(v.modalidad || '').trim().toUpperCase();
+    const tipo = String(v.tipo || '').trim().toLowerCase();
+    const tipoPago = String(v.tipoPago || '').trim().toLowerCase();
+    const metodoPago = String(v.metodoPago || '').trim().toLowerCase();
+    if (mod === 'CREDITO' || mod === 'CRÉDITO') return false;
+    if (tipo === 'crédito' || tipo === 'credito' || tipo === 'fiado') return false;
+    if (tipoPago === 'crédito' || tipoPago === 'credito' || tipoPago === 'fiado') return false;
+    if (metodoPago === 'crédito' || metodoPago === 'credito' || metodoPago === 'fiado') return false;
+    const montoUSD = Number(v.totalUSD ?? v.total ?? 0);
+    const montoVES = Number(v.totalVES || 0);
+    return montoUSD > 0 || montoVES > 0;
 }
 
 /**
@@ -1284,25 +1312,44 @@ function renderizarTransacciones(filtro = null) {
     const semanaInicioISO = `${dSemana.getFullYear()}-${pad(dSemana.getMonth() + 1)}-${pad(dSemana.getDate())}`;
     const esteMesISO = hoyISO.slice(0, 7); // YYYY-MM
 
-    // Obtener listado unificado de transacciones y abonos
+    // Obtener listado unificado de transacciones, abonos y ventas al contado
     const listadoTxBase = Array.isArray(AppState.transacciones) ? AppState.transacciones : (Array.isArray(transacciones) ? transacciones : []);
     const listadoAbonosBase = Array.isArray(AppState.abonos) ? AppState.abonos : [];
+    const listadoVentasBase = Array.isArray(AppState.ventas) ? AppState.ventas : (typeof ventas !== 'undefined' && Array.isArray(ventas) ? ventas : []);
 
-    // Deduplicar: asegurar que no se dupliquen transacciones y abonos
+    const refsGenericasTx = new Set([
+        '', 'N/A', 'S/R', 'SIN REF', 'EFECTIVO', 'EFECTIVO EN CAJA POS',
+        'VENTA-WEB', 'AUTO-SERVICIO', 'CRÉDITO-REGISTRADO', 'CREDITO-REGISTRADO'
+    ]);
+
+    // Deduplicar: asegurar que no se dupliquen transacciones, abonos y ventas al contado
     const txConocidas = new Set();
+    const listaUnificada = [];
+
     listadoTxBase.forEach(t => {
+        if (!t || esTransaccionSoloCreditoDeuda(t)) return;
+        listaUnificada.push(t);
         if (t.id) txConocidas.add(String(t.id));
-        if (t.referencia) txConocidas.add('REF:' + String(t.referencia).trim().toUpperCase());
+        if (t.pedidoId) txConocidas.add('VENTA:' + String(t.pedidoId));
+        if (t.ventaId) txConocidas.add('VENTA:' + String(t.ventaId));
+        const refUp = String(t.referencia || '').trim().toUpperCase();
+        if (refUp && !refsGenericasTx.has(refUp)) {
+            txConocidas.add('REF:' + refUp);
+        }
     });
 
-    const listaUnificada = [...listadoTxBase];
     listadoAbonosBase.forEach(a => {
+        if (!a) return;
+        const refUp = String(a.referencia || '').trim().toUpperCase();
         const yaExiste = (a.transaccionId && txConocidas.has(String(a.transaccionId))) ||
                          (a.id && txConocidas.has(String(a.id))) ||
-                         (a.referencia && txConocidas.has('REF:' + String(a.referencia).trim().toUpperCase()));
+                         (refUp && !refsGenericasTx.has(refUp) && txConocidas.has('REF:' + refUp));
         if (!yaExiste) {
+            const aboId = a.transaccionId || a.id || ('ABO_' + Date.now());
+            txConocidas.add(String(aboId));
+            if (refUp && !refsGenericasTx.has(refUp)) txConocidas.add('REF:' + refUp);
             listaUnificada.push({
-                id: a.transaccionId || a.id || ('ABO_' + Date.now()),
+                id: aboId,
                 clienteId: a.clienteId,
                 clienteNombre: a.clienteNombre || '',
                 tipo: a.metodo || 'Abono',
@@ -1314,6 +1361,51 @@ function renderizarTransacciones(filtro = null) {
                 fechaVerificacion: a.fechaAprobacion || null,
                 estado: a.estado || 'Pago agregado',
                 observacion: 'Abono registrado a cuenta'
+            });
+        }
+    });
+
+    // Incluir ventas al contado (históricas y actuales) que aún no tengan registro en transacciones
+    listadoVentasBase.forEach(v => {
+        if (!esVentaContadoPagada(v)) return;
+        const vId = String(v.id || '').trim();
+        const txVentaId = 'TX_VENTA_' + vId;
+        const refRaw = String(v.referencia || '').trim();
+        const refUp = refRaw.toUpperCase();
+        const yaExiste = (vId && (txConocidas.has(vId) || txConocidas.has(txVentaId) || txConocidas.has('VENTA:' + vId))) ||
+                         (refUp && !refsGenericasTx.has(refUp) && txConocidas.has('REF:' + refUp));
+        if (!yaExiste) {
+            if (vId) {
+                txConocidas.add(txVentaId);
+                txConocidas.add('VENTA:' + vId);
+            }
+            if (refUp && !refsGenericasTx.has(refUp)) txConocidas.add('REF:' + refUp);
+
+            const metodoRaw = String(v.metodoPago || v.tipoPago || v.metodoDetalle || v.tipo || 'Efectivo USD').trim();
+            const metodoFinal = metodoRaw.toLowerCase() === 'contado' ? 'Efectivo USD' : metodoRaw;
+            const estVenta = String(v.estado || '').trim().toUpperCase();
+            const esPendiente = estVenta === 'PENDIENTE' || estVenta === 'PENDIENTE_CONFIRMACION' || estVenta === 'PENDIENTE_VERIFICACION' || estVenta === 'CONFIRMANDO';
+            const mUSD = Number(v.totalUSD ?? v.total ?? 0);
+            const mVES = Number(v.totalVES || 0);
+            const tasaCalc = (mUSD > 0 && mVES > 0) ? Number((mVES / mUSD).toFixed(4)) : Number(v.tasaMomento || AppState.tasaActiva || 0);
+
+            listaUnificada.push({
+                id: txVentaId,
+                ventaId: vId,
+                pedidoId: vId,
+                esVentaContado: true,
+                esDesdeVenta: true,
+                clienteId: v.clienteId || 'Mostrador',
+                clienteNombre: v.clienteNombre || 'Cliente de Mostrador',
+                tipo: metodoFinal,
+                referencia: (refRaw && !refsGenericasTx.has(refUp)) ? refRaw : (vId ? `Venta #${vId}` : 'Venta Contado'),
+                montoVES: mVES,
+                montoUSD: mUSD,
+                tasaMomento: tasaCalc,
+                fecha: v.fecha || '',
+                timestamp: v.timestamp || v.createdAt || 0,
+                estado: esPendiente ? 'Confirmando' : 'Pago agregado',
+                observacion: `Venta al contado #${vId}`
             });
         }
     });
@@ -1565,17 +1657,19 @@ function renderizarTransacciones(filtro = null) {
             const estadoClass = (t.estado === 'Pago agregado' || t.estado === 'Aprobado')
                 ? 'transaction-approved'
                 : (t.estado === 'Fallido' || t.estado === 'Rechazado' ? 'transaction-failed' : 'transaction-pending');
+            const esVentaContado = Boolean(t.esVentaContado || t.esDesdeVenta || String(t.id || '').startsWith('TX_VENTA_'));
             const accion = (t.estado === 'Pago agregado' || t.estado === 'Aprobado')
                 ? `<div style="display:flex;gap:8px;align-items:center;">
-                    <span class="transaction-verified" style="color:var(--success); font-weight:600;"><i class="fas fa-check-circle"></i> Conciliado</span>
-                    <button type="button" class="btn btn-outline-danger btn-sm" onclick="eliminarTransaccion('${t.id}')" title="Eliminar transacción del historial"><i class="fas fa-trash-alt"></i></button>
+                    <span class="transaction-verified" style="color:var(--success); font-weight:600;"><i class="fas fa-check-circle"></i> ${esVentaContado ? 'Venta Contado' : 'Conciliado'}</span>
+                    ${!t.esDesdeVenta ? `<button type="button" class="btn btn-outline-danger btn-sm" onclick="eliminarTransaccion('${t.id}')" title="Eliminar transacción del historial"><i class="fas fa-trash-alt"></i></button>` : ''}
                 </div>`
                 : `<div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
-                    <button type="button" class="btn btn-warning btn-sm" onclick="editarTransaccion('${t.id}')" ${t.verificando ? 'disabled' : ''}><i class="fas fa-pen"></i> Editar</button>
+                    ${!t.esDesdeVenta ? `<button type="button" class="btn btn-warning btn-sm" onclick="editarTransaccion('${t.id}')" ${t.verificando ? 'disabled' : ''}><i class="fas fa-pen"></i> Editar</button>
                     <button type="button" class="btn btn-sm ${t.estado === 'Fallido' || t.estado === 'Rechazado' ? 'btn-danger' : 'btn-warning'}" onclick="procesarVerificacionTransaccion('${t.id}')" ${t.verificando ? 'disabled' : ''}>${t.verificando ? '<i class="fas fa-spinner fa-spin"></i> Verificando...' : '<i class="fas fa-rotate"></i> Reintentar'}</button>
-                    <button type="button" class="btn btn-outline-danger btn-sm" onclick="eliminarTransaccion('${t.id}')" title="Eliminar transacción del historial"><i class="fas fa-trash-alt"></i></button>
+                    <button type="button" class="btn btn-outline-danger btn-sm" onclick="eliminarTransaccion('${t.id}')" title="Eliminar transacción del historial"><i class="fas fa-trash-alt"></i></button>` : `<span class="transaction-badge transaction-pending">Por verificar</span>`}
                 </div>`;
             const tipoStr = typeof escaparHtmlInventario === 'function' ? escaparHtmlInventario(t.tipo || 'Pago') : (t.tipo || 'Pago');
+            const badgeVentaHtml = esVentaContado ? ' <span class="badge" style="background:#dcfce7; color:#15803d; font-size:0.68rem; padding:1px 6px; border-radius:999px; font-weight:700; margin-left:4px;">Contado</span>' : '';
             const refStr = typeof escaparHtmlInventario === 'function' ? escaparHtmlInventario(t.referencia || 'S/R') : (t.referencia || 'S/R');
             const tasaMom = Number(t.tasaMomento || tasaActivaHoy || 1);
             let mUSD = Number(t.montoUSD || 0);
@@ -1586,7 +1680,7 @@ function renderizarTransacciones(filtro = null) {
             return `<tr>
                 <td>${t.fecha || ''}</td>
                 <td>${cliente}</td>
-                <td>${tipoStr}</td>
+                <td>${tipoStr}${badgeVentaHtml}</td>
                 <td><strong>${refStr}</strong></td>
                 <td class="num">Bs. ${mVES.toLocaleString('es-VE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
                 <td class="num">$${mUSD.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
@@ -1630,6 +1724,7 @@ function renderizarTransacciones(filtro = null) {
             if (esConciliado) statusIcon = '<i class="fas fa-circle-check" style="color:#16a34a;"></i>';
             else if (t.estado === 'Fallido' || t.estado === 'Rechazado') statusIcon = '<i class="fas fa-circle-xmark" style="color:#dc2626;"></i>';
 
+            const esVentaContado = Boolean(t.esVentaContado || t.esDesdeVenta || String(t.id || '').startsWith('TX_VENTA_'));
             return `
                 <div class="transacciones-item-card tx-card ${estadoClass}">
                     <div class="transacciones-item-header">
@@ -1643,6 +1738,7 @@ function renderizarTransacciones(filtro = null) {
                     <div class="transacciones-item-body">
                         <div class="transacciones-item-tags">
                             <span class="badge-tipo"><i class="fas fa-wallet"></i> ${tipoStr}</span>
+                            ${esVentaContado ? '<span class="badge" style="background:#dcfce7; color:#15803d; font-size:0.7rem; padding:2px 7px; border-radius:999px; font-weight:700;">Venta Contado</span>' : ''}
                             <span class="badge-ref">Ref: <strong>${refStr}</strong></span>
                             <span class="transaction-badge ${estadoClass}">${t.estado || 'Confirmando'}</span>
                         </div>
@@ -1652,6 +1748,7 @@ function renderizarTransacciones(filtro = null) {
                         </div>
                     </div>
 
+                    ${!t.esDesdeVenta ? `
                     <div class="transacciones-item-actions" style="display:flex; gap:6px; flex-wrap:wrap; margin-top:8px;">
                         ${!esConciliado ? `
                             <button type="button" class="btn btn-warning btn-sm" onclick="editarTransaccion('${t.id}')" ${t.verificando ? 'disabled' : ''}>
@@ -1665,6 +1762,7 @@ function renderizarTransacciones(filtro = null) {
                             <i class="fas fa-trash-alt"></i> Eliminar
                         </button>
                     </div>
+                    ` : ''}
                 </div>
             `;
         }).join('');

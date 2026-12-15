@@ -1484,9 +1484,12 @@ async function deshacerVentaCompra(ventaId, clienteIdOpcional) {
     const refsGenericas = new Set(['', 'n/a', 'sin ref', 'crédito-registrado', 'credito-registrado', 'cuenta corriente', 'venta-web', 'crédito auto-servicio', 'credito auto-servicio', 'efectivo', 'efectivo-usd', 'efectivo-ves']);
     const refVentaLimpia = String(venta.referencia || '').trim().toLowerCase();
     const usarRefUnica = Boolean(refVentaLimpia && !refsGenericas.has(refVentaLimpia));
+    const txVentaIdEliminar = 'TX_VENTA_' + String(venta.id);
     if (Array.isArray(AppState.transacciones)) {
         AppState.transacciones = AppState.transacciones.filter(t =>
             String(t.id) !== String(venta.id) &&
+            String(t.id) !== txVentaIdEliminar &&
+            String(t.ventaId) !== String(venta.id) &&
             String(t.pedidoId) !== String(venta.id) &&
             (!usarRefUnica || String(t.referencia || '').trim().toLowerCase() !== refVentaLimpia)
         );
@@ -1494,6 +1497,8 @@ async function deshacerVentaCompra(ventaId, clienteIdOpcional) {
     if (typeof transacciones !== 'undefined' && Array.isArray(transacciones)) {
         transacciones = transacciones.filter(t =>
             String(t.id) !== String(venta.id) &&
+            String(t.id) !== txVentaIdEliminar &&
+            String(t.ventaId) !== String(venta.id) &&
             String(t.pedidoId) !== String(venta.id) &&
             (!usarRefUnica || String(t.referencia || '').trim().toLowerCase() !== refVentaLimpia)
         );
@@ -1511,8 +1516,10 @@ async function deshacerVentaCompra(ventaId, clienteIdOpcional) {
         }
         if (typeof window.InventoryApp.Firebase.eliminarTransaccion === 'function') {
             window.InventoryApp.Firebase.eliminarTransaccion(venta.id).catch(() => {});
+            window.InventoryApp.Firebase.eliminarTransaccion(txVentaIdEliminar).catch(() => {});
         }
     }
+    if (typeof renderizarTransacciones === 'function') renderizarTransacciones();
 
     // 5. Guardar en almacenamiento local
     if (window.InventoryApp?.Persistence?.guardar) {

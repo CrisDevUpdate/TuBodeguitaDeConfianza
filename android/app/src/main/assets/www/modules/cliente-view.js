@@ -1498,29 +1498,38 @@ async function ejecutarCompraConfirmadaCliente() {
         }
     }
 
-    // 5. Registrar en transacciones contables
-    if (Array.isArray(AppState.transacciones)) {
+    // 5. Registrar en transacciones contables solo cuando es pago al contado (no deuda a crédito)
+    if (!esCredito && Array.isArray(AppState.transacciones)) {
+        const esEfectivoCli = String(tipoPago || '').toLowerCase().includes('efectivo');
         const nuevaTx = {
-            id: 'TX_' + Date.now(),
+            id: 'TX_VENTA_' + nuevoPedidoId,
+            ventaId: nuevoPedidoId,
             pedidoId: nuevoPedidoId,
+            esVentaContado: true,
             clienteId: cliExistente.id || clienteCedula,
             clienteCedula: cliExistente.cedula || clienteCedula,
             clienteNombre: cliExistente.nombre || usuario.nombre,
-            tipo: esCredito ? 'Crédito' : tipoPago,
-            tipoPago: esCredito ? 'Crédito' : tipoPago,
-            esCredito: esCredito,
-            referencia: referencia || (esCredito ? 'CRÉDITO-REGISTRADO' : 'VENTA-WEB'),
+            tipo: tipoPago,
+            tipoPago: tipoPago,
+            esCredito: false,
+            referencia: referencia || `Venta #${nuevoPedidoId}`,
             montoVES: totalVES,
             montoUSD: totalUSD,
             tasaMomento: tasa,
             fecha: fechaHora,
-            estado: esCredito ? 'Confirmado' : 'Confirmando',
+            timestamp: Date.now(),
+            estado: esEfectivoCli ? 'Pago agregado' : 'Confirmando',
             verificando: false,
-            observacion: esCredito
-                ? `Compra #${nuevoPedidoId} a crédito procesada para ${usuario.nombre}. Stock descontado automáticamente.`
+            observacion: esEfectivoCli
+                ? `Compra al contado #${nuevoPedidoId} en efectivo para ${usuario.nombre}.`
                 : `Compra #${nuevoPedidoId} por verificar pago para ${usuario.nombre}. Pendiente de confirmación bancaria.`
         };
-        AppState.transacciones.push(nuevaTx);
+        if (!AppState.transacciones.some(t => t && t.id === nuevaTx.id)) {
+            AppState.transacciones.unshift(nuevaTx);
+        }
+        if (window.InventoryApp?.Firebase?.guardarTransaccion) {
+            window.InventoryApp.Firebase.guardarTransaccion(nuevaTx).catch(() => {});
+        }
     }
 
     // 6. Notificación asíncrona al backend / API

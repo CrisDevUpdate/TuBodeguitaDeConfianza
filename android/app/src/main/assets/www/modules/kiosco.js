@@ -1332,6 +1332,41 @@
                 }
             }
 
+            // 4B. Si es Contado, registrar el cobro en el Historial de Pagos / Transacciones
+            if (!esCredito) {
+                const tasaKiosco = (totalUSD > 0 && totalVES > 0)
+                    ? Number((totalVES / totalUSD).toFixed(4))
+                    : Number(window.AppState?.tasaActiva || window.AppState?.tasaUSD_BCV || 0);
+                const txVentaKiosco = {
+                    id: 'TX_VENTA_' + pedidoId,
+                    ventaId: pedidoId,
+                    pedidoId: pedidoId,
+                    esVentaContado: true,
+                    clienteId: finalClienteId,
+                    clienteCedula: clienteExistente?.cedula || cedKiosco,
+                    clienteNombre: finalClienteNombre,
+                    tipo: nuevaVentaKiosco.metodoPago,
+                    tipoPago: nuevaVentaKiosco.metodoPago,
+                    referencia: referencia || `Venta #${pedidoId}`,
+                    montoUSD: Number(totalUSD || 0),
+                    montoVES: Number(totalVES || 0),
+                    tasaMomento: tasaKiosco,
+                    fecha: fechaHora,
+                    timestamp: Date.now(),
+                    estado: 'Pago agregado',
+                    verificando: false,
+                    origen: 'Auto-servicio de Confianza',
+                    observacion: `Pago de venta al contado Auto-servicio #${pedidoId}`
+                };
+                if (!Array.isArray(window.AppState.transacciones)) window.AppState.transacciones = [];
+                if (!window.AppState.transacciones.some(t => t && t.id === txVentaKiosco.id)) {
+                    window.AppState.transacciones.unshift(txVentaKiosco);
+                }
+                if (window.InventoryApp?.Firebase?.guardarTransaccion) {
+                    window.InventoryApp.Firebase.guardarTransaccion(txVentaKiosco).catch(() => {});
+                }
+            }
+
             // 5. Sincronizar atómicamente venta + stock en Firebase Firestore
             if (window.InventoryApp?.Firebase?.registrarVenta) {
                 try {
@@ -1364,6 +1399,7 @@
             if (typeof renderizarInventario === 'function') renderizarInventario();
             if (typeof renderizarClientes === 'function') renderizarClientes();
             if (typeof renderizarHistorialVentasAdmin === 'function') renderizarHistorialVentasAdmin();
+            if (typeof renderizarTransacciones === 'function') renderizarTransacciones();
             if (typeof actualizarBadgeVentasHoy === 'function') actualizarBadgeVentasHoy();
 
             // 8. Guardar en persistencia local
