@@ -1,0 +1,728 @@
+/* ==========================================================================
+   VISUAL STYLE ENGINE — ESTILOS ARQUITECTÓNICOS, TIPOGRAFÍA, BORDES Y DENSIDAD
+   Controlado por atributos en <html>:
+     - data-ui-style:   "modern" | "editorial" | "soft" | "glass" | "brutal"
+     - data-ui-radius:  "sharp" | "balanced" | "rounded"
+     - data-ui-font:    "sans" | "editorial" | "system" | "mono"
+     - data-ui-density: "compact" | "normal" | "spacious"
+   100% capa visual — no altera lógica, formularios, eventos ni flujos.
+   ========================================================================== */
+
+:root {
+    --ui-radius-card: 14px;
+    --ui-radius-btn: 10px;
+    --ui-radius-input: 10px;
+    --ui-radius-modal: 20px;
+    --ui-border-width: 1px;
+    --ui-card-border: var(--border-light, #e2e8f0);
+    --ui-card-shadow: 0 2px 8px rgba(15, 23, 42, 0.05);
+    --ui-btn-shadow: 0 1px 2px rgba(15, 23, 42, 0.06);
+    --ui-font-body: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+    --ui-font-heading: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+    --ui-density-card-pad: 18px;
+    --ui-density-gap: 14px;
+    --ui-density-btn-py: 10px;
+}
+
+/* ==========================================================================
+   1. ESTILOS ARQUITECTÓNICOS (PRESETS DE DISEÑO)
+   ========================================================================== */
+
+/* 1A. Moderno Fintech (Equilibrado por defecto) */
+html[data-ui-style="modern"] {
+    --ui-radius-card: 14px;
+    --ui-radius-btn: 10px;
+    --ui-radius-input: 10px;
+    --ui-radius-modal: 20px;
+    --ui-border-width: 1px;
+    --ui-card-shadow: 0 2px 10px rgba(15, 23, 42, 0.05);
+    --ui-btn-shadow: 0 2px 6px rgba(15, 23, 42, 0.08);
+}
+
+/* 1B. Editorial Clásico (Esquinas rectas, serifa, líneas finas) */
+html[data-ui-style="editorial"] {
+    --ui-radius-card: 2px;
+    --ui-radius-btn: 2px;
+    --ui-radius-input: 2px;
+    --ui-radius-modal: 4px;
+    --ui-border-width: 1px;
+    --ui-card-shadow: inset 0 0 0 1px rgba(148, 163, 184, 0.18);
+    --ui-btn-shadow: none;
+}
+
+/* 1C. Suave Orgánico (Curvas generosas, botones tipo píldora, aireado) */
+html[data-ui-style="soft"] {
+    --ui-radius-card: 22px;
+    --ui-radius-btn: 999px;
+    --ui-radius-input: 16px;
+    --ui-radius-modal: 28px;
+    --ui-border-width: 1px;
+    --ui-card-shadow: 0 10px 26px -8px rgba(15, 23, 42, 0.09), 0 2px 6px rgba(15, 23, 42, 0.04);
+    --ui-btn-shadow: 0 6px 14px -4px rgba(15, 23, 42, 0.14);
+}
+
+/* 1D. Cristal Translúcido (Glassmorphism) */
+html[data-ui-style="glass"] {
+    --ui-radius-card: 18px;
+    --ui-radius-btn: 12px;
+    --ui-radius-input: 12px;
+    --ui-radius-modal: 24px;
+    --ui-border-width: 1px;
+    --ui-card-shadow: 0 12px 32px -10px rgba(15, 23, 42, 0.14), inset 0 1px 0 rgba(255, 255, 255, 0.65);
+    --ui-btn-shadow: 0 6px 16px -4px rgba(37, 99, 235, 0.22);
+}
+
+/* 1E. Audaz Neo-Brutal (Bordes sólidos 2px, sombras duras desplazadas) */
+html[data-ui-style="brutal"] {
+    --ui-radius-card: 6px;
+    --ui-radius-btn: 6px;
+    --ui-radius-input: 6px;
+    --ui-radius-modal: 8px;
+    --ui-border-width: 2px;
+    --ui-card-shadow: 4px 4px 0px rgba(15, 23, 42, 0.85);
+    --ui-btn-shadow: 3px 3px 0px rgba(15, 23, 42, 0.85);
+}
+
+html.dark-theme[data-ui-style="brutal"],
+html[data-mode="dark"][data-ui-style="brutal"] {
+    --ui-card-shadow: 4px 4px 0px rgba(148, 163, 184, 0.55);
+    --ui-btn-shadow: 3px 3px 0px rgba(148, 163, 184, 0.55);
+}
+
+/* ==========================================================================
+   2. OVERRIDES GRANULARES: ESQUINAS, TIPOGRAFÍA Y DENSIDAD
+   ========================================================================== */
+
+/* Esquinas */
+html[data-ui-radius="sharp"] {
+    --ui-radius-card: 0px;
+    --ui-radius-btn: 0px;
+    --ui-radius-input: 0px;
+    --ui-radius-modal: 4px;
+}
+
+html[data-ui-radius="balanced"] {
+    --ui-radius-card: 14px;
+    --ui-radius-btn: 10px;
+    --ui-radius-input: 10px;
+    --ui-radius-modal: 20px;
+}
+
+html[data-ui-radius="rounded"] {
+    --ui-radius-card: 22px;
+    --ui-radius-btn: 999px;
+    --ui-radius-input: 16px;
+    --ui-radius-modal: 28px;
+}
+
+/* Tipografía */
+html[data-ui-font="sans"] {
+    --ui-font-body: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+    --ui-font-heading: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+}
+
+html[data-ui-font="editorial"] {
+    --ui-font-body: 'EB Garamond', Georgia, 'Times New Roman', serif;
+    --ui-font-heading: 'Newsreader', Georgia, 'Times New Roman', serif;
+}
+
+html[data-ui-font="system"] {
+    --ui-font-body: 'Segoe UI', system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+    --ui-font-heading: 'Segoe UI', system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+}
+
+html[data-ui-font="mono"] {
+    --ui-font-body: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+    --ui-font-heading: 'Spline Sans Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+/* Densidad */
+html[data-ui-density="compact"] {
+    --ui-density-card-pad: 12px;
+    --ui-density-gap: 10px;
+    --ui-density-btn-py: 8px;
+}
+
+html[data-ui-density="normal"] {
+    --ui-density-card-pad: 18px;
+    --ui-density-gap: 14px;
+    --ui-density-btn-py: 10px;
+}
+
+html[data-ui-density="spacious"] {
+    --ui-density-card-pad: 24px;
+    --ui-density-gap: 20px;
+    --ui-density-btn-py: 13px;
+}
+
+/* ==========================================================================
+   3. APLICACIÓN SEGURA GLOBAL (SOLO ESTILO — NUNCA LAYOUT CRÍTICO)
+   ========================================================================== */
+
+/* Tipografía global */
+html[data-ui-font] body {
+    font-family: var(--ui-font-body) !important;
+}
+
+html[data-ui-font] h1,
+html[data-ui-font] h2,
+html[data-ui-font] h3,
+html[data-ui-font] h4,
+html[data-ui-font] .brand-title,
+html[data-ui-font] .cf-header-title,
+html[data-ui-font] .pe-user-name,
+html[data-ui-font] .pe-section-title {
+    font-family: var(--ui-font-heading) !important;
+}
+
+html[data-ui-font="editorial"] body {
+    letter-spacing: 0.005em;
+}
+
+html[data-ui-font="mono"] h1,
+html[data-ui-font="mono"] h2,
+html[data-ui-font="mono"] h3,
+html[data-ui-font="mono"] .cf-header-title {
+    letter-spacing: -0.03em;
+}
+
+/* Tarjetas, paneles y contenedores de superficie */
+html[data-ui-style] .card,
+html[data-ui-style] .stat-card,
+html[data-ui-style] .kpi-card,
+html[data-ui-style] .product-card,
+html[data-ui-style] .cliente-prod-card,
+html[data-ui-style] .admin-theme-card,
+html[data-ui-style] .theme-selector-card,
+html[data-ui-style] .cm-wallet-card,
+html[data-ui-style] .cm-history-card,
+html[data-ui-style] .cm-kpi-card,
+html[data-ui-style] .cliente-cart-item-row,
+html[data-ui-style] #modal-cliente-carrito .cf-total-card,
+html[data-ui-style] #modal-cliente-carrito .cf-empty-state,
+html[data-ui-style] #cliente-perfil .pe-card {
+    border-radius: var(--ui-radius-card) !important;
+    box-shadow: var(--ui-card-shadow) !important;
+    transition: border-radius 180ms ease, box-shadow 180ms ease, border-color 180ms ease, background-color 180ms ease;
+}
+
+/* Botones principales y de acción (respeta botones circulares de cierre/cámara) */
+html[data-ui-style] .btn:not(.btn-modal-close):not(.cf-close-btn):not(.pe-avatar-cam-btn),
+html[data-ui-style] .tab-btn,
+html[data-ui-style] .cliente-tab-btn,
+html[data-ui-style] #cliente-perfil .pe-btn,
+html[data-ui-style] #modal-cliente-carrito #btn-cliente-confirmar-pedido,
+html[data-ui-style] #modal-cliente-carrito #btn-cliente-enviar-encargo {
+    border-radius: var(--ui-radius-btn) !important;
+    box-shadow: var(--ui-btn-shadow);
+    font-family: var(--ui-font-body);
+}
+
+/* Inputs, Selects y Textareas */
+html[data-ui-style] input:not([type="radio"]):not([type="checkbox"]):not([type="color"]),
+html[data-ui-style] select,
+html[data-ui-style] textarea,
+html[data-ui-style] #cliente-perfil .pe-input,
+html[data-ui-style] #modal-cliente-carrito #cliente-tipo-pago,
+html[data-ui-style] #modal-cliente-carrito #cliente-pago-referencia,
+html[data-ui-style] #modal-cliente-carrito #cliente-pago-comentario {
+    border-radius: var(--ui-radius-input) !important;
+    font-family: var(--ui-font-body);
+}
+
+/* Modales en escritorio (en móvil mantienen esquinas inferiores rectas de bottom-sheet) */
+@media (min-width: 641px) {
+    html[data-ui-style] .modal-content,
+    html[data-ui-style] #modal-cliente-carrito .cliente-cart-modal-content {
+        border-radius: var(--ui-radius-modal) !important;
+    }
+}
+
+@media (max-width: 640px) {
+    html[data-ui-style] .modal-content,
+    html[data-ui-style] #modal-cliente-carrito .cliente-cart-modal-content {
+        border-radius: var(--ui-radius-modal) var(--ui-radius-modal) 0 0 !important;
+    }
+}
+
+/* Cabecera principal */
+html[data-ui-style] header.bodeguita-main-header {
+    border-radius: var(--ui-radius-card) !important;
+}
+
+/* --- Personalidad Específica: EDITORIAL CLÁSICO --- */
+html[data-ui-style="editorial"] .card,
+html[data-ui-style="editorial"] .product-card,
+html[data-ui-style="editorial"] .cliente-prod-card,
+html[data-ui-style="editorial"] .admin-theme-card,
+html[data-ui-style="editorial"] .cm-wallet-card,
+html[data-ui-style="editorial"] .cm-history-card {
+    border-width: 1px !important;
+    border-color: var(--border, #cbd5e1) !important;
+}
+
+html[data-ui-style="editorial"] .btn-primary,
+html[data-ui-style="editorial"] .btn-success {
+    letter-spacing: 0.04em;
+}
+
+/* --- Personalidad Específica: CRISTAL TRANSLÚCIDO (GLASS) --- */
+html[data-ui-style="glass"] body {
+    background-image:
+        radial-gradient(circle at 12% 14%, rgba(37, 99, 235, 0.13), transparent 42%),
+        radial-gradient(circle at 86% 18%, rgba(16, 185, 129, 0.11), transparent 44%),
+        radial-gradient(circle at 50% 92%, rgba(99, 102, 241, 0.1), transparent 48%);
+    background-attachment: fixed;
+}
+
+html.dark-theme[data-ui-style="glass"] body,
+html[data-mode="dark"][data-ui-style="glass"] body {
+    background-image:
+        radial-gradient(circle at 15% 15%, rgba(59, 130, 246, 0.18), transparent 42%),
+        radial-gradient(circle at 85% 20%, rgba(16, 185, 129, 0.14), transparent 45%),
+        radial-gradient(circle at 50% 90%, rgba(139, 92, 246, 0.14), transparent 50%);
+}
+
+html[data-ui-style="glass"] .card,
+html[data-ui-style="glass"] .stat-card,
+html[data-ui-style="glass"] .kpi-card,
+html[data-ui-style="glass"] .product-card,
+html[data-ui-style="glass"] .cliente-prod-card,
+html[data-ui-style="glass"] .admin-theme-card,
+html[data-ui-style="glass"] .cm-wallet-card,
+html[data-ui-style="glass"] .cm-history-card,
+html[data-ui-style="glass"] #cliente-perfil .pe-card {
+    background: rgba(255, 255, 255, 0.74) !important;
+    backdrop-filter: blur(14px) saturate(135%);
+    -webkit-backdrop-filter: blur(14px) saturate(135%);
+    border: 1px solid rgba(255, 255, 255, 0.72) !important;
+}
+
+html.dark-theme[data-ui-style="glass"] .card,
+html.dark-theme[data-ui-style="glass"] .stat-card,
+html.dark-theme[data-ui-style="glass"] .kpi-card,
+html.dark-theme[data-ui-style="glass"] .product-card,
+html.dark-theme[data-ui-style="glass"] .cliente-prod-card,
+html.dark-theme[data-ui-style="glass"] .admin-theme-card,
+html.dark-theme[data-ui-style="glass"] .cm-wallet-card,
+html.dark-theme[data-ui-style="glass"] .cm-history-card,
+html.dark-theme[data-ui-style="glass"] #cliente-perfil .pe-card,
+html[data-mode="dark"][data-ui-style="glass"] .card,
+html[data-mode="dark"][data-ui-style="glass"] #cliente-perfil .pe-card {
+    background: rgba(19, 27, 46, 0.72) !important;
+    border: 1px solid rgba(148, 163, 184, 0.24) !important;
+}
+
+/* --- Personalidad Específica: AUDAZ NEO-BRUTAL --- */
+html[data-ui-style="brutal"] .card,
+html[data-ui-style="brutal"] .stat-card,
+html[data-ui-style="brutal"] .kpi-card,
+html[data-ui-style="brutal"] .product-card,
+html[data-ui-style="brutal"] .cliente-prod-card,
+html[data-ui-style="brutal"] .admin-theme-card,
+html[data-ui-style="brutal"] .cm-wallet-card,
+html[data-ui-style="brutal"] .cm-history-card,
+html[data-ui-style="brutal"] .cliente-cart-item-row,
+html[data-ui-style="brutal"] #modal-cliente-carrito .cf-total-card,
+html[data-ui-style="brutal"] #modal-cliente-carrito .cf-empty-state,
+html[data-ui-style="brutal"] #cliente-perfil .pe-card {
+    border: 2px solid #0f172a !important;
+}
+
+html.dark-theme[data-ui-style="brutal"] .card,
+html.dark-theme[data-ui-style="brutal"] .stat-card,
+html.dark-theme[data-ui-style="brutal"] .kpi-card,
+html.dark-theme[data-ui-style="brutal"] .product-card,
+html.dark-theme[data-ui-style="brutal"] .cliente-prod-card,
+html.dark-theme[data-ui-style="brutal"] .admin-theme-card,
+html.dark-theme[data-ui-style="brutal"] .cm-wallet-card,
+html.dark-theme[data-ui-style="brutal"] .cm-history-card,
+html.dark-theme[data-ui-style="brutal"] .cliente-cart-item-row,
+html.dark-theme[data-ui-style="brutal"] #modal-cliente-carrito .cf-total-card,
+html.dark-theme[data-ui-style="brutal"] #modal-cliente-carrito .cf-empty-state,
+html.dark-theme[data-ui-style="brutal"] #cliente-perfil .pe-card,
+html[data-mode="dark"][data-ui-style="brutal"] .card,
+html[data-mode="dark"][data-ui-style="brutal"] #cliente-perfil .pe-card {
+    border: 2px solid #cbd5e1 !important;
+}
+
+html[data-ui-style="brutal"] .btn:not(.btn-modal-close):not(.cf-close-btn):not(.pe-avatar-cam-btn),
+html[data-ui-style="brutal"] #cliente-perfil .pe-btn,
+html[data-ui-style="brutal"] #modal-cliente-carrito #btn-cliente-confirmar-pedido,
+html[data-ui-style="brutal"] #modal-cliente-carrito #btn-cliente-enviar-encargo {
+    border: 2px solid #0f172a !important;
+    font-weight: 800 !important;
+}
+
+html.dark-theme[data-ui-style="brutal"] .btn:not(.btn-modal-close):not(.cf-close-btn):not(.pe-avatar-cam-btn),
+html.dark-theme[data-ui-style="brutal"] #cliente-perfil .pe-btn {
+    border: 2px solid #e2e8f0 !important;
+}
+
+html[data-ui-style="brutal"] .btn:not(.btn-modal-close):not(.cf-close-btn):not(.pe-avatar-cam-btn):active,
+html[data-ui-style="brutal"] #cliente-perfil .pe-btn:active {
+    transform: translate(2px, 2px);
+    box-shadow: 1px 1px 0px rgba(15, 23, 42, 0.85) !important;
+}
+
+html[data-ui-style="brutal"] input:not([type="radio"]):not([type="checkbox"]):not([type="color"]),
+html[data-ui-style="brutal"] select,
+html[data-ui-style="brutal"] textarea,
+html[data-ui-style="brutal"] #cliente-perfil .pe-input {
+    border: 2px solid #0f172a !important;
+}
+
+html.dark-theme[data-ui-style="brutal"] input:not([type="radio"]):not([type="checkbox"]):not([type="color"]),
+html.dark-theme[data-ui-style="brutal"] select,
+html.dark-theme[data-ui-style="brutal"] textarea,
+html.dark-theme[data-ui-style="brutal"] #cliente-perfil .pe-input {
+    border: 2px solid #94a3b8 !important;
+}
+
+/* --- Densidad Aplicada de Forma Segura --- */
+html[data-ui-density="compact"] .card,
+html[data-ui-density="compact"] .admin-theme-card {
+    padding: 13px !important;
+}
+
+html[data-ui-density="compact"] #cliente-perfil .pe-main {
+    padding: 16px !important;
+}
+
+html[data-ui-density="compact"] #cliente-perfil .pe-grid,
+html[data-ui-density="compact"] #cliente-perfil .pe-rail,
+html[data-ui-density="compact"] #cliente-perfil .pe-workspace,
+html[data-ui-density="compact"] #cliente-perfil .pe-forms-grid {
+    gap: 14px !important;
+}
+
+html[data-ui-density="spacious"] .card,
+html[data-ui-density="spacious"] .admin-theme-card {
+    padding: 24px !important;
+}
+
+html[data-ui-density="spacious"] #cliente-perfil .pe-main {
+    padding: 34px 28px !important;
+}
+
+html[data-ui-density="spacious"] #cliente-perfil .pe-grid,
+html[data-ui-density="spacious"] #cliente-perfil .pe-rail,
+html[data-ui-density="spacious"] #cliente-perfil .pe-workspace,
+html[data-ui-density="spacious"] #cliente-perfil .pe-forms-grid {
+    gap: 28px !important;
+}
+
+/* ==========================================================================
+   4. CONTROLES DE CONFIGURACIÓN DE ESTILO (CLIENTE + ADMIN)
+   ========================================================================== */
+
+.vs-section {
+    margin-top: 20px;
+    padding-top: 18px;
+    border-top: 1px solid var(--pe-border-soft, var(--border-light, #e2e8f0));
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+}
+
+.vs-section-head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 10px;
+    flex-wrap: wrap;
+}
+
+.vs-section-title {
+    margin: 0;
+    font-size: 15px;
+    line-height: 21px;
+    font-weight: 700;
+    color: var(--pe-text, var(--text-main, #0f172a));
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+}
+
+.vs-section-title i {
+    color: var(--pe-primary, var(--primary-accent, #2563eb));
+    font-size: 14px;
+}
+
+.vs-section-sub {
+    margin: 2px 0 0 0;
+    font-size: 13px;
+    line-height: 18px;
+    color: var(--pe-text-muted, var(--text-muted, #64748b));
+}
+
+.vs-reset-btn {
+    background: transparent;
+    border: 1px solid var(--pe-border, var(--border, #cbd5e1));
+    color: var(--pe-text-muted, var(--text-muted, #64748b));
+    padding: 5px 10px;
+    min-height: 32px;
+    font-size: 12px;
+    font-weight: 600;
+    border-radius: var(--ui-radius-btn, 8px);
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    transition: border-color 140ms ease, color 140ms ease, background-color 140ms ease;
+}
+
+.vs-reset-btn:hover {
+    border-color: var(--pe-primary, var(--primary-accent, #2563eb));
+    color: var(--pe-primary, var(--primary-accent, #2563eb));
+}
+
+/* Grilla de 5 Estilos Arquitectónicos */
+.vs-style-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+}
+
+@media (min-width: 640px) {
+    .vs-style-grid {
+        grid-template-columns: repeat(5, minmax(0, 1fr));
+    }
+}
+
+.vs-style-card {
+    text-align: left;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 12px;
+    background: var(--pe-surface, var(--card-bg, #ffffff));
+    border: 1px solid var(--pe-border, var(--border, #cbd5e1));
+    border-radius: var(--ui-radius-btn, 10px);
+    cursor: pointer;
+    min-height: 112px;
+    color: var(--pe-text, var(--text-main, #0f172a));
+    transition: border-color 140ms ease, background-color 140ms ease, transform 140ms ease;
+}
+
+.vs-style-card:hover {
+    border-color: var(--pe-primary, var(--primary-accent, #2563eb));
+    transform: translateY(-1px);
+}
+
+.vs-style-card:focus-visible {
+    outline: 2px solid var(--pe-primary, var(--primary-accent, #2563eb));
+    outline-offset: 2px;
+}
+
+.vs-style-card.is-active {
+    border: 2px solid var(--pe-primary, var(--primary-accent, #2563eb));
+    background: var(--pe-surface-low, rgba(37, 99, 235, 0.06));
+    padding: 11px;
+}
+
+/* Miniatura visual real de cada estilo (muestra forma, sombra y borde) */
+.vs-mini-preview {
+    width: 100%;
+    height: 36px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 6px 8px;
+    box-sizing: border-box;
+    background: var(--pe-bg, var(--bg-color, #f8fafc));
+    border: 1px solid var(--pe-border, var(--border, #cbd5e1));
+}
+
+.vs-mini-lines {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    width: 52%;
+}
+
+.vs-mini-line {
+    height: 4px;
+    background: var(--pe-text, var(--text-main, #0f172a));
+    opacity: 0.72;
+    border-radius: 2px;
+}
+
+.vs-mini-line.is-short {
+    width: 65%;
+    opacity: 0.35;
+}
+
+.vs-mini-cta {
+    width: 24px;
+    height: 12px;
+    background: var(--pe-primary, var(--primary-accent, #2563eb));
+}
+
+/* Estética individual en miniatura */
+.vs-mini-preview.preview-modern {
+    border-radius: 8px;
+    box-shadow: 0 2px 5px rgba(15, 23, 42, 0.08);
+}
+.vs-mini-preview.preview-modern .vs-mini-cta { border-radius: 4px; }
+
+.vs-mini-preview.preview-editorial {
+    border-radius: 0;
+    box-shadow: inset 0 0 0 1px rgba(148, 163, 184, 0.35);
+}
+.vs-mini-preview.preview-editorial .vs-mini-cta { border-radius: 0; }
+.vs-mini-preview.preview-editorial .vs-mini-line { border-radius: 0; }
+
+.vs-mini-preview.preview-soft {
+    border-radius: 14px;
+    box-shadow: 0 5px 12px -4px rgba(15, 23, 42, 0.16);
+}
+.vs-mini-preview.preview-soft .vs-mini-cta { border-radius: 999px; }
+
+.vs-mini-preview.preview-glass {
+    border-radius: 10px;
+    background: linear-gradient(135deg, rgba(37, 99, 235, 0.14), rgba(16, 185, 129, 0.14));
+    border: 1px solid rgba(148, 163, 184, 0.55);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.65);
+}
+.vs-mini-preview.preview-glass .vs-mini-cta { border-radius: 6px; opacity: 0.9; }
+
+.vs-mini-preview.preview-brutal {
+    border-radius: 3px;
+    border: 2px solid #0f172a;
+    box-shadow: 3px 3px 0 #0f172a;
+}
+html.dark-theme .vs-mini-preview.preview-brutal,
+body.dark-theme .vs-mini-preview.preview-brutal {
+    border-color: #e2e8f0;
+    box-shadow: 3px 3px 0 #94a3b8;
+}
+.vs-mini-preview.preview-brutal .vs-mini-cta { border-radius: 2px; border: 1.5px solid #0f172a; }
+
+.vs-style-meta {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+
+.vs-style-name {
+    font-size: 13.5px;
+    line-height: 17px;
+    font-weight: 700;
+    color: var(--pe-text, var(--text-main, #0f172a));
+}
+
+.vs-style-tag {
+    font-size: 11.5px;
+    line-height: 15px;
+    color: var(--pe-text-muted, var(--text-muted, #64748b));
+}
+
+.vs-style-card.is-active .vs-style-tag {
+    color: var(--pe-primary, var(--primary-accent, #2563eb));
+    font-weight: 600;
+}
+
+/* Ajuste móvil para que la 5ta tarjeta llene la fila */
+@media (max-width: 639px) {
+    .vs-style-card:last-child:nth-child(odd) {
+        grid-column: 1 / -1;
+        min-height: 82px;
+        flex-direction: row;
+        align-items: center;
+    }
+    .vs-style-card:last-child:nth-child(odd) .vs-mini-preview {
+        width: 110px;
+        flex-shrink: 0;
+    }
+}
+
+/* Controles Granulares: Tipografía, Esquinas y Densidad */
+.vs-controls-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+}
+
+@media (min-width: 768px) {
+    .vs-controls-grid {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+}
+
+.vs-control-block {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+.vs-control-label {
+    font-size: 12px;
+    font-weight: 700;
+    color: var(--pe-text-muted, var(--text-muted, #64748b));
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.vs-control-label i {
+    color: var(--pe-primary, var(--primary-accent, #2563eb));
+}
+
+.vs-segmented {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(0, 1fr));
+    gap: 4px;
+    padding: 4px;
+    background: var(--pe-surface-low, var(--bg-color, #f1f5f9));
+    border: 1px solid var(--pe-border-soft, var(--border-light, #e2e8f0));
+    border-radius: var(--ui-radius-btn, 10px);
+}
+
+.vs-seg-btn {
+    border: 1px solid transparent;
+    background: transparent;
+    color: var(--pe-text-muted, var(--text-muted, #64748b));
+    font-size: 12px;
+    font-weight: 600;
+    line-height: 16px;
+    padding: 7px 6px;
+    min-height: 36px;
+    border-radius: max(calc(var(--ui-radius-btn, 8px) - 3px), 0px);
+    cursor: pointer;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    transition: background-color 140ms ease, color 140ms ease, border-color 140ms ease;
+}
+
+.vs-seg-btn:hover {
+    color: var(--pe-text, var(--text-main, #0f172a));
+}
+
+.vs-seg-btn.is-active {
+    background: var(--pe-surface, var(--card-bg, #ffffff));
+    color: var(--pe-primary, var(--primary-accent, #2563eb));
+    border-color: var(--pe-border, var(--border, #cbd5e1));
+    font-weight: 700;
+    box-shadow: 0 1px 3px rgba(15, 23, 42, 0.08);
+}
+
+/* En variante editorial del perfil, los botones de estilo usan borde recto para integrarse limpio */
+#cliente-perfil .vs-style-card,
+#cliente-perfil .vs-reset-btn,
+#cliente-perfil .vs-segmented {
+    border-radius: var(--ui-radius-btn, 0px);
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .vs-style-card,
+    .vs-seg-btn,
+    .vs-reset-btn,
+    html[data-ui-style] .card,
+    html[data-ui-style] .btn {
+        transition: none !important;
+        transform: none !important;
+    }
+}

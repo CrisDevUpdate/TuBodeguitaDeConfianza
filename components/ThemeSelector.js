@@ -93,13 +93,57 @@ const THEME_PRESETS = [
     }
 ];
 
+const DEFAULT_UI_STYLE = {
+    uiStyle: 'modern',
+    uiFont: 'sans',
+    uiRadius: 'balanced',
+    uiDensity: 'normal'
+};
+
+const UI_STYLE_PRESETS = [
+    { id: 'modern', nombre: 'Moderno', tag: 'Equilibrado', uiFont: 'sans', uiRadius: 'balanced' },
+    { id: 'editorial', nombre: 'Editorial', tag: 'Clásico', uiFont: 'editorial', uiRadius: 'sharp' },
+    { id: 'soft', nombre: 'Suave', tag: 'Orgánico', uiFont: 'sans', uiRadius: 'rounded' },
+    { id: 'glass', nombre: 'Cristal', tag: 'Translúcido', uiFont: 'sans', uiRadius: 'balanced' },
+    { id: 'brutal', nombre: 'Audaz', tag: 'Alto contraste', uiFont: 'mono', uiRadius: 'sharp' }
+];
+
+const UI_FONT_OPTIONS = [
+    { id: 'sans', label: 'Moderna' },
+    { id: 'editorial', label: 'Editorial' },
+    { id: 'system', label: 'Sistema' },
+    { id: 'mono', label: 'Técnica' }
+];
+
+const UI_RADIUS_OPTIONS = [
+    { id: 'sharp', label: 'Rectas' },
+    { id: 'balanced', label: 'Suaves' },
+    { id: 'rounded', label: 'Redondas' }
+];
+
+const UI_DENSITY_OPTIONS = [
+    { id: 'compact', label: 'Compacta' },
+    { id: 'normal', label: 'Normal' },
+    { id: 'spacious', label: 'Amplia' }
+];
+
 class ThemeManager {
     constructor() {
-        this.globalTheme = THEME_PRESETS[0];
-        this.currentAppliedTheme = THEME_PRESETS[0];
+        this.globalTheme = { ...THEME_PRESETS[0], ...DEFAULT_UI_STYLE };
+        this.currentAppliedTheme = { ...THEME_PRESETS[0], ...DEFAULT_UI_STYLE };
         this.STORAGE_KEY_GLOBAL = 'app_theme_global_config';
         this.STORAGE_KEY_ACTIVE = 'app_theme_active_palette';
         this.STORAGE_KEY_CLIENT = 'app_theme_client_pref';
+    }
+
+    getStyleConfig(themeObj = null) {
+        const src = themeObj || this.currentAppliedTheme || {};
+        return {
+            uiStyle: UI_STYLE_PRESETS.some(s => s.id === src.uiStyle) ? src.uiStyle : DEFAULT_UI_STYLE.uiStyle,
+            uiFont: UI_FONT_OPTIONS.some(f => f.id === src.uiFont) ? src.uiFont : DEFAULT_UI_STYLE.uiFont,
+            uiRadius: UI_RADIUS_OPTIONS.some(r => r.id === src.uiRadius) ? src.uiRadius : DEFAULT_UI_STYLE.uiRadius,
+            uiDensity: UI_DENSITY_OPTIONS.some(d => d.id === src.uiDensity) ? src.uiDensity : DEFAULT_UI_STYLE.uiDensity
+        };
     }
 
     /**
@@ -184,6 +228,14 @@ class ThemeManager {
         root.setAttribute('data-theme', theme.id || (themeMode === 'dark' ? 'dark_oled' : 'indigo_classic'));
         root.setAttribute('data-mode', themeMode);
 
+        // Aplicar Estilo Arquitectónico, Tipografía, Esquinas y Densidad
+        const styleCfg = this.getStyleConfig(theme);
+        this.currentAppliedTheme = { ...theme, ...styleCfg };
+        root.setAttribute('data-ui-style', styleCfg.uiStyle);
+        root.setAttribute('data-ui-font', styleCfg.uiFont);
+        root.setAttribute('data-ui-radius', styleCfg.uiRadius);
+        root.setAttribute('data-ui-density', styleCfg.uiDensity);
+
         if (themeMode === 'dark') {
             root.classList.add('dark-theme');
             if (document.body) document.body.classList.add('dark-theme');
@@ -197,6 +249,125 @@ class ThemeManager {
         if (metaThemeColor) {
             metaThemeColor.setAttribute('content', theme.primary || (themeMode === 'dark' ? '#090d16' : '#1e293b'));
         }
+    }
+
+    /**
+     * Renderiza la sección reutilizable de Estilos Visuales (forma, tipografía, esquinas y densidad)
+     */
+    renderStyleConfiguratorHTML(scope = 'client') {
+        const styleCfg = this.getStyleConfig();
+        const isDefaultStyle = styleCfg.uiStyle === DEFAULT_UI_STYLE.uiStyle &&
+            styleCfg.uiFont === DEFAULT_UI_STYLE.uiFont &&
+            styleCfg.uiRadius === DEFAULT_UI_STYLE.uiRadius &&
+            styleCfg.uiDensity === DEFAULT_UI_STYLE.uiDensity;
+
+        return `
+            <div class="vs-section" data-style-scope="${scope}">
+                <div class="vs-section-head">
+                    <div>
+                        <h4 class="vs-section-title">
+                            <i class="fas fa-layer-group" aria-hidden="true"></i>
+                            <span>Estilo de Interfaz (Forma, Tipografía y Densidad)</span>
+                        </h4>
+                        <p class="vs-section-sub">
+                            Cambia el diseño visual completo de tarjetas, botones, bordes y letras sin afectar funciones.
+                        </p>
+                    </div>
+                    ${!isDefaultStyle ? `
+                        <button type="button"
+                                class="vs-reset-btn"
+                                onclick="window.InventoryApp.Theme.restaurarEstiloDefault('${scope}')">
+                            <i class="fas fa-rotate-left" aria-hidden="true"></i>
+                            <span>Restablecer estilo</span>
+                        </button>
+                    ` : ''}
+                </div>
+
+                <!-- 5 Estilos Arquitectónicos -->
+                <div class="vs-style-grid" role="radiogroup" aria-label="Estilo arquitectónico de interfaz">
+                    ${UI_STYLE_PRESETS.map(st => {
+                        const active = styleCfg.uiStyle === st.id;
+                        return `
+                            <button type="button"
+                                    role="radio"
+                                    aria-checked="${active ? 'true' : 'false'}"
+                                    data-ui-style-option="${st.id}"
+                                    onclick="window.InventoryApp.Theme.seleccionarEstiloVisual('${st.id}', '${scope}')"
+                                    class="vs-style-card${active ? ' is-active' : ''}">
+                                <div class="vs-mini-preview preview-${st.id}" aria-hidden="true">
+                                    <div class="vs-mini-lines">
+                                        <span class="vs-mini-line"></span>
+                                        <span class="vs-mini-line is-short"></span>
+                                    </div>
+                                    <span class="vs-mini-cta"></span>
+                                </div>
+                                <div class="vs-style-meta">
+                                    <span class="vs-style-name">${st.nombre}</span>
+                                    <span class="vs-style-tag">${st.tag}</span>
+                                </div>
+                            </button>
+                        `;
+                    }).join('')}
+                </div>
+
+                <!-- Ajustes Granulares: Tipografía, Esquinas y Densidad -->
+                <div class="vs-controls-grid">
+                    <div class="vs-control-block">
+                        <span class="vs-control-label">
+                            <i class="fas fa-font" aria-hidden="true"></i> Tipografía
+                        </span>
+                        <div class="vs-segmented" role="radiogroup" aria-label="Tipografía">
+                            ${UI_FONT_OPTIONS.map(opt => `
+                                <button type="button"
+                                        role="radio"
+                                        aria-checked="${styleCfg.uiFont === opt.id ? 'true' : 'false'}"
+                                        data-ui-font-option="${opt.id}"
+                                        onclick="window.InventoryApp.Theme.cambiarAtributoEstilo('uiFont', '${opt.id}', '${scope}')"
+                                        class="vs-seg-btn${styleCfg.uiFont === opt.id ? ' is-active' : ''}">
+                                    ${opt.label}
+                                </button>
+                            `).join('')}
+                        </div>
+                    </div>
+
+                    <div class="vs-control-block">
+                        <span class="vs-control-label">
+                            <i class="fas fa-vector-square" aria-hidden="true"></i> Esquinas
+                        </span>
+                        <div class="vs-segmented" role="radiogroup" aria-label="Forma de esquinas">
+                            ${UI_RADIUS_OPTIONS.map(opt => `
+                                <button type="button"
+                                        role="radio"
+                                        aria-checked="${styleCfg.uiRadius === opt.id ? 'true' : 'false'}"
+                                        data-ui-radius-option="${opt.id}"
+                                        onclick="window.InventoryApp.Theme.cambiarAtributoEstilo('uiRadius', '${opt.id}', '${scope}')"
+                                        class="vs-seg-btn${styleCfg.uiRadius === opt.id ? ' is-active' : ''}">
+                                    ${opt.label}
+                                </button>
+                            `).join('')}
+                        </div>
+                    </div>
+
+                    <div class="vs-control-block">
+                        <span class="vs-control-label">
+                            <i class="fas fa-arrows-up-down-left-right" aria-hidden="true"></i> Densidad
+                        </span>
+                        <div class="vs-segmented" role="radiogroup" aria-label="Densidad de espaciado">
+                            ${UI_DENSITY_OPTIONS.map(opt => `
+                                <button type="button"
+                                        role="radio"
+                                        aria-checked="${styleCfg.uiDensity === opt.id ? 'true' : 'false'}"
+                                        data-ui-density-option="${opt.id}"
+                                        onclick="window.InventoryApp.Theme.cambiarAtributoEstilo('uiDensity', '${opt.id}', '${scope}')"
+                                        class="vs-seg-btn${styleCfg.uiDensity === opt.id ? ' is-active' : ''}">
+                                    ${opt.label}
+                                </button>
+                            `).join('')}
+                        </div>
+                    </div>
+                </div>
+            </div>
+        `;
     }
 
     /**
@@ -225,7 +396,7 @@ class ThemeManager {
         } catch (e) {}
 
         if (window.InventoryApp.Modal?.toast) {
-            window.InventoryApp.Modal.toast('Paleta de colores guardada localmente para tu dispositivo', 'success');
+            window.InventoryApp.Modal.toast('Tema y estilo visual guardados localmente para tu dispositivo', 'success');
         }
     }
 
@@ -304,6 +475,7 @@ class ThemeManager {
                         `;
                     }).join('')}
                 </div>
+                ${this.renderStyleConfiguratorHTML('client')}
             `;
             return;
         }
@@ -336,6 +508,7 @@ class ThemeManager {
                         </div>
                     `).join('')}
                 </div>
+                ${this.renderStyleConfiguratorHTML('client')}
             </div>
         `;
     }
@@ -436,13 +609,16 @@ class ThemeManager {
                     </div>
                 </div>
 
+                <!-- Sección de Estilos Visuales (No solo colores) -->
+                ${this.renderStyleConfiguratorHTML('admin')}
+
                 <!-- Barra de Vista Previa en Vivo -->
-                <div style="background:var(--bg-color); border:1px solid var(--border); border-radius:10px; padding:12px 14px; margin-bottom:16px; display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:10px;">
-                    <div style="display:flex; align-items:center; gap:10px;">
+                <div style="background:var(--bg-color); border:1px solid var(--border); border-radius:var(--ui-radius-card, 10px); padding:12px 14px; margin-top:16px; margin-bottom:16px; display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:10px;">
+                    <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
                         <span style="font-size:0.8rem; font-weight:700; color:var(--text-main);">Vista Previa en Vivo:</span>
-                        <span style="background:var(--primary); color:#ffffff; padding:4px 10px; border-radius:6px; font-size:0.75rem; font-weight:700;">Header</span>
-                        <span style="background:var(--primary-accent); color:#ffffff; padding:4px 10px; border-radius:6px; font-size:0.75rem; font-weight:700;">Botón Acción</span>
-                        <span style="background:var(--card-bg); color:var(--text-main); border:1px solid var(--border-light); padding:4px 10px; border-radius:6px; font-size:0.75rem; font-weight:600;">Tarjeta</span>
+                        <span style="background:var(--primary); color:#ffffff; padding:4px 10px; border-radius:var(--ui-radius-btn, 6px); font-size:0.75rem; font-weight:700;">Header</span>
+                        <span style="background:var(--primary-accent); color:#ffffff; padding:4px 10px; border-radius:var(--ui-radius-btn, 6px); font-size:0.75rem; font-weight:700; box-shadow:var(--ui-btn-shadow, none);">Botón Acción</span>
+                        <span style="background:var(--card-bg); color:var(--text-main); border:var(--ui-border-width, 1px) solid var(--border); padding:4px 10px; border-radius:var(--ui-radius-card, 6px); font-size:0.75rem; font-weight:600; box-shadow:var(--ui-card-shadow, none);">Tarjeta</span>
                     </div>
                     <div style="font-size:0.78rem; color:var(--text-muted);">
                         <i class="fas fa-check-circle" style="color:var(--primary-accent);"></i> Guardado local activo
@@ -461,23 +637,80 @@ class ThemeManager {
         `;
     }
 
+    _refrescarSelectores(scope = 'client') {
+        if (scope === 'admin') {
+            this.renderizarGestorAdmin();
+        }
+        if (this._lastClientContainerId) {
+            this.renderizarSelectorCliente(this._lastClientContainerId, this._lastClientOptions || {});
+        } else if (scope !== 'admin') {
+            this.renderizarSelectorCliente();
+        }
+    }
+
+    seleccionarEstiloVisual(styleId, scope = 'client') {
+        const preset = UI_STYLE_PRESETS.find(s => s.id === styleId);
+        if (!preset) return;
+        const currentStyle = this.getStyleConfig();
+        const updatedTheme = {
+            ...this.currentAppliedTheme,
+            uiStyle: preset.id,
+            uiFont: preset.uiFont,
+            uiRadius: preset.uiRadius,
+            uiDensity: currentStyle.uiDensity
+        };
+        if (scope === 'admin') {
+            this.saveGlobalTheme(updatedTheme);
+        } else {
+            this.saveClientTheme(updatedTheme);
+        }
+        this._refrescarSelectores(scope);
+    }
+
+    cambiarAtributoEstilo(attr, value, scope = 'client') {
+        if (!['uiFont', 'uiRadius', 'uiDensity'].includes(attr)) return;
+        const currentStyle = this.getStyleConfig();
+        const updatedTheme = {
+            ...this.currentAppliedTheme,
+            ...currentStyle,
+            [attr]: value
+        };
+        if (scope === 'admin') {
+            this.saveGlobalTheme(updatedTheme);
+        } else {
+            this.saveClientTheme(updatedTheme);
+        }
+        this._refrescarSelectores(scope);
+    }
+
+    restaurarEstiloDefault(scope = 'client') {
+        const updatedTheme = {
+            ...this.currentAppliedTheme,
+            ...DEFAULT_UI_STYLE
+        };
+        if (scope === 'admin') {
+            this.saveGlobalTheme(updatedTheme);
+        } else {
+            this.saveClientTheme(updatedTheme);
+        }
+        this._refrescarSelectores(scope);
+    }
+
     seleccionarPresetCliente(presetId) {
         const preset = THEME_PRESETS.find(p => p.id === presetId);
         if (preset) {
-            this.saveClientTheme(preset);
-            if (this._lastClientContainerId) {
-                this.renderizarSelectorCliente(this._lastClientContainerId, this._lastClientOptions || {});
-            } else {
-                this.renderizarSelectorCliente();
-            }
+            const styleCfg = this.getStyleConfig();
+            this.saveClientTheme({ ...preset, ...styleCfg });
+            this._refrescarSelectores('client');
         }
     }
 
     aplicarPresetAdmin(presetId) {
         const preset = THEME_PRESETS.find(p => p.id === presetId);
         if (preset) {
-            this.saveGlobalTheme(preset);
-            this.renderizarGestorAdmin();
+            const styleCfg = this.getStyleConfig();
+            this.saveGlobalTheme({ ...preset, ...styleCfg });
+            this._refrescarSelectores('admin');
         }
     }
 
@@ -549,7 +782,9 @@ class ThemeManager {
 
         const isDark = mode === 'dark';
 
+        const styleCfg = this.getStyleConfig();
         const customTheme = {
+            ...styleCfg,
             id: 'custom_admin_' + Date.now(),
             nombre: isDark ? 'Cyber Dark Personalizado' : 'Tema Personalizado de Marca',
             primary,
@@ -569,7 +804,7 @@ class ThemeManager {
     }
 
     restaurarDefaultAdmin() {
-        this.saveGlobalTheme(THEME_PRESETS[0]);
+        this.saveGlobalTheme({ ...THEME_PRESETS[0], ...DEFAULT_UI_STYLE });
         this.renderizarGestorAdmin();
     }
 }
