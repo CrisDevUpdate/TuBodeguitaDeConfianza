@@ -201,70 +201,78 @@ async function procesarVerificacionTransaccion(id, opciones = {}) {
         tx.esDivisasUSD = esDivisaTx;
         tx.monedaOriginal = esDivisaTx ? 'USD' : 'VES';
 
+        const esTxVentaContado = Boolean(tx.esVentaContado || tx.esDesdeVenta || String(tx.id || '').startsWith('TX_VENTA_'));
+
         // Localizar cliente con coincidencia universal (id, cedula con/sin V-, usuarioId, codigoOficial, nombre)
         const clienteAsociado = typeof encontrarClienteParaPago === 'function'
             ? encontrarClienteParaPago(tx)
             : (AppState.clientes || []).find(c => c && String(c.id).trim().toUpperCase() === String(tx.clienteId || '').trim().toUpperCase());
 
-        let abonoAsociado = (Array.isArray(AppState.abonos) ? AppState.abonos : abonos).find(a =>
-            a && (a.transaccionId === tx.id || a.id === tx.id || (a.referencia && tx.referencia && tx.referencia !== 'Efectivo' && tx.referencia !== 'N/A' && a.referencia === tx.referencia))
-        );
-        if (abonoAsociado) {
-            abonoAsociado.estado = 'Pago agregado';
-            abonoAsociado.fechaAprobacion = tx.fechaVerificacion;
-            abonoAsociado.montoUSD = tx.montoUSD;
-            abonoAsociado.montoVES = tx.montoVES;
-            abonoAsociado.esDivisasUSD = esDivisaTx;
-            abonoAsociado.monedaOriginal = esDivisaTx ? 'USD' : 'VES';
-            abonoAsociado.tasaMomento = tasaTx;
+        // Solo los pagos de abono/deuda generan o actualizan registros en AppState.abonos.
+        // Una venta al contado NO debe descontar la deuda a crédito del cliente.
+        let abonoAsociado = null;
+        if (!esTxVentaContado) {
+            abonoAsociado = (Array.isArray(AppState.abonos) ? AppState.abonos : abonos).find(a =>
+                a && (a.transaccionId === tx.id || a.id === tx.id || (a.referencia && tx.referencia && tx.referencia !== 'Efectivo' && tx.referencia !== 'N/A' && a.referencia === tx.referencia))
+            );
+            if (abonoAsociado) {
+                abonoAsociado.estado = 'Pago agregado';
+                abonoAsociado.fechaAprobacion = tx.fechaVerificacion;
+                abonoAsociado.montoUSD = tx.montoUSD;
+                abonoAsociado.montoVES = tx.montoVES;
+                abonoAsociado.esDivisasUSD = esDivisaTx;
+                abonoAsociado.monedaOriginal = esDivisaTx ? 'USD' : 'VES';
+                abonoAsociado.tasaMomento = tasaTx;
+                if (clienteAsociado) {
+                    abonoAsociado.clienteId = clienteAsociado.id || abonoAsociado.clienteId;
+                    abonoAsociado.clienteCedula = clienteAsociado.cedula || abonoAsociado.clienteCedula || '';
+                    abonoAsociado.clienteNombre = clienteAsociado.nombre || abonoAsociado.clienteNombre || '';
+                    if (clienteAsociado.usuarioId) abonoAsociado.usuarioId = clienteAsociado.usuarioId;
+                    if (clienteAsociado.codigoOficial) abonoAsociado.codigoOficial = clienteAsociado.codigoOficial;
+                }
+            } else {
+                abonoAsociado = {
+                    id: 'A' + ((AppState.abonos || abonos || []).length + 1) + '_' + Date.now().toString().slice(-4),
+                    transaccionId: tx.id,
+                    clienteId: clienteAsociado?.id || tx.clienteId,
+                    clienteCedula: clienteAsociado?.cedula || tx.clienteCedula || tx.clienteId || '',
+                    usuarioId: clienteAsociado?.usuarioId || tx.usuarioId || '',
+                    codigoOficial: clienteAsociado?.codigoOficial || tx.codigoOficial || '',
+                    clienteNombre: clienteAsociado?.nombre || tx.clienteNombre || '',
+                    fecha: tx.fecha || tx.fechaVerificacion,
+                    fechaAprobacion: tx.fechaVerificacion,
+                    montoUSD: tx.montoUSD,
+                    montoVES: tx.montoVES,
+                    esDivisasUSD: esDivisaTx,
+                    monedaOriginal: esDivisaTx ? 'USD' : 'VES',
+                    metodo: tx.tipo,
+                    formaPago: tx.tipo,
+                    referencia: tx.referencia,
+                    tasaMomento: tasaTx,
+                    estado: 'Pago agregado'
+                };
+                if (!AppState.abonos) AppState.abonos = [];
+                if (!AppState.abonos.some(a => a.id === abonoAsociado.id)) AppState.abonos.push(abonoAsociado);
+            }
+
+            // Actualizar último abono y saldo del cliente (forzando persistencia en nube para evitar debounce)
             if (clienteAsociado) {
-                abonoAsociado.clienteId = clienteAsociado.id || abonoAsociado.clienteId;
-                abonoAsociado.clienteCedula = clienteAsociado.cedula || abonoAsociado.clienteCedula || '';
-                abonoAsociado.clienteNombre = clienteAsociado.nombre || abonoAsociado.clienteNombre || '';
-                if (clienteAsociado.usuarioId) abonoAsociado.usuarioId = clienteAsociado.usuarioId;
-                if (clienteAsociado.codigoOficial) abonoAsociado.codigoOficial = clienteAsociado.codigoOficial;
+                clienteAsociado.ultimoAbonoFecha = new Date().toISOString();
+                if (typeof calcularEstadoFinancieroCliente === 'function') {
+                    const estFin = calcularEstadoFinancieroCliente(clienteAsociado.id || clienteAsociado);
+                    if (estFin && typeof estFin.saldoDeudaUSD === 'number') clienteAsociado.deudaUSD = estFin.saldoDeudaUSD;
+                }
+                if (window.InventoryApp?.Firebase?.guardarCliente) {
+                    await window.InventoryApp.Firebase.guardarCliente(clienteAsociado, { force: true }).catch(() => {});
+                }
             }
-        } else {
-            abonoAsociado = {
-                id: 'A' + ((AppState.abonos || abonos || []).length + 1) + '_' + Date.now().toString().slice(-4),
-                transaccionId: tx.id,
-                clienteId: clienteAsociado?.id || tx.clienteId,
-                clienteCedula: clienteAsociado?.cedula || tx.clienteCedula || tx.clienteId || '',
-                usuarioId: clienteAsociado?.usuarioId || tx.usuarioId || '',
-                codigoOficial: clienteAsociado?.codigoOficial || tx.codigoOficial || '',
-                clienteNombre: clienteAsociado?.nombre || tx.clienteNombre || '',
-                fecha: tx.fecha || tx.fechaVerificacion,
-                fechaAprobacion: tx.fechaVerificacion,
-                montoUSD: tx.montoUSD,
-                montoVES: tx.montoVES,
-                esDivisasUSD: esDivisaTx,
-                monedaOriginal: esDivisaTx ? 'USD' : 'VES',
-                metodo: tx.tipo,
-                formaPago: tx.tipo,
-                referencia: tx.referencia,
-                tasaMomento: tasaTx,
-                estado: 'Pago agregado'
-            };
-            if (!AppState.abonos) AppState.abonos = [];
-            if (!AppState.abonos.some(a => a.id === abonoAsociado.id)) AppState.abonos.push(abonoAsociado);
-        }
 
-        // Actualizar último abono y saldo del cliente (forzando persistencia en nube para evitar debounce)
-        if (clienteAsociado) {
-            clienteAsociado.ultimoAbonoFecha = new Date().toISOString();
-            if (typeof calcularEstadoFinancieroCliente === 'function') {
-                const estFin = calcularEstadoFinancieroCliente(clienteAsociado.id || clienteAsociado);
-                if (estFin && typeof estFin.saldoDeudaUSD === 'number') clienteAsociado.deudaUSD = estFin.saldoDeudaUSD;
-            }
-            if (window.InventoryApp?.Firebase?.guardarCliente) {
-                await window.InventoryApp.Firebase.guardarCliente(clienteAsociado, { force: true }).catch(() => {});
+            if (window.InventoryApp?.Firebase?.guardarAbono && abonoAsociado) {
+                await window.InventoryApp.Firebase.guardarAbono(abonoAsociado).catch(() => {});
             }
         }
 
-        // Guardar transacción y abono en Firestore
-        if (window.InventoryApp?.Firebase?.guardarAbono && abonoAsociado) {
-            await window.InventoryApp.Firebase.guardarAbono(abonoAsociado).catch(() => {});
-        }
+        // Guardar transacción en Firestore
         if (window.InventoryApp?.Firebase?.guardarTransaccion) {
             window.InventoryApp.Firebase.guardarTransaccion(tx).catch(() => {});
         }
@@ -1527,9 +1535,84 @@ function renderizarTransacciones(filtro = null) {
     const cantidadTotal = listaFiltrada.length;
     const promedioUSD = cantidadTotal > 0 ? (sumaUSD / cantidadTotal) : 0;
 
+    // CALCULAR GANANCIA REAL (NETA = PRECIO DE VENTA - COSTO DE COMPRA - DESCUENTOS) DEL PERÍODO SELECCIONADO
+    const calcularGananciaVentaPeriodo = (venta) => {
+        if (!venta) return 0;
+        if (typeof window.calcularGananciaNetaDeVenta === 'function') {
+            const res = window.calcularGananciaNetaDeVenta(venta);
+            if (res && Number.isFinite(Number(res.gananciaNeta))) return Math.max(0, Number(res.gananciaNeta));
+        }
+        const catalogo = Array.isArray(AppState?.productos) ? AppState.productos : [];
+        const eliminacionesHist = Array.isArray(AppState?.eliminaciones) ? AppState.eliminaciones : [];
+        const auditoriasHist = Array.isArray(AppState?.auditorias) ? AppState.auditorias : [];
+        const margenBruto = (Array.isArray(venta.items) ? venta.items : []).reduce((sum, item) => {
+            if (!item) return sum;
+            let costo = Number.isFinite(Number(item.costo)) && item.costo !== '' && item.costo !== null ? Number(item.costo) : NaN;
+            if (!Number.isFinite(costo)) {
+                const prod = catalogo.find(p => p && (
+                    (item.productoId && p.id === item.productoId) ||
+                    (item.nombre && p.nombre && String(p.nombre).trim().toLowerCase() === String(item.nombre).trim().toLowerCase())
+                ));
+                if (prod && Number.isFinite(Number(prod.costo))) {
+                    costo = Number(prod.costo);
+                } else {
+                    const baja = [...eliminacionesHist].reverse().find(e => e && e.productoId === item.productoId && Number(e.costo) >= 0);
+                    if (baja) costo = Number(baja.costo);
+                    else {
+                        const aj = [...auditoriasHist].reverse().find(a => a && a.productoId === item.productoId && Number(a.costo) >= 0);
+                        costo = aj ? Number(aj.costo) : 0;
+                    }
+                }
+            }
+            const precio = Number(item.precio ?? item.precioUnitario ?? 0);
+            const cantidad = Number(item.cantidad ?? 1);
+            return sum + ((precio - costo) * cantidad);
+        }, 0);
+        const descuentoUSD = Math.max(0, Number(venta.descuentoUSD) || 0);
+        return Math.max(0, margenBruto - descuentoUSD);
+    };
+
+    let gananciaRealPeriodoUSD = 0;
+    let totalVendidoPeriodoUSD = 0;
+    let ventasConfirmadasPeriodo = 0;
+
+    listadoVentasBase.forEach(v => {
+        if (!v) return;
+        const estV = String(v.estado || '').trim().toUpperCase();
+        if (estV === 'RECHAZADO' || estV === 'CANCELADO' || estV === 'ANULADO' || estV === 'FALLIDO') return;
+        const esConfirmada = typeof window.esVentaOTransaccionConfirmada === 'function'
+            ? window.esVentaOTransaccionConfirmada(v)
+            : (v.confirmada !== false && !['PENDIENTE', 'PENDIENTE_CONFIRMACION', 'PENDIENTE_VERIFICACION', 'POR_VERIFICAR', 'CONFIRMANDO'].includes(estV));
+        if (!esConfirmada) return;
+
+        const fechaVentaISO = extraerFechaISOTx(v);
+        if (criterioFecha === 'todos' || !criterioFecha) {
+            // Todos los días
+        } else if (criterioFecha === 'hoy') {
+            if (fechaVentaISO !== hoyISO) return;
+        } else if (criterioFecha === 'ayer') {
+            if (fechaVentaISO !== ayerISO) return;
+        } else if (criterioFecha === 'semana') {
+            if (fechaVentaISO < semanaInicioISO || fechaVentaISO > hoyISO) return;
+        } else if (criterioFecha === 'mes') {
+            if (!fechaVentaISO.startsWith(esteMesISO)) return;
+        } else if (criterioFecha.length === 10) {
+            if (fechaVentaISO !== criterioFecha) return;
+        }
+
+        gananciaRealPeriodoUSD += calcularGananciaVentaPeriodo(v);
+        totalVendidoPeriodoUSD += Number(v.totalUSD ?? v.total ?? 0);
+        ventasConfirmadasPeriodo++;
+    });
+
+    const gananciaRealPeriodoVES = tasaActivaHoy > 0 ? (gananciaRealPeriodoUSD * tasaActivaHoy) : 0;
+    const margenRealPct = totalVendidoPeriodoUSD > 0 ? ((gananciaRealPeriodoUSD / totalVendidoPeriodoUSD) * 100) : 0;
+
     // ACTUALIZAR TARJETAS KPI DE TOTALES
     const kpiTotalUsdEl = document.getElementById('tx-kpi-total-usd');
     const kpiSubUsdEl = document.getElementById('tx-kpi-sub-usd');
+    const kpiGananciaUsdEl = document.getElementById('tx-kpi-ganancia-usd');
+    const kpiSubGananciaEl = document.getElementById('tx-kpi-sub-ganancia');
     const kpiTotalVesEl = document.getElementById('tx-kpi-total-ves');
     const kpiSubVesEl = document.getElementById('tx-kpi-sub-ves');
     const kpiTotalCantEl = document.getElementById('tx-kpi-total-cant');
@@ -1539,6 +1622,13 @@ function renderizarTransacciones(filtro = null) {
 
     if (kpiTotalUsdEl) kpiTotalUsdEl.textContent = `$${sumaUSD.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
     if (kpiSubUsdEl) kpiSubUsdEl.textContent = `${totalConciliados} pago${totalConciliados === 1 ? '' : 's'} agregado${totalConciliados === 1 ? '' : 's'}`;
+    if (kpiGananciaUsdEl) kpiGananciaUsdEl.textContent = `$${gananciaRealPeriodoUSD.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+    if (kpiSubGananciaEl) {
+        const bsGananciaTexto = `Bs. ${gananciaRealPeriodoVES.toLocaleString('es-VE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+        kpiSubGananciaEl.textContent = ventasConfirmadasPeriodo > 0
+            ? `${bsGananciaTexto} · Margen ${margenRealPct.toFixed(1)}% (${ventasConfirmadasPeriodo} venta${ventasConfirmadasPeriodo === 1 ? '' : 's'})`
+            : `${bsGananciaTexto} · 0 ventas en este período`;
+    }
     if (kpiTotalVesEl) kpiTotalVesEl.textContent = `Bs. ${sumaVES.toLocaleString('es-VE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
     if (kpiSubVesEl) kpiSubVesEl.textContent = tasaActivaHoy > 0 ? `Tasa BCV: Bs. ${tasaActivaHoy.toFixed(2)}` : 'Tasa oficial BCV';
     if (kpiTotalCantEl) kpiTotalCantEl.textContent = String(cantidadTotal);
@@ -1628,6 +1718,15 @@ function renderizarTransacciones(filtro = null) {
                         Bs. ${sumaVES.toLocaleString('es-VE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                     </div>
                 </div>
+                <div style="margin-top:10px; padding-top:8px; border-top:1px dashed #99f6e4; display:flex; justify-content:space-between; align-items:center; gap:8px;">
+                    <span style="font-size:0.8rem; font-weight:700; color:#0f766e; display:flex; align-items:center; gap:5px;">
+                        <i class="fas fa-arrow-trend-up"></i> Ganancia Real (Neta)
+                    </span>
+                    <div style="text-align:right;">
+                        <span style="font-size:1.05rem; font-weight:800; color:#0d9488;">$${gananciaRealPeriodoUSD.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
+                        <span style="font-size:0.74rem; color:#475569; font-weight:600; margin-left:4px;">(${margenRealPct.toFixed(1)}%)</span>
+                    </div>
+                </div>
             </div>
         `;
     }
@@ -1661,12 +1760,12 @@ function renderizarTransacciones(filtro = null) {
             const accion = (t.estado === 'Pago agregado' || t.estado === 'Aprobado')
                 ? `<div style="display:flex;gap:8px;align-items:center;">
                     <span class="transaction-verified" style="color:var(--success); font-weight:600;"><i class="fas fa-check-circle"></i> ${esVentaContado ? 'Venta Contado' : 'Conciliado'}</span>
-                    ${!t.esDesdeVenta ? `<button type="button" class="btn btn-outline-danger btn-sm" onclick="eliminarTransaccion('${t.id}')" title="Eliminar transacción del historial"><i class="fas fa-trash-alt"></i></button>` : ''}
+                    ${!esVentaContado ? `<button type="button" class="btn btn-outline-danger btn-sm" onclick="eliminarTransaccion('${t.id}')" title="Eliminar transacción del historial"><i class="fas fa-trash-alt"></i></button>` : ''}
                 </div>`
                 : `<div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
-                    ${!t.esDesdeVenta ? `<button type="button" class="btn btn-warning btn-sm" onclick="editarTransaccion('${t.id}')" ${t.verificando ? 'disabled' : ''}><i class="fas fa-pen"></i> Editar</button>
+                    ${!t.esDesdeVenta ? `${!esVentaContado ? `<button type="button" class="btn btn-warning btn-sm" onclick="editarTransaccion('${t.id}')" ${t.verificando ? 'disabled' : ''}><i class="fas fa-pen"></i> Editar</button>` : ''}
                     <button type="button" class="btn btn-sm ${t.estado === 'Fallido' || t.estado === 'Rechazado' ? 'btn-danger' : 'btn-warning'}" onclick="procesarVerificacionTransaccion('${t.id}')" ${t.verificando ? 'disabled' : ''}>${t.verificando ? '<i class="fas fa-spinner fa-spin"></i> Verificando...' : '<i class="fas fa-rotate"></i> Reintentar'}</button>
-                    <button type="button" class="btn btn-outline-danger btn-sm" onclick="eliminarTransaccion('${t.id}')" title="Eliminar transacción del historial"><i class="fas fa-trash-alt"></i></button>` : `<span class="transaction-badge transaction-pending">Por verificar</span>`}
+                    ${!esVentaContado ? `<button type="button" class="btn btn-outline-danger btn-sm" onclick="eliminarTransaccion('${t.id}')" title="Eliminar transacción del historial"><i class="fas fa-trash-alt"></i></button>` : ''}` : `<span class="transaction-badge transaction-pending">Por verificar</span>`}
                 </div>`;
             const tipoStr = typeof escaparHtmlInventario === 'function' ? escaparHtmlInventario(t.tipo || 'Pago') : (t.tipo || 'Pago');
             const badgeVentaHtml = esVentaContado ? ' <span class="badge" style="background:#dcfce7; color:#15803d; font-size:0.68rem; padding:1px 6px; border-radius:999px; font-weight:700; margin-left:4px;">Contado</span>' : '';
@@ -1748,19 +1847,19 @@ function renderizarTransacciones(filtro = null) {
                         </div>
                     </div>
 
-                    ${!t.esDesdeVenta ? `
+                    ${!t.esDesdeVenta && (!esVentaContado || !esConciliado) ? `
                     <div class="transacciones-item-actions" style="display:flex; gap:6px; flex-wrap:wrap; margin-top:8px;">
                         ${!esConciliado ? `
-                            <button type="button" class="btn btn-warning btn-sm" onclick="editarTransaccion('${t.id}')" ${t.verificando ? 'disabled' : ''}>
+                            ${!esVentaContado ? `<button type="button" class="btn btn-warning btn-sm" onclick="editarTransaccion('${t.id}')" ${t.verificando ? 'disabled' : ''}>
                                 <i class="fas fa-pen"></i> Editar
-                            </button>
+                            </button>` : ''}
                             <button type="button" class="btn btn-sm ${t.estado === 'Fallido' || t.estado === 'Rechazado' ? 'btn-danger' : 'btn-warning'}" onclick="procesarVerificacionTransaccion('${t.id}')" ${t.verificando ? 'disabled' : ''}>
                                 ${t.verificando ? '<i class="fas fa-spinner fa-spin"></i> Verificando...' : '<i class="fas fa-rotate"></i> Reintentar'}
                             </button>
                         ` : ''}
-                        <button type="button" class="btn btn-outline-danger btn-sm" onclick="eliminarTransaccion('${t.id}')" title="Eliminar transacción del historial">
+                        ${!esVentaContado ? `<button type="button" class="btn btn-outline-danger btn-sm" onclick="eliminarTransaccion('${t.id}')" title="Eliminar transacción del historial">
                             <i class="fas fa-trash-alt"></i> Eliminar
-                        </button>
+                        </button>` : ''}
                     </div>
                     ` : ''}
                 </div>
@@ -1804,9 +1903,10 @@ async function eliminarTransaccion(id) {
         return;
     }
 
+    const esTxVentaContado = Boolean(tx.esVentaContado || String(tx.id || '').startsWith('TX_VENTA_'));
     const esConciliado = tx.estado === 'Pago agregado';
     let mensajeConfirmacion = `¿Estás seguro de eliminar del historial la transacción con referencia <b>${tx.referencia || tx.id}</b> (${tx.estado})?`;
-    if (esConciliado) {
+    if (esConciliado && !esTxVentaContado) {
         mensajeConfirmacion = `<b>¡Atención!</b> Esta transacción está en estado <b>Pago agregado (Conciliado)</b>.<br><br>Al eliminarla del historial, también se removerá el abono contable asociado de <b>Bs. ${Number(tx.montoVES || 0).toFixed(2)} ($${Number(tx.montoUSD || 0).toFixed(2)})</b> y se recalculará la deuda del cliente.<br><br>¿Deseas continuar y eliminarla?`;
     }
 
@@ -1830,23 +1930,25 @@ async function eliminarTransaccion(id) {
         if (idx !== -1) AppState.transacciones.splice(idx, 1);
     }
 
-    // 2. Eliminar abono asociado si existía
+    // 2. Eliminar abono asociado si existía (nunca tocar abonos si era una venta al contado)
     let abonoEliminado = null;
-    const listaAbonos = Array.isArray(AppState.abonos) ? AppState.abonos : (window.abonos || []);
-    const idxAbono = listaAbonos.findIndex(a => 
-        a.transaccionId === id || 
-        (a.referencia && tx.referencia && String(a.referencia).trim() === String(tx.referencia).trim() && String(a.clienteId) === String(tx.clienteId))
-    );
-    if (idxAbono !== -1) {
-        abonoEliminado = listaAbonos[idxAbono];
-        listaAbonos.splice(idxAbono, 1);
-        if (Array.isArray(window.abonos) && window.abonos !== listaAbonos) {
-            const idxW = window.abonos.findIndex(a => a.id === abonoEliminado.id);
-            if (idxW !== -1) window.abonos.splice(idxW, 1);
-        }
-        if (Array.isArray(AppState.abonos) && AppState.abonos !== listaAbonos) {
-            const idxA = AppState.abonos.findIndex(a => a.id === abonoEliminado.id);
-            if (idxA !== -1) AppState.abonos.splice(idxA, 1);
+    if (!esTxVentaContado) {
+        const listaAbonos = Array.isArray(AppState.abonos) ? AppState.abonos : (window.abonos || []);
+        const idxAbono = listaAbonos.findIndex(a => 
+            a.transaccionId === id || 
+            (a.referencia && tx.referencia && String(a.referencia).trim() === String(tx.referencia).trim() && String(a.clienteId) === String(tx.clienteId))
+        );
+        if (idxAbono !== -1) {
+            abonoEliminado = listaAbonos[idxAbono];
+            listaAbonos.splice(idxAbono, 1);
+            if (Array.isArray(window.abonos) && window.abonos !== listaAbonos) {
+                const idxW = window.abonos.findIndex(a => a.id === abonoEliminado.id);
+                if (idxW !== -1) window.abonos.splice(idxW, 1);
+            }
+            if (Array.isArray(AppState.abonos) && AppState.abonos !== listaAbonos) {
+                const idxA = AppState.abonos.findIndex(a => a.id === abonoEliminado.id);
+                if (idxA !== -1) AppState.abonos.splice(idxA, 1);
+            }
         }
     }
 

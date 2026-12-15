@@ -36,7 +36,7 @@
             'modules/caja-turnos.js?v=20261123_caja_opcional'
         ],
         historial: [
-            'modules/historial-ventas.js?v=20261215_contado_pagos_v1'
+            'modules/historial-ventas.js?v=20261215_ganancia_real_v1'
         ],
         inventario: [
             'modules/productos.js?v=20261210_stock_integrity_v2',
@@ -44,7 +44,7 @@
             `modules/reposicion-compras.js?v=${VERSION_LAZY}`
         ],
         transacciones: [
-            'modules/pagos-transacciones.js?v=20261215_contado_pagos_v1'
+            'modules/pagos-transacciones.js?v=20261215_ganancia_real_v1'
         ],
         facturas: [
             'modules/facturas.js?v=20261210_stock_integrity_v2'

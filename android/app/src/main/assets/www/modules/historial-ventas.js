@@ -305,6 +305,33 @@ function renderizarHistorialVentasAdmin() {
     let totalVentasHistoricoUSD = 0;
     let totalVentasCreditoUSD = 0;
     let totalVentasContadoUSD = 0;
+    let totalGananciaHistoricaUSD = 0;
+    let totalGananciaHoyUSD = 0;
+
+    const calcularGananciaVentaHist = (venta) => {
+        if (!venta) return 0;
+        if (typeof window.calcularGananciaNetaDeVenta === 'function') {
+            const res = window.calcularGananciaNetaDeVenta(venta);
+            if (res && Number.isFinite(Number(res.gananciaNeta))) return Math.max(0, Number(res.gananciaNeta));
+        }
+        const catalogo = Array.isArray(AppState?.productos) ? AppState.productos : [];
+        const margenBruto = (Array.isArray(venta.items) ? venta.items : []).reduce((sum, item) => {
+            if (!item) return sum;
+            let costo = Number.isFinite(Number(item.costo)) && item.costo !== '' && item.costo !== null ? Number(item.costo) : NaN;
+            if (!Number.isFinite(costo)) {
+                const prod = catalogo.find(p => p && (
+                    (item.productoId && p.id === item.productoId) ||
+                    (item.nombre && p.nombre && String(p.nombre).trim().toLowerCase() === String(item.nombre).trim().toLowerCase())
+                ));
+                costo = prod && Number.isFinite(Number(prod.costo)) ? Number(prod.costo) : 0;
+            }
+            const precio = Number(item.precio ?? item.precioUnitario ?? 0);
+            const cantidad = Number(item.cantidad ?? 1);
+            return sum + ((precio - costo) * cantidad);
+        }, 0);
+        const descuentoUSD = Math.max(0, Number(venta.descuentoUSD) || 0);
+        return Math.max(0, margenBruto - descuentoUSD);
+    };
 
     ventas.forEach(v => {
         const total = Number(v.total || 0);
@@ -318,12 +345,14 @@ function renderizarHistorialVentasAdmin() {
             if (v.estado !== 'RECHAZADO' && v.estado !== 'CANCELADO') {
                 totalVentasCreditoUSD += total;
                 totalVentasHistoricoUSD += total;
+                totalGananciaHistoricaUSD += calcularGananciaVentaHist(v);
             }
         } else {
             // Ventas de contado/pagos: ÚNICAMENTE se suman al histórico si la transacción fue CONFIRMADA
             if (esConf) {
                 totalVentasContadoUSD += total;
                 totalVentasHistoricoUSD += total;
+                totalGananciaHistoricaUSD += calcularGananciaVentaHist(v);
             }
         }
     });
@@ -344,6 +373,7 @@ function renderizarHistorialVentasAdmin() {
             if (v.estado !== 'RECHAZADO' && v.estado !== 'CANCELADO') {
                 totalCreditoHoyUSD += total;
                 totalCreditoHoyVES += totalV;
+                totalGananciaHoyUSD += calcularGananciaVentaHist(v);
                 pedidosProcesadosHoy++;
             }
         } else {
@@ -351,6 +381,7 @@ function renderizarHistorialVentasAdmin() {
             if (esConf) {
                 totalVentasHoyUSD += total;
                 totalVentasHoyVES += totalV;
+                totalGananciaHoyUSD += calcularGananciaVentaHist(v);
                 pedidosProcesadosHoy++;
             }
         }
@@ -364,6 +395,8 @@ function renderizarHistorialVentasAdmin() {
     const kpiHoyCant = document.getElementById('kpi-ventas-hoy-cant');
     const kpiHistUSD = document.getElementById('kpi-ventas-historico-usd');
     const kpiCreditoUSD = document.getElementById('kpi-ventas-credito-usd');
+    const kpiGananciaHoyUSD = document.getElementById('kpi-ganancia-real-hoy-usd');
+    const kpiGananciaTotalSub = document.getElementById('kpi-ganancia-real-total-sub');
     const badgeHoy = document.getElementById('badge-ventas-hoy-count');
 
     if (kpiHoyUSD) kpiHoyUSD.textContent = `$${totalVentasHoyUSD.toFixed(2)}`;
@@ -373,6 +406,8 @@ function renderizarHistorialVentasAdmin() {
     if (kpiHoyCant) kpiHoyCant.textContent = pedidosProcesadosHoy;
     if (kpiHistUSD) kpiHistUSD.textContent = `$${totalVentasHistoricoUSD.toFixed(2)}`;
     if (kpiCreditoUSD) kpiCreditoUSD.textContent = `$${totalVentasCreditoUSD.toFixed(2)}`;
+    if (kpiGananciaHoyUSD) kpiGananciaHoyUSD.textContent = `$${totalGananciaHoyUSD.toFixed(2)}`;
+    if (kpiGananciaTotalSub) kpiGananciaTotalSub.textContent = `Acumulado: $${totalGananciaHistoricaUSD.toFixed(2)}`;
     // El badge de la barra de navegación se actualiza a continuación con ventas no revisadas
     actualizarBadgeVentasHoy();
 

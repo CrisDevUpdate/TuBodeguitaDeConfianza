@@ -4658,7 +4658,7 @@
                 </div>
 
                 <!-- Tarjetas KPI de Totales y Sumas -->
-                <div class="kpi-grid" style="display:grid; grid-template-columns:repeat(auto-fit, minmax(210px, 1fr)); gap:14px; margin-bottom:16px;">
+                <div class="kpi-grid" style="display:grid; grid-template-columns:repeat(auto-fit, minmax(195px, 1fr)); gap:14px; margin-bottom:16px;">
                     <!-- KPI 1: TOTAL SUMA EN DÓLARES -->
                     <div class="kpi-card" style="border-left-color:#16a34a; background:var(--card-bg, #ffffff); box-shadow:0 2px 6px rgba(0,0,0,0.03);">
                         <div class="kpi-title" style="display:flex; justify-content:space-between; align-items:center;">
@@ -4667,6 +4667,16 @@
                         </div>
                         <div class="kpi-value-usd" id="tx-kpi-total-usd" style="color:#16a34a; font-size:1.6rem; font-weight:800; margin-top:6px;">$0.00</div>
                         <div class="kpi-value-ves" id="tx-kpi-sub-usd" style="font-size:0.8rem; color:var(--text-muted); margin-top:2px;">0 pagos registrados</div>
+                    </div>
+
+                    <!-- KPI 1B: GANANCIA REAL (NETA) DEL PERÍODO -->
+                    <div class="kpi-card" style="border-left-color:#0d9488; background:var(--card-bg, #ffffff); box-shadow:0 2px 6px rgba(0,0,0,0.03);" title="Ganancia neta real (precio de venta menos costo de compra y descuentos) de las ventas confirmadas del período seleccionado">
+                        <div class="kpi-title" style="display:flex; justify-content:space-between; align-items:center;">
+                            <span><i class="fas fa-arrow-trend-up" style="color:#0d9488;"></i> GANANCIA REAL ($)</span>
+                            <span class="badge" style="background:#ccfbf1; color:#0f766e; font-size:0.7rem; font-weight:700; padding:2px 6px; border-radius:4px;">NETA</span>
+                        </div>
+                        <div class="kpi-value-usd" id="tx-kpi-ganancia-usd" style="color:#0d9488; font-size:1.6rem; font-weight:800; margin-top:6px;">$0.00</div>
+                        <div class="kpi-value-ves" id="tx-kpi-sub-ganancia" style="font-size:0.8rem; color:var(--text-muted); margin-top:2px;">Bs. 0.00 · Margen 0%</div>
                     </div>
 
                     <!-- KPI 2: TOTAL SUMA EN BOLÍVARES -->
@@ -6355,6 +6365,11 @@
                 <div class="kpi-title"><i class="fas fa-hand-holding-dollar"></i> TOTAL VENTAS A CRÉDITO</div>
                 <div class="kpi-value-usd" id="kpi-ventas-credito-usd" style="color:#d97706;">$0.00</div>
                 <div class="kpi-value-ves">Acumulado crédito histórico</div>
+            </div>
+            <div class="kpi-card" style="border-left-color:#0d9488;" title="Ganancia neta real (precio de venta menos costo de compra y descuentos)">
+                <div class="kpi-title"><i class="fas fa-arrow-trend-up" style="color:#0d9488;"></i> GANANCIA REAL (HOY / TOTAL)</div>
+                <div class="kpi-value-usd" id="kpi-ganancia-real-hoy-usd" style="color:#0d9488;">$0.00</div>
+                <div class="kpi-value-ves" id="kpi-ganancia-real-total-sub">Acumulado: $0.00</div>
             </div>
         </div>
 
@@ -8718,7 +8733,7 @@
 
 <!-- Scripts de Arquitectura Núcleo (Carga Inicial Ligera; Módulos Secundarios cargan bajo demanda vía core/module-loader.js) -->
 <script src="core/helpers.js?v=20261210_stock_integrity_v2"></script>
-<script src="core/module-loader.js?v=20261215_contado_pagos_v1"></script>
+<script src="core/module-loader.js?v=20261215_ganancia_real_v1"></script>
 <script src="core/image-cache-service.js?v=4.5.0_anti_dup"></script>
 <script src="data/inventario-oficial.js?v=20261210_stock_integrity_v2"></script>
 <script src="data/clientes-oficiales.js?v=20260923_v1"></script>
