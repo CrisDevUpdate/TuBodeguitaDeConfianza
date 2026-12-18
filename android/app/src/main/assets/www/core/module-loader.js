@@ -44,7 +44,7 @@
             `modules/reposicion-compras.js?v=${VERSION_LAZY}`
         ],
         transacciones: [
-            'modules/pagos-transacciones.js?v=20261215_ganancia_real_v1'
+            'modules/pagos-transacciones.js?v=20261217_rango_fechas_tx_v1'
         ],
         facturas: [
             'modules/facturas.js?v=20261210_stock_integrity_v2'

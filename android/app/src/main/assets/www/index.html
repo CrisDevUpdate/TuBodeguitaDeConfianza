@@ -4749,15 +4749,20 @@
                             </div>
                         </div>
 
-                        <!-- Selector de Cualquier Día con Navegación Anterior/Siguiente -->
-                        <div style="display:flex; align-items:center; gap:6px; flex-wrap:nowrap;">
-                            <button type="button" class="btn btn-sm btn-outline" onclick="ajustarFechaFiltroTx(-1)" title="Ver día anterior" style="padding:6px 10px;">
+                        <!-- Selector de Día Único o Rango (Desde / Hasta) con Navegación -->
+                        <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
+                            <button type="button" class="btn btn-sm btn-outline" onclick="ajustarFechaFiltroTx(-1)" title="Mover fecha anterior" style="padding:6px 10px;">
                                 <i class="fas fa-chevron-left"></i>
                             </button>
-                            <div style="position:relative;">
-                                <input type="date" id="transaccion-filtro-fecha" class="input-control" style="padding:6px 10px; font-size:0.88rem; font-weight:700; max-width:170px;" onchange="alCambiarFiltroFechaTransacciones(this.value)" title="Elige cualquier día específico del calendario">
+                            <div style="display:inline-flex; align-items:center; gap:5px;">
+                                <label for="transaccion-filtro-fecha" style="font-size:0.78rem; font-weight:700; color:var(--text-muted); margin:0;">Desde:</label>
+                                <input type="date" id="transaccion-filtro-fecha" class="input-control" style="padding:6px 10px; font-size:0.86rem; font-weight:700; max-width:155px;" onchange="alCambiarFiltroFechaTransacciones()" title="Día específico o fecha inicial del rango">
                             </div>
-                            <button type="button" class="btn btn-sm btn-outline" onclick="ajustarFechaFiltroTx(1)" title="Ver día siguiente" style="padding:6px 10px;">
+                            <div style="display:inline-flex; align-items:center; gap:5px;">
+                                <label for="transaccion-filtro-fecha-hasta" style="font-size:0.78rem; font-weight:700; color:var(--text-muted); margin:0;">Hasta:</label>
+                                <input type="date" id="transaccion-filtro-fecha-hasta" class="input-control" style="padding:6px 10px; font-size:0.86rem; font-weight:700; max-width:155px;" onchange="alCambiarFiltroFechaTransacciones()" title="Opcional: fecha final para filtrar un rango de días (ej: del 01/10 al 05/10)">
+                            </div>
+                            <button type="button" class="btn btn-sm btn-outline" onclick="ajustarFechaFiltroTx(1)" title="Mover fecha siguiente" style="padding:6px 10px;">
                                 <i class="fas fa-chevron-right"></i>
                             </button>
                             <button type="button" class="btn btn-sm btn-outline" onclick="establecerFiltroFechaTransaccion('todos')" title="Quitar filtro de fecha y ver todos los días" style="padding:6px 10px; color:var(--text-muted);">
@@ -8733,7 +8738,7 @@
 
 <!-- Scripts de Arquitectura Núcleo (Carga Inicial Ligera; Módulos Secundarios cargan bajo demanda vía core/module-loader.js) -->
 <script src="core/helpers.js?v=20261210_stock_integrity_v2"></script>
-<script src="core/module-loader.js?v=20261215_ganancia_real_v1"></script>
+<script src="core/module-loader.js?v=20261217_rango_fechas_tx_v1"></script>
 <script src="core/image-cache-service.js?v=4.5.0_anti_dup"></script>
 <script src="data/inventario-oficial.js?v=20261210_stock_integrity_v2"></script>
 <script src="data/clientes-oficiales.js?v=20260923_v1"></script>

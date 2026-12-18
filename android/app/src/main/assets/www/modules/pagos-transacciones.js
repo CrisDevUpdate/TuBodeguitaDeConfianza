@@ -1180,6 +1180,7 @@ function esVentaContadoPagada(v) {
 function establecerFiltroFechaTransaccion(modo) {
     window.filtroFechaTxActual = modo;
     const inputFecha = document.getElementById('transaccion-filtro-fecha');
+    const inputFechaHasta = document.getElementById('transaccion-filtro-fecha-hasta');
     const hoyISO = typeof obtenerFechaHoyISO === 'function' ? obtenerFechaHoyISO() : new Date().toLocaleDateString('en-CA');
 
     const botones = ['todos', 'hoy', 'ayer', 'semana', 'mes'];
@@ -1194,6 +1195,8 @@ function establecerFiltroFechaTransaccion(modo) {
         }
     });
 
+    if (inputFechaHasta) inputFechaHasta.value = '';
+
     if (modo === 'hoy') {
         if (inputFecha) inputFecha.value = hoyISO;
     } else if (modo === 'ayer') {
@@ -1202,8 +1205,6 @@ function establecerFiltroFechaTransaccion(modo) {
         const pad = n => String(n).padStart(2, '0');
         const ayerISO = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
         if (inputFecha) inputFecha.value = ayerISO;
-    } else if (modo === 'todos') {
-        if (inputFecha) inputFecha.value = '';
     } else {
         if (inputFecha) inputFecha.value = '';
     }
@@ -1212,26 +1213,35 @@ function establecerFiltroFechaTransaccion(modo) {
 }
 
 /**
- * Maneja el cambio manual en el input de fecha (cualquier día del calendario)
+ * Maneja el cambio manual en los inputs de fecha (día único o rango Desde / Hasta)
  */
-function alCambiarFiltroFechaTransacciones(fechaStr) {
-    if (!fechaStr) {
+function alCambiarFiltroFechaTransacciones(fechaStrArg = null) {
+    const inputDesde = document.getElementById('transaccion-filtro-fecha');
+    const inputHasta = document.getElementById('transaccion-filtro-fecha-hasta');
+
+    const desdeVal = (inputDesde ? inputDesde.value : (typeof fechaStrArg === 'string' ? fechaStrArg : '')).trim();
+    const hastaVal = (inputHasta ? inputHasta.value : '').trim();
+
+    if (!desdeVal && !hastaVal) {
         establecerFiltroFechaTransaccion('todos');
         return;
     }
-    window.filtroFechaTxActual = fechaStr;
+
     const hoyISO = typeof obtenerFechaHoyISO === 'function' ? obtenerFechaHoyISO() : new Date().toLocaleDateString('en-CA');
     const d = new Date();
     d.setDate(d.getDate() - 1);
     const pad = n => String(n).padStart(2, '0');
     const ayerISO = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 
+    const esDiaUnico = Boolean(desdeVal && (!hastaVal || hastaVal === desdeVal));
+    window.filtroFechaTxActual = esDiaUnico ? desdeVal : 'rango';
+
     const botones = ['todos', 'hoy', 'ayer', 'semana', 'mes'];
     botones.forEach(b => {
         const el = document.getElementById(`btn-tx-fecha-${b}`);
         if (!el) return;
-        if (b === 'hoy' && fechaStr === hoyISO) el.classList.add('active');
-        else if (b === 'ayer' && fechaStr === ayerISO) el.classList.add('active');
+        if (esDiaUnico && b === 'hoy' && desdeVal === hoyISO) el.classList.add('active');
+        else if (esDiaUnico && b === 'ayer' && desdeVal === ayerISO) el.classList.add('active');
         else el.classList.remove('active');
     });
 
@@ -1239,21 +1249,35 @@ function alCambiarFiltroFechaTransacciones(fechaStr) {
 }
 
 /**
- * Ajusta la fecha seleccionada navegando un día hacia adelante o atrás (+1 o -1)
+ * Ajusta la fecha seleccionada navegando un día hacia adelante o atrás (+1 o -1).
+ * Si hay un rango Desde/Hasta activo, desplaza ambas fechas juntas manteniendo la duración.
  */
 function ajustarFechaFiltroTx(diasDelta) {
-    const input = document.getElementById('transaccion-filtro-fecha');
+    const inputDesde = document.getElementById('transaccion-filtro-fecha');
+    const inputHasta = document.getElementById('transaccion-filtro-fecha-hasta');
     const hoyISO = typeof obtenerFechaHoyISO === 'function' ? obtenerFechaHoyISO() : new Date().toLocaleDateString('en-CA');
-    let fechaBaseStr = (input && input.value) ? input.value : (window.filtroFechaTxActual && window.filtroFechaTxActual.length === 10 ? window.filtroFechaTxActual : hoyISO);
-    
-    const partes = fechaBaseStr.split('-').map(Number);
-    const dateObj = new Date(partes[0], partes[1] - 1, partes[2]);
-    dateObj.setDate(dateObj.getDate() + diasDelta);
-    
     const pad = n => String(n).padStart(2, '0');
-    const nuevaFecha = `${dateObj.getFullYear()}-${pad(dateObj.getMonth() + 1)}-${pad(dateObj.getDate())}`;
-    
-    if (input) input.value = nuevaFecha;
+    const desplazarISO = (isoStr, delta) => {
+        const partes = isoStr.split('-').map(Number);
+        const dateObj = new Date(partes[0], partes[1] - 1, partes[2]);
+        dateObj.setDate(dateObj.getDate() + delta);
+        return `${dateObj.getFullYear()}-${pad(dateObj.getMonth() + 1)}-${pad(dateObj.getDate())}`;
+    };
+
+    const desdeVal = (inputDesde?.value || '').trim();
+    const hastaVal = (inputHasta?.value || '').trim();
+
+    if (desdeVal && hastaVal) {
+        if (inputDesde) inputDesde.value = desplazarISO(desdeVal, diasDelta);
+        if (inputHasta) inputHasta.value = desplazarISO(hastaVal, diasDelta);
+        alCambiarFiltroFechaTransacciones();
+        return;
+    }
+
+    const fechaBaseStr = desdeVal || hastaVal || (window.filtroFechaTxActual && window.filtroFechaTxActual.length === 10 ? window.filtroFechaTxActual : hoyISO);
+    const nuevaFecha = desplazarISO(fechaBaseStr, diasDelta);
+    if (inputDesde) inputDesde.value = nuevaFecha;
+    if (inputHasta && !desdeVal && hastaVal) inputHasta.value = '';
     alCambiarFiltroFechaTransacciones(nuevaFecha);
 }
 
@@ -1302,11 +1326,31 @@ function renderizarTransacciones(filtro = null) {
     const filtroMetodo = (document.getElementById('transaccion-filtro-metodo')?.value || '').trim();
     const filtroEstado = (document.getElementById('transaccion-filtro-estado')?.value || 'TODOS').trim();
     const inputFechaVal = (document.getElementById('transaccion-filtro-fecha')?.value || '').trim();
+    const inputFechaHastaVal = (document.getElementById('transaccion-filtro-fecha-hasta')?.value || '').trim();
     
-    // Determinar criterio de fecha activo
+    // Determinar criterio de fecha activo (soporta presets, día único y rango Desde-Hasta)
     let criterioFecha = window.filtroFechaTxActual || 'todos';
-    if (inputFechaVal && inputFechaVal.length === 10) {
+    let rangoDesdeISO = '';
+    let rangoHastaISO = '';
+
+    if (inputFechaVal.length === 10 && inputFechaHastaVal.length === 10) {
+        if (inputFechaVal === inputFechaHastaVal) {
+            criterioFecha = inputFechaVal;
+        } else {
+            criterioFecha = 'rango';
+            if (inputFechaVal <= inputFechaHastaVal) {
+                rangoDesdeISO = inputFechaVal;
+                rangoHastaISO = inputFechaHastaVal;
+            } else {
+                rangoDesdeISO = inputFechaHastaVal;
+                rangoHastaISO = inputFechaVal;
+            }
+        }
+    } else if (inputFechaVal.length === 10) {
         criterioFecha = inputFechaVal;
+    } else if (inputFechaHastaVal.length === 10) {
+        criterioFecha = 'rango';
+        rangoHastaISO = inputFechaHastaVal;
     }
 
     const hoyISO = typeof obtenerFechaHoyISO === 'function' ? obtenerFechaHoyISO() : new Date().toLocaleDateString('en-CA');
@@ -1421,6 +1465,22 @@ function renderizarTransacciones(filtro = null) {
     // Tasa BCV actual para conversiones de respaldo
     const tasaActivaHoy = Number(AppState.tasaActiva || AppState.tasaUSD_BCV || (typeof tasaActiva === 'number' ? tasaActiva : 0));
 
+    const cumpleCriterioFechaTx = (fechaISO) => {
+        if (criterioFecha === 'todos' || !criterioFecha) return true;
+        if (!fechaISO) return false;
+        if (criterioFecha === 'hoy') return fechaISO === hoyISO;
+        if (criterioFecha === 'ayer') return fechaISO === ayerISO;
+        if (criterioFecha === 'semana') return fechaISO >= semanaInicioISO && fechaISO <= hoyISO;
+        if (criterioFecha === 'mes') return fechaISO.startsWith(esteMesISO);
+        if (criterioFecha === 'rango') {
+            if (rangoDesdeISO && fechaISO < rangoDesdeISO) return false;
+            if (rangoHastaISO && fechaISO > rangoHastaISO) return false;
+            return true;
+        }
+        if (criterioFecha.length === 10) return fechaISO === criterioFecha;
+        return true;
+    };
+
     // Filtrar y ordenar la lista
     const listaFiltrada = listaUnificada.slice().sort((a, b) => {
         const parseDate = (item) => {
@@ -1439,22 +1499,9 @@ function renderizarTransacciones(filtro = null) {
         if (tsB !== tsA) return tsB - tsA;
         return String(b.id || '').localeCompare(String(a.id || ''));
     }).filter(t => {
-        // 1. Filtro por Fecha / Día
+        // 1. Filtro por Fecha / Día o Rango
         const fechaTxISO = extraerFechaISOTx(t);
-        if (criterioFecha === 'todos' || !criterioFecha) {
-            // Todos los días
-        } else if (criterioFecha === 'hoy') {
-            if (fechaTxISO !== hoyISO) return false;
-        } else if (criterioFecha === 'ayer') {
-            if (fechaTxISO !== ayerISO) return false;
-        } else if (criterioFecha === 'semana') {
-            if (fechaTxISO < semanaInicioISO || fechaTxISO > hoyISO) return false;
-        } else if (criterioFecha === 'mes') {
-            if (!fechaTxISO.startsWith(esteMesISO)) return false;
-        } else if (criterioFecha.length === 10) {
-            // Día específico seleccionado en datepicker
-            if (fechaTxISO !== criterioFecha) return false;
-        }
+        if (!cumpleCriterioFechaTx(fechaTxISO)) return false;
 
         // 2. Filtro por Método de Pago
         if (filtroMetodo) {
@@ -1586,19 +1633,7 @@ function renderizarTransacciones(filtro = null) {
         if (!esConfirmada) return;
 
         const fechaVentaISO = extraerFechaISOTx(v);
-        if (criterioFecha === 'todos' || !criterioFecha) {
-            // Todos los días
-        } else if (criterioFecha === 'hoy') {
-            if (fechaVentaISO !== hoyISO) return;
-        } else if (criterioFecha === 'ayer') {
-            if (fechaVentaISO !== ayerISO) return;
-        } else if (criterioFecha === 'semana') {
-            if (fechaVentaISO < semanaInicioISO || fechaVentaISO > hoyISO) return;
-        } else if (criterioFecha === 'mes') {
-            if (!fechaVentaISO.startsWith(esteMesISO)) return;
-        } else if (criterioFecha.length === 10) {
-            if (fechaVentaISO !== criterioFecha) return;
-        }
+        if (!cumpleCriterioFechaTx(fechaVentaISO)) return;
 
         gananciaRealPeriodoUSD += calcularGananciaVentaPeriodo(v);
         totalVendidoPeriodoUSD += Number(v.totalUSD ?? v.total ?? 0);
@@ -1636,9 +1671,13 @@ function renderizarTransacciones(filtro = null) {
     if (kpiPromedioUsdEl) kpiPromedioUsdEl.textContent = `$${promedioUSD.toFixed(2)}`;
     if (kpiSubPromedioEl) kpiSubPromedioEl.textContent = `Equiv: Bs. ${(promedioUSD * tasaActivaHoy).toFixed(2)}`;
 
-    // ACTUALIZAR BADGE DE PERIODO / DÍA SELECCIONADO
+    // ACTUALIZAR BADGE DE PERIODO / DÍA O RANGO SELECCIONADO
     const periodoTextoEl = document.getElementById('tx-periodo-texto');
     if (periodoTextoEl) {
+        const fmtDDMMYYYY = (iso) => {
+            const [y, m, d] = iso.split('-');
+            return `${d}/${m}/${y}`;
+        };
         if (criterioFecha === 'todos' || !criterioFecha) {
             periodoTextoEl.textContent = 'Todos los días (Histórico completo)';
         } else if (criterioFecha === 'hoy') {
@@ -1649,9 +1688,16 @@ function renderizarTransacciones(filtro = null) {
             periodoTextoEl.textContent = `Últimos 7 días (${semanaInicioISO} al ${hoyISO})`;
         } else if (criterioFecha === 'mes') {
             periodoTextoEl.textContent = `Mes actual (${esteMesISO})`;
+        } else if (criterioFecha === 'rango') {
+            if (rangoDesdeISO && rangoHastaISO) {
+                periodoTextoEl.textContent = `Del ${fmtDDMMYYYY(rangoDesdeISO)} al ${fmtDDMMYYYY(rangoHastaISO)}`;
+            } else if (rangoDesdeISO) {
+                periodoTextoEl.textContent = `Desde el ${fmtDDMMYYYY(rangoDesdeISO)}`;
+            } else if (rangoHastaISO) {
+                periodoTextoEl.textContent = `Hasta el ${fmtDDMMYYYY(rangoHastaISO)}`;
+            }
         } else if (criterioFecha.length === 10) {
-            const [y, m, d] = criterioFecha.split('-');
-            periodoTextoEl.textContent = `Día: ${d}/${m}/${y} ${criterioFecha === hoyISO ? '(Hoy)' : (criterioFecha === ayerISO ? '(Ayer)' : '')}`;
+            periodoTextoEl.textContent = `Día: ${fmtDDMMYYYY(criterioFecha)} ${criterioFecha === hoyISO ? '(Hoy)' : (criterioFecha === ayerISO ? '(Ayer)' : '')}`;
         }
     }
 
